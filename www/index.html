@@ -1291,7 +1291,7 @@
 
         geom.straightPaths.forEach(function (seg) {
           const adj = seg.index === state.activeBend || seg.index === state.activeBend + 1;
-          parts.push('<line x1="' + tx(seg.x1) + '" y1="' + ty(seg.y1) + '" x2="' + tx(seg.x2) + '" y2="' + ty(seg.y2) + '" stroke="' + (adj ? '#38bdf8' : '#cbd5e1') + '" stroke-width="' + sw.toFixed(2) + '" stroke-linecap="butt"/>');
+          parts.push('<line x1="' + tx(seg.x1) + '" y1="' + ty(seg.y1) + '" x2="' + tx(seg.x2) + '" y2="' + ty(seg.y2) + '" stroke="' + (adj ? '#67e8f9' : '#22d3ee') + '" stroke-width="' + sw.toFixed(2) + '" stroke-linecap="butt"/>');
           parts.push('<line x1="' + tx(seg.x1) + '" y1="' + ty(seg.y1) + '" x2="' + tx(seg.x2) + '" y2="' + ty(seg.y2) + '" stroke="#0f172a" stroke-width="1.2" stroke-dasharray="4 3"/>');
         });
         geom.bendArcs.forEach(function (arc) {
@@ -1301,24 +1301,43 @@
             ? ('M ' + tx(arc.startX) + ' ' + ty(arc.startY) + ' L ' + tx(arc.endX) + ' ' + ty(arc.endY))
             : ('M ' + tx(arc.startX) + ' ' + ty(arc.startY) + ' A ' + rS + ' ' + rS + ' 0 ' + arc.largeArcFlag + ' ' + arc.sweepFlag + ' ' + tx(arc.endX) + ' ' + ty(arc.endY));
           if (act) parts.push('<path d="' + d + '" fill="none" stroke="rgba(245,158,11,.35)" stroke-width="' + (sw + 11).toFixed(2) + '" stroke-linecap="round"/>');
-          parts.push('<path d="' + d + '" fill="none" stroke="' + (act ? '#f59e0b' : '#e2e8f0') + '" stroke-width="' + (act ? sw + 1.5 : sw).toFixed(2) + '" stroke-linecap="round"/>');
+          parts.push('<path d="' + d + '" fill="none" stroke="' + (act ? '#f59e0b' : '#22d3ee') + '" stroke-width="' + (act ? sw + 1.5 : sw).toFixed(2) + '" stroke-linecap="round"/>');
         });
 
         const cxM = (b.minX + b.maxX) / 2, cyM = (b.minY + b.maxY) / 2;
+        // Dimension and extension lines parallel to each straight segment.
         geom.straightPaths.forEach(function (seg) {
           const nx = -Math.sin(seg.dirRad), ny = Math.cos(seg.dirRad);
-          const sgn = (nx * (seg.midX - cxM) + ny * (seg.midY - cyM)) >= 0 ? 1 : -1;
-          const horiz = Math.abs(nx) > 0.65;
-          const dist = (horiz ? 13 : 20) + sw / 2;
-          const anchor = horiz ? (nx * sgn > 0 ? 'start' : 'end') : 'middle';
-          parts.push('<text x="' + (seg.midX * scale + ox + nx * sgn * dist).toFixed(1) + '" y="' + (seg.midY * scale + oy + ny * sgn * dist + 4).toFixed(1) + '" text-anchor="' + anchor + '" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#e2e8f0">' + seg.letter + ' ' + fmt(seg.length) + '</text>');
+          const sign = nx * (seg.midX - cxM) + ny * (seg.midY - cyM) >= 0 ? 1 : -1;
+          const dx = nx * sign, dy = ny * sign, offset = 24 + sw / 2;
+          const x1 = Number(tx(seg.x1)), y1 = Number(ty(seg.y1));
+          const x2 = Number(tx(seg.x2)), y2 = Number(ty(seg.y2));
+          const ax = x1 + dx * offset, ay = y1 + dy * offset;
+          const bx = x2 + dx * offset, by = y2 + dy * offset;
+          const line = function(x,y,u,v) {
+            parts.push('<line x1="'+x.toFixed(2)+'" y1="'+y.toFixed(2)+'" x2="'+u.toFixed(2)+'" y2="'+v.toFixed(2)+'" stroke="#94a3b8" stroke-width="0.9"/>');
+          };
+          line(x1+dx*(sw/2+3),y1+dy*(sw/2+3),ax+dx*5,ay+dy*5);
+          line(x2+dx*(sw/2+3),y2+dy*(sw/2+3),bx+dx*5,by+dy*5);
+          line(ax,ay,bx,by);
+          const len = Math.hypot(bx-ax,by-ay);
+          if(len>0.1){
+            const ux=(bx-ax)/len,uy=(by-ay)/len, h=Math.min(6,len/3);
+            line(ax,ay,ax+ux*h+dx*2.5,ay+uy*h+dy*2.5);
+            line(ax,ay,ax+ux*h-dx*2.5,ay+uy*h-dy*2.5);
+            line(bx,by,bx-ux*h+dx*2.5,by-uy*h+dy*2.5);
+            line(bx,by,bx-ux*h-dx*2.5,by-uy*h-dy*2.5);
+          }
+          const lx=(ax+bx)/2+dx*10,ly=(ay+by)/2+dy*10;
+          const label = ('АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩ'[seg.index] || seg.letter);
+          parts.push('<text x="'+lx.toFixed(1)+'" y="'+ly.toFixed(1)+'" dominant-baseline="middle" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#e2e8f0" stroke="#0f172a" stroke-width="3" paint-order="stroke">'+label+' '+fmt(seg.length)+'</text>');
         });
         geom.bendArcs.forEach(function (arc) {
           const act = arc.index === state.activeBend, dist = 19 + sw / 2;
           const bx = arc.midX * scale + ox + Math.cos(arc.midArcAngle) * dist;
           const by = arc.midY * scale + oy + Math.sin(arc.midArcAngle) * dist;
           parts.push('<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="10" fill="' + (act ? '#f59e0b' : '#1e293b') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.5"/>');
-          parts.push('<text x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="800" fill="' + (act ? '#0f131b' : '#e2e8f0') + '">' + (arc.index + 1) + '</text>');
+          parts.push('<text x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="800" fill="' + (act ? '#0f131b' : '#fcd34d') + '">' + (arc.index + 1) + '</text>');
         });
         parts.push('</svg>');
         return parts.join('');
