@@ -312,24 +312,15 @@
     .nav-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; }
     .nav-btn.active { background: rgba(6,182,212,.16); color: var(--cyan-hi); }
 
-    /* Floating AI Agent Overlay Drawer */
+    /* Inline agent panel below the engineering drawing */
     .ai-drawer {
-      position: fixed; left: 0; right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
-      z-index: 45; max-height: 76dvh;
-      background: rgba(19, 25, 37, .97); backdrop-filter: blur(14px);
-      border-top: 1.5px solid rgba(56,189,248,.45);
-      border-radius: 16px 16px 0 0;
-      box-shadow: 0 -10px 35px rgba(0,0,0,.6);
-      display: flex; flex-direction: column;
-      margin: 0 auto; max-width: 720px;
+      position: relative; width: 100%; min-width: 0;
+      max-height: 72dvh; overflow: auto;
+      background: #131925; border: 1px solid rgba(56,189,248,.45);
+      border-radius: 12px; display: flex; flex-direction: column;
     }
-    @media (min-width: 960px) {
-      .ai-drawer {
-        left: auto; right: 16px; width: 430px; max-height: 78dvh;
-        border: 1.5px solid rgba(56,189,248,.45); border-radius: 14px;
-        bottom: calc(var(--nav-h) + 12px);
-      }
-    }
+    .ai-drawer[hidden] { display: none !important; }
+    .ai-head { flex-wrap: wrap; }
     .ai-head {
       padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
       border-bottom: 1px solid var(--border);
@@ -460,6 +451,76 @@
               <div class="collision-badge">Проверка столкновений не выполнена</div>
             </div>
           </div>
+
+  <!-- FLOATING AI AGENT OVERLAY DRAWER (Visible only when AI Agent is ON & Drawer open) -->
+  <aside id="ai-drawer" class="ai-drawer" hidden>
+    <div class="ai-head">
+      <div class="row-gap">
+        <strong style="font-size:13.5px;color:var(--cyan-hi);">ИИ-агент · видит проект</strong>
+        <button type="button" class="btn" id="ai-undo-btn" hidden style="min-height:28px;padding:0 8px;">↩ Откатить ИИ</button>
+      </div>
+      <div class="row-gap">
+        <button type="button" class="btn" id="ai-settings-toggle" style="min-height:28px;padding:0 8px;">⚙ API и Скилл</button>
+        <button type="button" class="btn" id="ai-close-btn" style="min-height:28px;padding:0 8px;">✕</button>
+      </div>
+    </div>
+    <div class="ai-context-strip" id="ai-context-strip">C-профиль · t=2 · R=2.5 · L=164.73 мм</div>
+
+    <div class="ai-config-panel" id="ai-config-panel" hidden>
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="ai-provider">Провайдер / Агрегатор</label>
+          <select id="ai-provider" class="input-plain">
+            <option value="anymodel">AnyModel</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="openai">Свой OpenAI-совм. URL</option>
+            <option value="gemini">Google Gemini API</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="ai-apply-mode">Применение правок</label>
+          <select id="ai-apply-mode" class="input-plain">
+            <option value="confirm">С подтверждением</option>
+            <option value="auto">Авто-правка (+Откат)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" id="ai-endpoint-wrap" hidden>
+        <label class="field-label" for="ai-endpoint">Endpoint URL</label>
+        <input type="url" id="ai-endpoint" class="input-plain" placeholder="https://api.example.com/v1/chat/completions" />
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="ai-model">Модель</label>
+          <input type="text" id="ai-model" class="input-plain" value="google/gemini-2.5-flash" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="ai-key">API-ключ (локально)</label>
+          <input type="password" id="ai-key" class="input-plain" placeholder="sk-or-... или AIza..." />
+        </div>
+      </div>
+      <div class="field">
+        <div class="row-between">
+          <label class="field-label" for="ai-skill-text">Вшитый скилл агента (адаптация agentcad + FreeCAD + WebMCP)</label>
+          <button type="button" class="btn" id="ai-skill-reset" style="min-height:24px;padding:0 7px;font-size:11px;">Сбросить скилл</button>
+        </div>
+        <textarea id="ai-skill-text" class="input-plain mono" rows="4" style="font-size:11px;"></textarea>
+      </div>
+      <button type="button" class="btn btn-primary" id="ai-save-cfg-btn">Сохранить настройки ИИ</button>
+    </div>
+
+    <div class="ai-messages" id="ai-messages"></div>
+
+    <div class="ai-quick-row">
+      <button type="button" class="btn" data-aiprompt="Проверь текущие параметры гиба, полки, R/t и инструмент. Если нужно поправить K-фактор или размеры — предложи команды." style="min-height:28px;font-size:11.5px;">Проверить гиб</button>
+      <button type="button" class="btn" data-aiprompt="Проанализируй прикреплённое фото чертежа, определи профиль, толщину, радиус и размеры и обнови проект." style="min-height:28px;font-size:11.5px;">Распознать фото</button>
+      <button type="button" class="btn" data-aiprompt="Сделай короб 120x80 с бортом 35 мм из стали 1.5 мм и покажи в 3D." style="min-height:28px;font-size:11.5px;">Тест: Короб 3D</button>
+    </div>
+    <div class="ai-input-row">
+      <input type="text" id="ai-input" class="input-plain" placeholder="Команда агенту (напр. поставь полку 25 мм и 3D)..." />
+      <button type="button" class="btn btn-primary" id="ai-send-btn">Отправить</button>
+    </div>
+  </aside>
 
           <div class="card">
             <div class="card-head">
@@ -683,75 +744,7 @@
     </section>
   </main>
 
-  <!-- FLOATING AI AGENT OVERLAY DRAWER (Visible only when AI Agent is ON & Drawer open) -->
-  <aside id="ai-drawer" class="ai-drawer" hidden>
-    <div class="ai-head">
-      <div class="row-gap">
-        <strong style="font-size:13.5px;color:var(--cyan-hi);">ИИ-агент · видит проект</strong>
-        <button type="button" class="btn" id="ai-undo-btn" hidden style="min-height:28px;padding:0 8px;">↩ Откатить ИИ</button>
-      </div>
-      <div class="row-gap">
-        <button type="button" class="btn" id="ai-settings-toggle" style="min-height:28px;padding:0 8px;">⚙ API и Скилл</button>
-        <button type="button" class="btn" id="ai-close-btn" style="min-height:28px;padding:0 8px;">✕</button>
-      </div>
-    </div>
-    <div class="ai-context-strip" id="ai-context-strip">C-профиль · t=2 · R=2.5 · L=164.73 мм</div>
 
-    <div class="ai-config-panel" id="ai-config-panel" hidden>
-      <div class="form-grid">
-        <div class="field">
-          <label class="field-label" for="ai-provider">Провайдер / Агрегатор</label>
-          <select id="ai-provider" class="input-plain">
-            <option value="anymodel">AnyModel</option>
-            <option value="openrouter">OpenRouter</option>
-            <option value="openai">Свой OpenAI-совм. URL</option>
-            <option value="gemini">Google Gemini API</option>
-          </select>
-        </div>
-        <div class="field">
-          <label class="field-label" for="ai-apply-mode">Применение правок</label>
-          <select id="ai-apply-mode" class="input-plain">
-            <option value="confirm">С подтверждением</option>
-            <option value="auto">Авто-правка (+Откат)</option>
-          </select>
-        </div>
-      </div>
-      <div class="field" id="ai-endpoint-wrap" hidden>
-        <label class="field-label" for="ai-endpoint">Endpoint URL</label>
-        <input type="url" id="ai-endpoint" class="input-plain" placeholder="https://api.example.com/v1/chat/completions" />
-      </div>
-      <div class="form-grid">
-        <div class="field">
-          <label class="field-label" for="ai-model">Модель</label>
-          <input type="text" id="ai-model" class="input-plain" value="google/gemini-2.5-flash" />
-        </div>
-        <div class="field">
-          <label class="field-label" for="ai-key">API-ключ (локально)</label>
-          <input type="password" id="ai-key" class="input-plain" placeholder="sk-or-... или AIza..." />
-        </div>
-      </div>
-      <div class="field">
-        <div class="row-between">
-          <label class="field-label" for="ai-skill-text">Вшитый скилл агента (адаптация agentcad + FreeCAD + WebMCP)</label>
-          <button type="button" class="btn" id="ai-skill-reset" style="min-height:24px;padding:0 7px;font-size:11px;">Сбросить скилл</button>
-        </div>
-        <textarea id="ai-skill-text" class="input-plain mono" rows="4" style="font-size:11px;"></textarea>
-      </div>
-      <button type="button" class="btn btn-primary" id="ai-save-cfg-btn">Сохранить настройки ИИ</button>
-    </div>
-
-    <div class="ai-messages" id="ai-messages"></div>
-
-    <div class="ai-quick-row">
-      <button type="button" class="btn" data-aiprompt="Проверь текущие параметры гиба, полки, R/t и инструмент. Если нужно поправить K-фактор или размеры — предложи команды." style="min-height:28px;font-size:11.5px;">Проверить гиб</button>
-      <button type="button" class="btn" data-aiprompt="Проанализируй прикреплённое фото чертежа, определи профиль, толщину, радиус и размеры и обнови проект." style="min-height:28px;font-size:11.5px;">Распознать фото</button>
-      <button type="button" class="btn" data-aiprompt="Сделай короб 120x80 с бортом 35 мм из стали 1.5 мм и покажи в 3D." style="min-height:28px;font-size:11.5px;">Тест: Короб 3D</button>
-    </div>
-    <div class="ai-input-row">
-      <input type="text" id="ai-input" class="input-plain" placeholder="Команда агенту (напр. поставь полку 25 мм и 3D)..." />
-      <button type="button" class="btn btn-primary" id="ai-send-btn">Отправить</button>
-    </div>
-  </aside>
 
   <!-- BOTTOM NAVIGATION -->
   <nav class="bottom-nav">
