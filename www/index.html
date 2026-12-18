@@ -530,7 +530,18 @@
               </div>
               <span class="mono muted" id="flat-breakdown" style="font-size:12px;">Прямые 144.00 + дуги 20.73 мм</span>
             </div>
-            <div id="flat-preview" style="padding:8px 10px 4px;"></div>
+            <div id="flat-mark-controls" style="padding:8px 10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <label class="muted" for="flat-mark-mode" style="font-size:12px;">Разметка</label>
+              <select class="input-plain" id="flat-mark-mode" style="width:auto;flex:1;">
+                <option value="edge">От края</option><option value="chain">Цепочка</option><option value="both">Оба</option>
+              </select>
+              <label class="muted" for="flat-mark-edge" style="font-size:12px;">База</label>
+              <select class="input-plain" id="flat-mark-edge" style="width:auto;flex:1;">
+                <option value="left">Слева</option><option value="right">Справа</option>
+              </select>
+            </div>
+            <div id="flat-preview" style="padding:8px 10px 4px;overflow-x:auto;"></div>
+            <div id="flat-mark-values" style="padding:0 10px 8px;"></div>
             <div class="bend-lines-strip">
               <span>Линии гиба:</span>
               <span class="mono" id="bend-lines">14.59 · 49.78 · 114.96 · 150.14 мм</span>
@@ -861,12 +872,12 @@
       };
 
       const PROFILES = [
-        { id: 'C', label: 'C', title: 'C-профиль (полки внутрь)', icon: '<path d="M7 4H4v10h14V4h-3"/>', segLabels: ['Полка 1 (A)', 'Стенка лев. (B)', 'Основание (C)', 'Стенка прав. (D)', 'Полка 2 (E)'], defSegs: [12, 30, 60, 30, 12], angles: [90, 90, 90, 90], dirs: [1, 1, 1, 1] },
-        { id: 'L', label: 'Уголок', title: 'Уголок L-профиль', icon: '<path d="M5 3v12h12"/>', segLabels: ['Полка 1 (A)', 'Полка 2 (B)'], defSegs: [40, 60], angles: [90], dirs: [1] },
-        { id: 'U', label: 'Швеллер', title: 'Швеллер П/U-профиль', icon: '<path d="M5 4v11h12V4"/>', segLabels: ['Полка лев. (A)', 'Стенка (B)', 'Полка прав. (C)'], defSegs: [40, 80, 40], angles: [90, 90], dirs: [1, 1] },
-        { id: 'G', label: 'G', title: 'G-профиль', icon: '<path d="M16 4H5v11h11V9h-4"/>', segLabels: ['Верх (A)', 'Стенка (B)', 'Низ (C)', 'Борт (D)'], defSegs: [35, 60, 40, 18], angles: [90, 90, 90], dirs: [1, 1, 1] },
-        { id: 'S', label: 'S / Z', title: 'S / Z-профиль (ступенька)', icon: '<path d="M3 14h6V5h8"/>', segLabels: ['Полка 1 (A)', 'Стенка (B)', 'Полка 2 (C)'], defSegs: [35, 45, 35], angles: [90, 90], dirs: [1, -1] },
-        { id: 'OMEGA', label: 'Ω-борт', title: 'Ω-профиль (П с бортами)', icon: '<path d="M2 14h4V5h10v9h4"/>', segLabels: ['Борт 1 (A)', 'Стенка 1 (B)', 'Верх (C)', 'Стенка 2 (D)', 'Борт 2 (E)'], defSegs: [20, 35, 60, 35, 20], angles: [90, 90, 90, 90], dirs: [-1, 1, 1, -1] },
+        { id: 'C', label: 'C', title: 'C-профиль (полки внутрь)', icon: '<path d="M7 4H4v10h14V4h-3"/>', segLabels: ['Полка 1 (А)', 'Стенка лев. (Б)', 'Основание (В)', 'Стенка прав. (Г)', 'Полка 2 (Д)'], defSegs: [12, 30, 60, 30, 12], angles: [90, 90, 90, 90], dirs: [1, 1, 1, 1] },
+        { id: 'L', label: 'Уголок', title: 'Уголок L-профиль', icon: '<path d="M5 3v12h12"/>', segLabels: ['Полка 1 (А)', 'Полка 2 (Б)'], defSegs: [40, 60], angles: [90], dirs: [1] },
+        { id: 'U', label: 'Швеллер', title: 'Швеллер П/U-профиль', icon: '<path d="M5 4v11h12V4"/>', segLabels: ['Полка лев. (А)', 'Стенка (Б)', 'Полка прав. (В)'], defSegs: [40, 80, 40], angles: [90, 90], dirs: [1, 1] },
+        { id: 'G', label: 'G', title: 'G-профиль', icon: '<path d="M16 4H5v11h11V9h-4"/>', segLabels: ['Верх (А)', 'Стенка (Б)', 'Низ (В)', 'Борт (Г)'], defSegs: [35, 60, 40, 18], angles: [90, 90, 90], dirs: [1, 1, 1] },
+        { id: 'S', label: 'S / Z', title: 'S / Z-профиль (ступенька)', icon: '<path d="M3 14h6V5h8"/>', segLabels: ['Полка 1 (А)', 'Стенка (Б)', 'Полка 2 (В)'], defSegs: [35, 45, 35], angles: [90, 90], dirs: [1, -1] },
+        { id: 'OMEGA', label: 'Ω-борт', title: 'Ω-профиль (П с бортами)', icon: '<path d="M2 14h4V5h10v9h4"/>', segLabels: ['Борт 1 (А)', 'Стенка 1 (Б)', 'Верх (В)', 'Стенка 2 (Г)', 'Борт 2 (Д)'], defSegs: [20, 35, 60, 35, 20], angles: [90, 90, 90, 90], dirs: [-1, 1, 1, -1] },
         { id: 'BOX', label: 'Короб', title: 'Короб (гиб с 4 сторон)', icon: '<path d="M6 6h10v8H6zM6 6L3 3M16 6l3-3M6 14l-3 3M16 14l3 3"/>', mode: 'box' },
         { id: 'CYL', label: 'Цилиндр', title: 'Цилиндр (вальцовка)', icon: '<ellipse cx="11" cy="5" rx="6" ry="2.2"/><path d="M5 5v9c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V5"/>', mode: 'cyl' },
         { id: 'CONE', label: 'Конус', title: 'Конус (вальцовка)', icon: '<ellipse cx="11" cy="4.5" rx="3.5" ry="1.5"/><path d="M7.5 4.5L4.5 14c0 1.2 2.9 2.2 6.5 2.2s6.5-1 6.5-2.2l-3-9.5"/>', mode: 'cone' },
@@ -955,6 +966,8 @@
           projectName: 'Новый проект',
           profile: 'C',
           dimMode: 'outer', // dimensions to virtual sharp corners on selected surfaces
+          flatMarkMode: ['edge','chain','both'].includes(StorageSafe.get('ceh_mark_mode')) ? StorageSafe.get('ceh_mark_mode') : 'both',
+          flatMarkEdge: StorageSafe.get('ceh_mark_edge') === 'right' ? 'right' : 'left',
           material: 'steel',
           thickness: 2,
           radius: 2.5,
@@ -1071,6 +1084,8 @@
           setDimensionMode(project,'outer');
         }
         if (project.cyl.dType==='mid') { project.cyl.D=Number(project.cyl.D)+Number(project.thickness); project.cyl.dType='outer'; }
+        if (!['edge','chain','both'].includes(project.flatMarkMode)) project.flatMarkMode='both';
+        if (!['left','right'].includes(project.flatMarkEdge)) project.flatMarkEdge='left';
         if (!['2d','3d'].includes(project.cadMode)) project.cadMode = '3d';
         return project;
       }
@@ -1409,39 +1424,92 @@
         return parts.join('');
       }
 
+      function flatMarkData(fp, edge) {
+        if (fp.kind!=='linear' || fp.valid===false) return [];
+        const total=fp.flatLength;
+        const bends=fp.bendLines.map((x,i)=>({x,number:i+1,dir:fp.dirs[i],angle:fp.angles[i]})).filter(v=>v.angle>0);
+        const reverse=edge==='right';
+        const order=reverse?bends.slice().reverse():bends;
+        let prev=0;
+        const data=order.concat([{x:reverse?0:total,number:null,dir:0}]).map(v=>{
+          const distance=reverse?total-v.x:v.x, chain=distance-prev;
+          prev=distance;
+          return Object.assign({},v,{distance,chain});
+        });
+        return data;
+      }
+      function renderFlatValues(fp) {
+        if (fp.kind!=='linear' || fp.valid===false) return '';
+        const marks=flatMarkData(fp,state.flatMarkEdge), mode=state.flatMarkMode;
+        const edge=mode!=='chain', chain=mode!=='edge';
+        const cell=(v)=>'<td style="padding:4px 6px;text-align:right;">'+v+'</td>';
+        return '<div class="muted" style="font-size:12px;margin-bottom:4px;">Размеры в мм · база '+(state.flatMarkEdge==='right'?'справа':'слева')+' · ось гиба = середина зоны гиба</div>'+
+          '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:4px 6px;">Точка</th>'+(edge?'<th style="text-align:right;">От края</th>':'')+(chain?'<th style="text-align:right;">Цепочка</th>':'')+'</tr></thead><tbody>'+
+          marks.map(v=>'<tr style="border-top:1px solid #334155;"><td style="padding:4px 6px;">'+(v.number?'Гиб '+v.number+' '+(v.dir>=0?'↻':'↺')+' '+fmt(v.angle,0)+'°':'Конец заготовки')+'</td>'+(edge?cell(fmt(v.distance)):'')+(chain?cell(fmt(v.chain)):'')+'</tr>').join('')+'</tbody></table>';
+      }
       function renderFlatSvg(fp) {
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
-        const vbW = 560, vbH = 104, x0 = 24, w = vbW - 48, yBar = 34, hBar = 32;
         if (fp.kind !== 'linear') {
-          return '<svg viewBox="0 0 ' + vbW + ' 76" xmlns="http://www.w3.org/2000/svg">' +
-            '<rect x="' + x0 + '" y="18" width="' + w + '" height="34" rx="5" fill="rgba(56,189,248,.14)" stroke="#38bdf8" stroke-width="1.6"/>' +
-            '<text x="' + (vbW / 2) + '" y="40" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700" fill="#e2e8f0">' + escapeHtml(fp.breakdown) + '</text></svg>';
+          return '<svg viewBox="0 0 560 76" xmlns="http://www.w3.org/2000/svg"><rect x="24" y="18" width="512" height="34" rx="5" fill="rgba(56,189,248,.14)" stroke="#38bdf8" stroke-width="1.6"/><text x="280" y="40" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12.5" fill="#e2e8f0">' + escapeHtml(fp.breakdown) + '</text></svg>';
         }
-        const total = Math.max(0.01, fp.flatLength);
-        const sx = function (v) { return x0 + (v / total) * w; };
-        const parts = ['<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">'];
-        parts.push('<rect x="' + x0 + '" y="' + yBar + '" width="' + w + '" height="' + hBar + '" rx="4" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/>');
-        let acc = 0;
-        const letters = 'ABCDEFGHIJKLMN';
-        for (let i = 0; i < fp.tangents.length; i++) {
-          const segW = (fp.tangents[i] / total) * w;
-          const cx = sx(acc + fp.tangents[i] / 2);
-          if (segW > 18) {
-            parts.push('<text x="' + cx.toFixed(1) + '" y="' + (yBar + 20) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#94a3b8">' + (letters[i] || '') + '</text>');
-          }
-          acc += fp.tangents[i];
-          if (i < fp.baList.length) {
-            const bx = sx(acc), bw = Math.max(4, (fp.baList[i] / total) * w), midX = sx(acc + fp.baList[i] / 2);
-            const act = i === state.activeBend;
-            parts.push('<rect x="' + bx.toFixed(1) + '" y="' + yBar + '" width="' + bw.toFixed(1) + '" height="' + hBar + '" fill="' + (act ? 'rgba(245,158,11,.35)' : 'rgba(56,189,248,.22)') + '"/>');
-            parts.push('<line x1="' + midX.toFixed(1) + '" y1="' + (yBar - 8) + '" x2="' + midX.toFixed(1) + '" y2="' + (yBar + hBar + 10) + '" stroke="' + (act ? '#f59e0b' : '#38bdf8') + '" stroke-width="1.6" stroke-dasharray="4 3"/>');
-            parts.push('<circle cx="' + midX.toFixed(1) + '" cy="16" r="9" fill="' + (act ? '#f59e0b' : '#0f172a') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.4"/>');
-            parts.push('<text x="' + midX.toFixed(1) + '" y="20" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="800" fill="' + (act ? '#0f131b' : '#e2e8f0') + '">' + (i + 1) + '</text>');
-            const yLbl = (i % 2 === 0) ? 88 : 100;
-            parts.push('<text x="' + midX.toFixed(1) + '" y="' + yLbl + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700" fill="' + (act ? '#fcd34d' : '#cbd5e1') + '">' + fmt(fp.bendLines[i]) + '</text>');
-            acc += fp.baList[i];
+        const mode=state.flatMarkMode, reverse=state.flatMarkEdge==='right';
+        const marks=flatMarkData(fp,state.flatMarkEdge);
+        const vbW=640, x0=62, w=vbW-128, total=fp.flatLength, yBar=42;
+        const hBar=Math.max(30,Math.min(100,w*state.partWidth/total));
+        const bottom=yBar+hBar, chain=mode!=='edge', edge=mode!=='chain';
+        const yChain=bottom+28, yEdge=bottom+(chain?94:26), yTotal=(edge?yEdge+(marks.length-1)*25:bottom+(chain?99:26))+28;
+        const parts=['<svg viewBox="0 0 '+vbW+' '+(yTotal+18)+'" style="min-width:460px" xmlns="http://www.w3.org/2000/svg">'];
+        const sx=v=>x0+w*v/total;
+        const n=v=>Number(v).toFixed(2);
+        const line=(x,y,x2,y2,color='#94a3b8',dash='')=>parts.push('<line x1="'+n(x)+'" y1="'+n(y)+'" x2="'+n(x2)+'" y2="'+n(y2)+'" stroke="'+color+'" stroke-width="1" '+(dash?'stroke-dasharray="'+dash+'"':'')+'/>');
+        const label=(x,y,txt,color='#e2e8f0')=>parts.push('<text x="'+n(x)+'" y="'+n(y)+'" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11.5" fill="'+color+'" stroke="#0f172a" stroke-width="3" paint-order="stroke">'+escapeHtml(txt)+'</text>');
+        const dimension=(x1,x2,y,val,color='#cbd5e1',labelY=y-5)=>{
+          const l=Math.min(x1,x2),r=Math.max(x1,x2),h=Math.min(5,(r-l)/3);
+          line(x1,bottom+2,x1,y+4,color);line(x2,bottom+2,x2,y+4,color);line(l,y,r,y,color);
+          line(l,y,l+h,y-2.5,color);line(l,y,l+h,y+2.5,color);
+          line(r,y,r-h,y-2.5,color);line(r,y,r-h,y+2.5,color);
+          label((l+r)/2,labelY,fmt(val),color);
+        };
+        parts.push('<rect x="'+x0+'" y="'+yBar+'" width="'+w+'" height="'+hBar+'" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/>');
+        let acc=0;
+        for(let i=0;i<fp.tangents.length;i++){
+          if(fp.tangents[i]/total*w>18) label(sx(acc+fp.tangents[i]/2),yBar+hBar/2+4,'АБВГДЕЖЗИКЛМ'[i]||String(i+1),'#94a3b8');
+          acc+=fp.tangents[i];
+          if(i<fp.baList.length){
+            const bw=fp.baList[i]*w/total, x=sx(acc+fp.baList[i]/2), act=i===state.activeBend, color=act?'#f59e0b':'#38bdf8';
+            if(fp.angles[i]>0){
+              parts.push('<rect x="'+n(sx(acc))+'" y="'+yBar+'" width="'+n(bw)+'" height="'+hBar+'" fill="'+(act?'rgba(245,158,11,.28)':'rgba(56,189,248,.16)')+'"/>');
+              line(x,yBar-7,x,bottom+5,color,'4 3');
+              label(x,19+((i%2)*12),(i+1)+(fp.dirs[i]>=0?'↻':'↺'),color);
+            }
+            acc+=fp.baList[i];
           }
         }
+        const base=sx(reverse?total:0);
+        label(base,yBar-7,'БАЗА','#f59e0b');
+        // Chain: intervals between successive bend axes, including the last edge.
+        if(chain){
+          let previous=base, lastRight=-Infinity, tier=0;
+          marks.forEach(v=>{
+            const x=sx(v.x), mid=(x+previous)/2, left=mid-26,right=mid+26;
+            if(!reverse && left>lastRight) tier=0; else if(!reverse) tier=(tier+1)%3;
+            if(reverse) tier=(Math.abs(x-previous)<54)?(tier+1)%3:0;
+            dimension(previous,x,yChain+tier*21,v.chain,'#7dd3fc');
+            lastRight=right; previous=x;
+          });
+          label(30,yChain,'Цепь','#7dd3fc');
+        }
+        // Baseline dimensions: separate extension line from the selected edge.
+        if(edge) {
+          marks.forEach((v,i)=>dimension(base,sx(v.x),yEdge+i*25,v.distance,'#cbd5e1'));
+          label(30,yEdge,'База','#cbd5e1');
+        }
+        dimension(x0,x0+w,yTotal,total,'#fbbf24');
+        const xWidth=x0+w+20;
+        line(x0+w,yBar,xWidth+5,yBar);line(x0+w,bottom,xWidth+5,bottom);line(xWidth,yBar,xWidth,bottom);
+        line(xWidth,yBar,xWidth-3,yBar+5);line(xWidth,yBar,xWidth+3,yBar+5);
+        line(xWidth,bottom,xWidth-3,bottom-5);line(xWidth,bottom,xWidth+3,bottom-5);
+        parts.push('<text x="'+n(xWidth+12)+'" y="'+n((yBar+bottom)/2)+'" text-anchor="middle" font-size="11.5" fill="#cbd5e1" transform="rotate(-90 '+n(xWidth+12)+' '+n((yBar+bottom)/2)+')">B '+fmt(state.partWidth)+'</text>');
         parts.push('</svg>');
         return parts.join('');
       }
@@ -1940,7 +2008,7 @@
         }
 
         const segs = state.segments[state.profile] || pDef.defSegs;
-        const letters = 'ABCDE';
+        const letters = 'АБВГД';
         segWrap.innerHTML = segs.map(function (v, idx) {
           // Keep #flange on first segment for agreed DOM selector compatibility
           const id = idx === 0 ? 'flange' : ('seg-' + idx);
@@ -1950,7 +2018,7 @@
 
       function renderCustomRows() {
         const wrap = document.getElementById('custom-rows');
-        const letters = 'ABCDEFGHIJKLMN';
+        const letters = 'АБВГДЕЖЗИКЛМ';
         wrap.innerHTML = state.custom.map(function (it, idx) {
           const isLast = idx === state.custom.length - 1;
           return '<div class="custom-row">' +
@@ -2042,9 +2110,7 @@
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
           ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
           : fp.breakdown;
-        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.bendLines && fp.bendLines.length
-          ? fp.bendLines.map(function (v) { return fmt(v); }).join(' · ') + ' мм'
-          : 'Без линий гиба (вальцовка)';
+        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? 'Схема короба требует проверки угловых вырезов' : 'Без линий гиба (вальцовка)';
 
         const tEl = document.getElementById('tool-status');
         tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · OK') : fp.tool.name;
@@ -2065,7 +2131,11 @@
         } else {
           render3DCanvas(fp);
         }
+        document.getElementById('flat-mark-controls').style.display=fp.kind==='linear'?'flex':'none';
+        document.getElementById('flat-mark-mode').value=state.flatMarkMode;
+        document.getElementById('flat-mark-edge').value=state.flatMarkEdge;
         document.getElementById('flat-preview').innerHTML = renderFlatSvg(fp);
+        document.getElementById('flat-mark-values').innerHTML=renderFlatValues(fp);
 
         // Dim mode buttons
         document.querySelectorAll('[data-dimmode]').forEach(function (b) {
@@ -2252,6 +2322,13 @@
           });
         });
 
+        document.getElementById('flat-mark-mode').addEventListener('change',function(e){
+          if(!['edge','chain','both'].includes(e.target.value)) return;
+          state.flatMarkMode=e.target.value; StorageSafe.set('ceh_mark_mode',state.flatMarkMode); renderAll();
+        });
+        document.getElementById('flat-mark-edge').addEventListener('change',function(e){
+          state.flatMarkEdge=e.target.value==='right'?'right':'left'; StorageSafe.set('ceh_mark_edge',state.flatMarkEdge); renderAll();
+        });
         // Dynamic segment inputs & steppers
         function applySegInput(id, val) {
           const num = Number(val);
