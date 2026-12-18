@@ -1039,7 +1039,7 @@
         const n = rawSegs.length;
         const rn = R + K * t;
         const ossbList = angles.map(function (a) {
-          const rad = (Math.max(1, Math.min(179, a)) * Math.PI) / 180;
+          const rad = (Math.max(0, Math.min(179, a)) * Math.PI) / 180;
           return (R + t) * Math.tan(rad / 2);
         });
         const baList = angles.map(function (a) {
@@ -1047,12 +1047,14 @@
         });
 
         // Straight tangent lengths
+        const invalidFlanges = [];
         const tangents = rawSegs.map(function (val, i) {
           let s = Math.max(0, Number(val) || 0);
           if (dimMode === 'outer') {
             if (i > 0) s -= ossbList[i - 1];
             if (i < n - 1) s -= ossbList[i];
           }
+          if (s < 0 || !Number.isFinite(Number(val)) || Number(val) <= 0) invalidFlanges.push(i + 1);
           return Math.max(0, s);
         });
 
@@ -1156,7 +1158,7 @@
           bendCount: baList.length,
           geom: buildGeom(1),
           buildGeom: buildGeom,
-          tool: selectTool(R, t, minFlange)
+          tool: invalidFlanges.length ? {ok:false, name:'Недопустимая геометрия', reason:'Проверьте длину полок: ' + invalidFlanges.join(', ') + '. Развёртка предварительная.'} : selectTool(R, t, minFlange)
         };
       }
 
@@ -1206,7 +1208,11 @@
           const D2 = Math.max(2, Number(state.cone.D2) || 70);
           const H = Math.max(5, Number(state.cone.H) || 100);
           const rBig = Math.max(D1, D2) / 2, rSmall = Math.min(D1, D2) / 2;
-          const dR = Math.max(0.5, rBig - rSmall);
+          const dR = rBig - rSmall;
+          if (dR < 1e-8) {
+            const dNeutral = D1 + 2 * K * t;
+            return {kind:'cyl', flatLength:Math.PI*dNeutral, H:H, dIn:D1, dOut:D1+2*t, dNeutral:dNeutral, angle:360, bendLines:[], bendCount:1, breakdown:'Равные диаметры: цилиндр · нейтральный Ø '+fmt(dNeutral)+' мм', tool:{ok:t>0,name:'Вальцы',reason:'Конус вырождается в цилиндр; диаметры приняты внутренними'}};
+          }
           const S = Math.hypot(H, dR);
           const R1 = (rBig * S) / dR;
           const R2 = (rSmall * S) / dR;
@@ -1225,7 +1231,7 @@
         if (pDef.mode === 'custom') {
           const items = state.custom.length ? state.custom : [{ len: 40, angle: 90, dir: 1 }, { len: 40, angle: 0, dir: 1 }];
           const segs = items.map(function (it) { return Number(it.len) || 0; });
-          const angs = items.slice(0, -1).map(function (it) { return Number(it.angle) || 90; });
+          const angs = items.slice(0, -1).map(function (it) { return Number.isFinite(Number(it.angle)) && it.angle !== '' ? Math.max(0, Math.min(179, Number(it.angle))) : 90; });
           const dirs = items.slice(0, -1).map(function (it) { return it.dir >= 0 ? 1 : -1; });
           return computeLinearBending(segs, angs, dirs, t, R, K, state.dimMode);
         }
