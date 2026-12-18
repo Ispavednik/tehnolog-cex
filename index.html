@@ -1,0 +1,2481 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f131b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Технолог ЦЕХ — Гибка, 3D, Допуски, Метчики, ИИ-агент</title>
+  <style>
+    :root {
+      --bg: #0f131b;
+      --bg-card: #171d29;
+      --bg-card-2: #1c2433;
+      --bg-input: #0b1018;
+      --border: #263042;
+      --border-hi: #38bdf8;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --cyan: #06b6d4;
+      --cyan-hi: #38bdf8;
+      --amber: #f59e0b;
+      --green: #10b981;
+      --red: #ef4444;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --nav-h: 62px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: var(--sans); font-size: 14px; line-height: 1.4;
+      min-height: 100dvh; overflow-x: hidden;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+
+    /* Error fallback banner */
+    #boot-error {
+      background: rgba(239,68,68,.16); border: 1px solid var(--red);
+      color: #fecaca; padding: 10px 14px; margin: 10px; border-radius: 10px;
+      font-size: 13px;
+    }
+
+    /* Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(15,19,27,.94); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .brand-icon {
+      width: 32px; height: 32px; border-radius: 9px; flex: 0 0 auto;
+      background: linear-gradient(135deg, #0c2538, #163b54);
+      border: 1px solid rgba(56,189,248,.4);
+      display: grid; place-items: center; color: var(--cyan-hi); font-weight: 800;
+    }
+    .brand-title { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+    .badge-ceh {
+      font-size: 10px; font-weight: 800; letter-spacing: .04em;
+      background: rgba(6,182,212,.2); color: var(--cyan-hi);
+      border: 1px solid rgba(56,189,248,.35); padding: 1px 6px; border-radius: 6px;
+    }
+    .proj-meta { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      min-height: 36px; padding: 0 11px; border-radius: 9px;
+      background: var(--bg-card-2); border: 1px solid var(--border);
+      color: var(--text); font-size: 12.5px; font-weight: 600;
+      transition: background .15s, border-color .15s, transform .08s;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn:hover { border-color: #3d4d68; }
+    .btn-primary { background: var(--cyan); border-color: var(--cyan-hi); color: #05131c; }
+    .btn-primary:hover { background: var(--cyan-hi); }
+    .btn-amber { background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.5); color: #fcd34d; }
+    .btn-danger { background: rgba(239,68,68,.15); border-color: rgba(239,68,68,.45); color: #fca5a5; }
+    .btn-ai-off { background: var(--bg-card-2); border-color: var(--border); color: var(--muted); }
+    .btn-ai-on { background: rgba(6,182,212,.2); border-color: var(--cyan-hi); color: var(--cyan-hi); box-shadow: 0 0 12px rgba(6,182,212,.25); }
+    .dot-status { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .btn-ai-on .dot-status { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+    /* Main container */
+    .app-main {
+      max-width: 1400px; margin: 0 auto;
+      padding: 10px 12px calc(var(--nav-h) + 20px + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* Bending responsive layout */
+    .bend-layout {
+      display: grid; gap: 12px;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 920px) {
+      .bend-layout { grid-template-columns: minmax(0, 1.25fr) minmax(340px, 0.9fr); align-items: start; }
+      .bend-layout.hide-settings { grid-template-columns: 1fr; }
+      .bend-layout.hide-settings .settings-col { display: none; }
+    }
+    .cad-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .settings-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+    /* Cards */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+    }
+    .card-head {
+      padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      border-bottom: 1px solid rgba(38,48,66,.7); flex-wrap: wrap;
+    }
+    .card-title { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+    /* View mode switcher (2D / 3D / Flat) */
+    .seg-tabs {
+      display: inline-flex; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 9px; padding: 2px; gap: 2px;
+    }
+    .seg-tab {
+      padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--muted);
+      transition: background .15s, color .15s;
+    }
+    .seg-tab.active { background: rgba(6,182,212,.22); color: var(--cyan-hi); }
+
+    /* Blueprint viewport */
+    .cad-stage {
+      position: relative;
+      background-color: #0d121c;
+      background-image:
+        linear-gradient(rgba(56,189,248,.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56,189,248,.05) 1px, transparent 1px);
+      background-size: 20px 20px;
+      min-height: 260px;
+      display: flex; flex-direction: column;
+    }
+    .cad-meta-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 12px 0; font-size: 11.5px; color: var(--muted); flex-wrap: wrap;
+    }
+    #section-preview svg, #flat-preview svg, #tol-svg-wrap svg { width: 100%; height: auto; display: block; }
+    #view3d-wrap {
+      position: relative; width: 100%; height: 295px; touch-action: none;
+      display: flex; flex-direction: column;
+    }
+    #canvas-3d { width: 100%; height: 100%; display: block; cursor: grab; }
+    #canvas-3d:active { cursor: grabbing; }
+    .controls-3d {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 8px 12px; background: rgba(11,16,24,.75);
+      border-top: 1px solid rgba(38,48,66,.7); font-size: 12px;
+    }
+    .controls-3d input[type="range"] { flex: 1; min-width: 110px; accent-color: var(--cyan); }
+    .hint-3d { font-size: 11px; color: var(--muted); }
+
+    .cad-footer {
+      padding: 8px 12px; border-top: 1px solid rgba(38,48,66,.7);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .step-controls { display: flex; align-items: center; gap: 6px; }
+    .collision-badge {
+      font-size: 11px; font-weight: 600; color: #fcd34d;
+      background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.4);
+      padding: 4px 9px; border-radius: 999px;
+    }
+
+    /* Flat summary card */
+    .flat-head-kpi {
+      display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+    }
+    .flat-big { font-size: 20px; font-weight: 800; color: var(--cyan-hi); }
+    .bend-lines-strip {
+      padding: 8px 12px; border-top: 1px solid rgba(38,48,66,.6);
+      font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    }
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+      background: var(--bg-input); border: 1px solid var(--border); color: var(--text);
+    }
+    .chip-ok { border-color: rgba(16,185,129,.45); color: #6ee7b7; background: rgba(16,185,129,.12); }
+    .chip-err { border-color: rgba(239,68,68,.5); color: #fca5a5; background: rgba(239,68,68,.12); }
+
+    /* Accordion */
+    .acc-btn {
+      width: 100%; padding: 11px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg-card); color: var(--text); text-align: left;
+      font-weight: 700; font-size: 13.5px;
+    }
+    .acc-summary { font-size: 11.5px; font-weight: 500; color: var(--cyan-hi); font-family: var(--mono); }
+    .acc-body { padding: 10px 12px 12px; border-top: 1px solid rgba(38,48,66,.7); display: flex; flex-direction: column; gap: 10px; }
+
+    /* Shape selector grid */
+    .profiles-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+    }
+    @media (max-width: 440px) {
+      .profiles-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+    }
+    .prof-tile {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      padding: 7px 3px; border-radius: 9px; min-height: 52px;
+      background: var(--bg-input); border: 1px solid var(--border);
+      color: var(--muted); font-size: 10.5px; font-weight: 600; text-align: center;
+      transition: border-color .15s, background .15s, color .15s;
+    }
+    .prof-tile svg { width: 22px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .prof-tile.active {
+      background: rgba(6,182,212,.2); border-color: var(--cyan-hi); color: var(--cyan-hi);
+    }
+
+    /* Form grids & steppers */
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .field-label {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11.5px; color: var(--muted);
+    }
+    .field-letter { color: var(--cyan-hi); font-weight: 700; font-family: var(--mono); }
+    .stepper {
+      display: flex; align-items: stretch;
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+    }
+    .stepper:focus-within { border-color: var(--cyan-hi); }
+    .step-btn {
+      width: 34px; min-height: 38px; flex: 0 0 34px;
+      background: rgba(255,255,255,.03); color: var(--text); font-weight: 700; font-size: 16px;
+      display: grid; place-items: center;
+    }
+    .step-btn:active { background: rgba(56,189,248,.2); }
+    .stepper input {
+      width: 100%; min-width: 0; border: none; background: transparent;
+      text-align: center; font-family: var(--mono); font-size: 13.5px; font-weight: 600;
+      padding: 6px 2px; outline: none;
+    }
+    .input-plain, select.input-plain, textarea.input-plain {
+      width: 100%; min-height: 38px; padding: 7px 10px;
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 9px;
+      color: var(--text); outline: none; font-size: 13px;
+    }
+    .input-plain:focus { border-color: var(--cyan-hi); }
+
+    /* Custom bend constructor rows */
+    .custom-row {
+      display: grid; grid-template-columns: 24px 1fr 78px 46px 32px; gap: 6px; align-items: center;
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 9px; padding: 6px;
+    }
+    .custom-row input {
+      width: 100%; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px; text-align: center; font-family: var(--mono); font-size: 12.5px;
+    }
+
+    /* Tool catalog & photo */
+    .tool-box {
+      padding: 9px 10px; border-radius: 9px; background: var(--bg-input); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .tool-list { display: flex; flex-direction: column; gap: 5px; max-height: 150px; overflow-y: auto; }
+    .tool-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      padding: 5px 8px; border-radius: 7px; background: var(--bg-card-2); font-size: 12px;
+    }
+    .photo-preview-row {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 9px; padding: 8px;
+    }
+    .photo-thumb {
+      width: 56px; height: 56px; border-radius: 7px; object-fit: cover;
+      border: 1px solid var(--border); background: #000; flex: 0 0 auto;
+    }
+
+    /* Tolerances & Taps views */
+    .tol-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+    @media (min-width: 820px) { .tol-grid { grid-template-columns: 1fr 1.1fr; } }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .kpi-card {
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px;
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+
+    .data-table-wrap { overflow-x: auto; }
+    table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.data-table th, table.data-table td {
+      padding: 9px 10px; text-align: left; border-bottom: 1px solid rgba(38,48,66,.7);
+    }
+    table.data-table th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; background: var(--bg-input); }
+    table.data-table tr:hover td { background: rgba(56,189,248,.06); }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+      height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+      padding: 4px 8px env(safe-area-inset-bottom, 0px);
+      background: rgba(15,19,27,.96); backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    }
+    .nav-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      border-radius: 10px; color: var(--muted); font-size: 11px; font-weight: 600;
+      transition: background .15s, color .15s;
+    }
+    .nav-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; }
+    .nav-btn.active { background: rgba(6,182,212,.16); color: var(--cyan-hi); }
+
+    /* Floating AI Agent Overlay Drawer */
+    .ai-drawer {
+      position: fixed; left: 0; right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+      z-index: 45; max-height: 76dvh;
+      background: rgba(19, 25, 37, .97); backdrop-filter: blur(14px);
+      border-top: 1.5px solid rgba(56,189,248,.45);
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -10px 35px rgba(0,0,0,.6);
+      display: flex; flex-direction: column;
+      margin: 0 auto; max-width: 720px;
+    }
+    @media (min-width: 960px) {
+      .ai-drawer {
+        left: auto; right: 16px; width: 430px; max-height: 78dvh;
+        border: 1.5px solid rgba(56,189,248,.45); border-radius: 14px;
+        bottom: calc(var(--nav-h) + 12px);
+      }
+    }
+    .ai-head {
+      padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ai-context-strip {
+      padding: 6px 12px; background: rgba(6,182,212,.12); border-bottom: 1px solid rgba(56,189,248,.22);
+      font-size: 11.5px; color: var(--cyan-hi); font-family: var(--mono);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .ai-config-panel {
+      padding: 10px 12px; background: var(--bg-input); border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px; max-height: 45dvh; overflow-y: auto;
+    }
+    .ai-messages {
+      flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+      min-height: 150px;
+    }
+    .msg {
+      padding: 8px 10px; border-radius: 10px; font-size: 13px; max-width: 94%;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .msg-user { align-self: flex-end; background: rgba(6,182,212,.22); border: 1px solid rgba(56,189,248,.35); }
+    .msg-ai { align-self: flex-start; background: var(--bg-card-2); border: 1px solid var(--border); }
+    .msg-tools {
+      margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(139,155,180,.3);
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .tool-call-badge {
+      font-family: var(--mono); font-size: 11px; color: #fcd34d;
+      background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.3);
+      padding: 3px 6px; border-radius: 6px;
+    }
+    .ai-quick-row {
+      padding: 6px 12px 0; display: flex; gap: 6px; overflow-x: auto;
+    }
+    .ai-input-row {
+      padding: 8px 12px 10px; border-top: 1px solid var(--border);
+      display: flex; gap: 6px; align-items: center;
+    }
+
+    /* Modals & Toast */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(5,8,14,.76); backdrop-filter: blur(4px);
+      display: grid; place-items: center; padding: 14px;
+    }
+    .modal-card {
+      width: 100%; max-width: 540px; max-height: 85dvh;
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-body { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .toast {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(var(--nav-h) + 14px + env(safe-area-inset-bottom, 0px));
+      z-index: 80; background: #1e293b; border: 1px solid var(--cyan-hi);
+      color: var(--text); padding: 8px 14px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+      pointer-events: none; opacity: 0; transition: opacity .2s;
+    }
+    .toast.show { opacity: 1; }
+    .muted { color: var(--muted); }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .row-gap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div id="boot-error" hidden></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">Т</div>
+      <div>
+        <div class="brand-title">Технолог <span class="badge-ceh">ЦЕХ</span></div>
+        <div class="proj-meta" id="project-meta">Новый проект · Ручной режим</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn btn-ai-off" id="ai-mode-toggle" title="Включить или выключить ИИ-агента">
+        <span class="dot-status"></span><span id="ai-mode-label">ИИ: ВЫКЛ</span>
+      </button>
+      <button type="button" class="btn" id="toggle-settings-btn">Скрыть настройки</button>
+      <button type="button" class="btn" id="open-projects-btn">Проекты (<span id="projects-count">0</span>)</button>
+      <button type="button" class="btn btn-primary" id="save-project-btn">Сохранить</button>
+      <button type="button" class="btn" id="reset-btn">Сброс</button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- TAB 1: BENDING & ROLLING -->
+    <section id="view-bending">
+      <div class="bend-layout" id="bend-layout">
+        <!-- Left / Top: CAD Blueprint + 3D + Flat Pattern -->
+        <div class="cad-col">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title" id="cad-profile-title">C-профиль (полки внутрь)</div>
+              <div class="seg-tabs" role="tablist">
+                <button type="button" class="seg-tab active" data-cadmode="2d">2D Чертёж</button>
+                <button type="button" class="seg-tab" data-cadmode="3d">3D Вид</button>
+              </div>
+            </div>
+
+            <div class="cad-stage">
+              <div class="cad-meta-bar">
+                <span class="mono" id="cad-params-meta">t=2.00 · R=2.50 · K=0.40</span>
+                <span class="mono" id="active-bend">Гиб 1 из 4</span>
+              </div>
+
+              <div id="section-preview"></div>
+
+              <div id="view3d-wrap" hidden>
+                <canvas id="canvas-3d"></canvas>
+                <div class="controls-3d">
+                  <label for="fold-slider" class="mono">Сгиб: <strong id="fold-pct">100%</strong></label>
+                  <input type="range" id="fold-slider" min="0" max="100" value="100" />
+                  <button type="button" class="btn" id="reset-3d-btn" style="min-height:30px;padding:0 8px;">Ракурс</button>
+                  <span class="hint-3d">Тяни пальцем для вращения</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cad-footer">
+              <div class="step-controls">
+                <button type="button" class="btn" id="prev-step">←</button>
+                <button type="button" class="btn btn-primary" id="next-step">Следующий →</button>
+              </div>
+              <div class="collision-badge">Проверка столкновений не выполнена</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="flat-head-kpi">
+                <span class="card-title">Развёртка</span>
+                <span class="flat-big mono">L = <span id="flat-length">164.73</span> мм</span>
+              </div>
+              <span class="mono muted" id="flat-breakdown" style="font-size:12px;">Прямые 144.00 + дуги 20.73 мм</span>
+            </div>
+            <div id="flat-preview" style="padding:8px 10px 4px;"></div>
+            <div class="bend-lines-strip">
+              <span>Линии гиба:</span>
+              <span class="mono" id="bend-lines">14.59 · 49.78 · 114.96 · 150.14 мм</span>
+              <span id="tool-status" class="chip chip-ok" style="margin-left:auto;">P12/V12 · OK</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right / Bottom: Collapsible Accordions -->
+        <div class="settings-col">
+          <!-- Accordion 1: Shape & Dimensions -->
+          <div class="card">
+            <button type="button" class="acc-btn" data-acc="acc-shape">
+              <span>1. Форма и размеры</span>
+              <span class="acc-summary" id="acc-shape-summary">C-профиль ▾</span>
+            </button>
+            <div class="acc-body" id="acc-shape">
+              <!-- Hidden select kept for agreed #profile selector -->
+              <select id="profile" hidden>
+                <option value="C">C</option><option value="L">L</option><option value="U">U</option>
+                <option value="G">G</option><option value="S">S</option><option value="OMEGA">OMEGA</option>
+                <option value="BOX">BOX</option><option value="CYL">CYL</option><option value="CONE">CONE</option>
+                <option value="CUSTOM">CUSTOM</option>
+              </select>
+
+              <div class="profiles-grid" id="profiles-grid"></div>
+
+              <div class="row-between" id="dim-mode-wrap">
+                <span class="muted" style="font-size:12px;">Размеры заданы как:</span>
+                <div class="seg-tabs">
+                  <button type="button" class="seg-tab active" data-dimmode="tangent">Прямые</button>
+                  <button type="button" class="seg-tab" data-dimmode="outer">Внешние</button>
+                </div>
+              </div>
+
+              <div id="segments-container" class="form-grid"></div>
+
+              <div id="custom-constructor" hidden style="display:flex;flex-direction:column;gap:6px;">
+                <div class="row-between">
+                  <span class="muted" style="font-size:12px;">Участки (мм · угол° · направление)</span>
+                  <button type="button" class="btn btn-primary" id="add-custom-seg" style="min-height:30px;">+ Участок</button>
+                </div>
+                <div id="custom-rows" style="display:flex;flex-direction:column;gap:6px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Accordion 2: Sheet, Radius, Width -->
+          <div class="card">
+            <button type="button" class="acc-btn" data-acc="acc-sheet">
+              <span>2. Лист, радиус и ширина</span>
+              <span class="acc-summary" id="acc-sheet-summary">t=2 · R=2.5 · K=0.4 ▾</span>
+            </button>
+            <div class="acc-body" id="acc-sheet" hidden>
+              <div class="field">
+                <label class="field-label" for="material">Материал (авто K-фактор)</label>
+                <select id="material" class="input-plain">
+                  <option value="steel">Сталь конструкционная (K≈0.40)</option>
+                  <option value="stainless">Нержавейка AISI 304 (K≈0.42)</option>
+                  <option value="aluminum">Алюминий мягкий (K≈0.38)</option>
+                  <option value="galv">Оцинковка (K≈0.40)</option>
+                  <option value="copper">Медь / Латунь (K≈0.36)</option>
+                </select>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label class="field-label" for="thickness">Толщина t, мм</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-step-target="thickness" data-step-delta="-0.5">−</button>
+                    <input type="number" id="thickness" step="0.1" value="2" />
+                    <button type="button" class="step-btn" data-step-target="thickness" data-step-delta="0.5">+</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="radius">Радиус R, мм</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-step-target="radius" data-step-delta="-0.5">−</button>
+                    <input type="number" id="radius" step="0.1" value="2.5" />
+                    <button type="button" class="step-btn" data-step-target="radius" data-step-delta="0.5">+</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="kfactor">K-фактор</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-step-target="kfactor" data-step-delta="-0.02">−</button>
+                    <input type="number" id="kfactor" step="0.01" min="0.1" max="0.6" value="0.4" />
+                    <button type="button" class="step-btn" data-step-target="kfactor" data-step-delta="0.02">+</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="part-width">Ширина 3D W, мм</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-step-target="part-width" data-step-delta="-10">−</button>
+                    <input type="number" id="part-width" step="5" min="10" value="80" />
+                    <button type="button" class="step-btn" data-step-target="part-width" data-step-delta="10">+</button>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn" id="auto-k-btn">Подобрать K по R/t (ANSI/DIN)</button>
+            </div>
+          </div>
+
+          <!-- Accordion 3: Tooling & Blueprint Photo -->
+          <div class="card">
+            <button type="button" class="acc-btn" data-acc="acc-tool">
+              <span>3. Инструмент и фото чертежа</span>
+              <span class="acc-summary" id="acc-tool-summary">P12/V12 ▾</span>
+            </button>
+            <div class="acc-body" id="acc-tool" hidden>
+              <div class="tool-box">
+                <div class="row-between">
+                  <strong style="font-size:12.5px;">Каталог матриц / пуансонов</strong>
+                  <button type="button" class="btn" id="toggle-add-tool-btn" style="min-height:28px;padding:0 8px;">+ Добавить</button>
+                </div>
+                <div id="add-tool-form" hidden class="form-grid" style="margin-top:4px;">
+                  <input type="text" id="new-tool-name" class="input-plain" placeholder="Напр. P8/V8" />
+                  <input type="number" id="new-tool-r" class="input-plain" step="0.1" placeholder="Радиус R (мм)" />
+                  <input type="number" id="new-tool-minf" class="input-plain" step="0.5" placeholder="Мин. полка (мм)" />
+                  <button type="button" class="btn btn-primary" id="save-new-tool-btn">Сохранить пару</button>
+                </div>
+                <div class="tool-list" id="tool-list"></div>
+                <div id="tool-detail-note" class="muted" style="font-size:11.5px;"></div>
+              </div>
+
+              <div class="tool-box">
+                <div class="row-between">
+                  <strong style="font-size:12.5px;">Фото чертежа / детали</strong>
+                  <label class="btn btn-primary" for="photo-file-input" style="min-height:30px;">Загрузить фото</label>
+                  <input type="file" id="photo-file-input" accept="image/*" hidden />
+                </div>
+                <div id="photo-box" hidden class="photo-preview-row">
+                  <img id="photo-thumb" class="photo-thumb" alt="Фото чертежа" />
+                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
+                    <div class="row-gap">
+                      <button type="button" class="btn" id="view-photo-btn" style="min-height:30px;">Открыть</button>
+                      <button type="button" class="btn btn-amber" id="send-photo-ai-btn" style="min-height:30px;">В ИИ</button>
+                      <button type="button" class="btn btn-danger" id="clear-photo-btn" style="min-height:30px;">✕</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ISO 286 TOLERANCES -->
+    <section id="view-tolerances" hidden>
+      <div class="tol-grid">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Допуски и посадки (ISO 286 / ЕСДП)</div>
+            <span class="chip" id="tol-fit-badge">С зазором</span>
+          </div>
+          <div class="acc-body">
+            <div class="field">
+              <label class="field-label" for="tol-nom">Номинальный диаметр D, мм (1…500)</label>
+              <div class="stepper">
+                <button type="button" class="step-btn" data-step-target="tol-nom" data-step-delta="-1">−</button>
+                <input type="number" id="tol-nom" value="25" min="1" max="500" step="1" />
+                <button type="button" class="step-btn" data-step-target="tol-nom" data-step-delta="1">+</button>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="tol-hole">Отверстие</label>
+                <select id="tol-hole" class="input-plain"></select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="tol-shaft">Вал</label>
+                <select id="tol-shaft" class="input-plain"></select>
+              </div>
+            </div>
+            <div class="kpi-grid" id="tol-kpis"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Схема полей допусков (мкм)</div>
+            <span class="mono muted" id="tol-band-label">18…30 мм</span>
+          </div>
+          <div id="tol-svg-wrap" style="padding:12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TAP DRILL TABLES -->
+    <section id="view-taps" hidden>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">Сверло под метчик</div>
+          <div class="seg-tabs">
+            <button type="button" class="seg-tab active" data-taptab="metric">Метрическая</button>
+            <button type="button" class="seg-tab" data-taptab="fine">Мелкая</button>
+            <button type="button" class="seg-tab" data-taptab="bsp">Трубная G</button>
+          </div>
+        </div>
+        <div class="acc-body">
+          <input type="search" id="tap-search" class="input-plain" placeholder="Поиск: M8, 1.25, 6.8, G 1/2..." />
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Резьба</th><th>Шаг / ниток</th><th>Сверло, мм</th><th>Примечание</th></tr>
+              </thead>
+              <tbody id="tap-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FLOATING AI AGENT OVERLAY DRAWER (Visible only when AI Agent is ON & Drawer open) -->
+  <aside id="ai-drawer" class="ai-drawer" hidden>
+    <div class="ai-head">
+      <div class="row-gap">
+        <strong style="font-size:13.5px;color:var(--cyan-hi);">ИИ-агент · видит проект</strong>
+        <button type="button" class="btn" id="ai-undo-btn" hidden style="min-height:28px;padding:0 8px;">↩ Откатить ИИ</button>
+      </div>
+      <div class="row-gap">
+        <button type="button" class="btn" id="ai-settings-toggle" style="min-height:28px;padding:0 8px;">⚙ API и Скилл</button>
+        <button type="button" class="btn" id="ai-close-btn" style="min-height:28px;padding:0 8px;">✕</button>
+      </div>
+    </div>
+    <div class="ai-context-strip" id="ai-context-strip">C-профиль · t=2 · R=2.5 · L=164.73 мм</div>
+
+    <div class="ai-config-panel" id="ai-config-panel" hidden>
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="ai-provider">Провайдер / Агрегатор</label>
+          <select id="ai-provider" class="input-plain">
+            <option value="openrouter">OpenRouter</option>
+            <option value="openai">Свой OpenAI-совм. URL</option>
+            <option value="gemini">Google Gemini API</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="ai-apply-mode">Применение правок</label>
+          <select id="ai-apply-mode" class="input-plain">
+            <option value="confirm">С подтверждением</option>
+            <option value="auto">Авто-правка (+Откат)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" id="ai-endpoint-wrap" hidden>
+        <label class="field-label" for="ai-endpoint">Endpoint URL</label>
+        <input type="url" id="ai-endpoint" class="input-plain" placeholder="https://api.example.com/v1/chat/completions" />
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="ai-model">Модель</label>
+          <input type="text" id="ai-model" class="input-plain" value="google/gemini-2.5-flash" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="ai-key">API-ключ (локально)</label>
+          <input type="password" id="ai-key" class="input-plain" placeholder="sk-or-... или AIza..." />
+        </div>
+      </div>
+      <div class="field">
+        <div class="row-between">
+          <label class="field-label" for="ai-skill-text">Вшитый скилл агента (адаптация agentcad + FreeCAD + WebMCP)</label>
+          <button type="button" class="btn" id="ai-skill-reset" style="min-height:24px;padding:0 7px;font-size:11px;">Сбросить скилл</button>
+        </div>
+        <textarea id="ai-skill-text" class="input-plain mono" rows="4" style="font-size:11px;"></textarea>
+      </div>
+      <button type="button" class="btn btn-primary" id="ai-save-cfg-btn">Сохранить настройки ИИ</button>
+    </div>
+
+    <div class="ai-messages" id="ai-messages"></div>
+
+    <div class="ai-quick-row">
+      <button type="button" class="btn" data-aiprompt="Проверь текущие параметры гиба, полки, R/t и инструмент. Если нужно поправить K-фактор или размеры — предложи команды." style="min-height:28px;font-size:11.5px;">Проверить гиб</button>
+      <button type="button" class="btn" data-aiprompt="Проанализируй прикреплённое фото чертежа, определи профиль, толщину, радиус и размеры и обнови проект." style="min-height:28px;font-size:11.5px;">Распознать фото</button>
+      <button type="button" class="btn" data-aiprompt="Сделай короб 120x80 с бортом 35 мм из стали 1.5 мм и покажи в 3D." style="min-height:28px;font-size:11.5px;">Тест: Короб 3D</button>
+    </div>
+    <div class="ai-input-row">
+      <input type="text" id="ai-input" class="input-plain" placeholder="Команда агенту (напр. поставь полку 25 мм и 3D)..." />
+      <button type="button" class="btn btn-primary" id="ai-send-btn">Отправить</button>
+    </div>
+  </aside>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="bottom-nav">
+    <button type="button" class="nav-btn active" data-nav="bending">
+      <svg viewBox="0 0 24 24"><path d="M4 18V6h10l6 6v6H4z"/></svg>
+      <span>Гибка</span>
+    </button>
+    <button type="button" class="nav-btn" data-nav="tolerances">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M9 7v10M15 7v10"/></svg>
+      <span>Допуски</span>
+    </button>
+    <button type="button" class="nav-btn" data-nav="taps">
+      <svg viewBox="0 0 24 24"><path d="M12 3v18M8 7l8 2M8 12l8 2M8 17l8 2"/></svg>
+      <span>Метчики</span>
+    </button>
+    <button type="button" class="nav-btn" data-nav="ai" id="nav-ai-btn">
+      <svg viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z"/></svg>
+      <span>ИИ (API)</span>
+    </button>
+  </nav>
+
+  <!-- PROJECTS MODAL -->
+  <div id="projects-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <div class="card-head">
+        <div class="card-title">Сохранённые проекты</div>
+        <button type="button" class="btn" id="close-projects-btn" style="min-height:30px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="row-gap">
+          <input type="text" id="project-name-input" class="input-plain" style="flex:1;" placeholder="Название проекта (напр. Кожух №14)" />
+          <button type="button" class="btn btn-primary" id="confirm-save-project-btn">Сохранить</button>
+        </div>
+        <div class="row-gap">
+          <button type="button" class="btn" id="export-json-btn">Экспорт JSON</button>
+          <label class="btn" for="import-json-input">Импорт JSON</label>
+          <input type="file" id="import-json-input" accept=".json,application/json" hidden />
+        </div>
+        <div id="projects-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHOTO MODAL -->
+  <div id="photo-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" style="max-width:720px;">
+      <div class="card-head">
+        <div class="card-title">Фото чертежа</div>
+        <button type="button" class="btn" id="close-photo-btn" style="min-height:30px;">✕</button>
+      </div>
+      <div class="modal-body" style="align-items:center;">
+        <img id="photo-full" alt="Чертёж" style="max-width:100%;max-height:70dvh;border-radius:8px;" />
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ================= 1. SAFE STORAGE & ERROR GUARD ================= */
+      const memStore = {};
+      const StorageSafe = {
+        get: function (k) {
+          try { return window.localStorage.getItem(k); } catch (e) { return Object.prototype.hasOwnProperty.call(memStore, k) ? memStore[k] : null; }
+        },
+        set: function (k, v) {
+          memStore[k] = String(v);
+          try { window.localStorage.setItem(k, String(v)); return true; } catch (e) { return false; }
+        }
+      };
+
+      function showBootError(msg) {
+        const el = document.getElementById('boot-error');
+        if (el) { el.hidden = false; el.textContent = 'Ошибка запуска: ' + msg; }
+      }
+      window.addEventListener('error', function (ev) {
+        if (ev && ev.message) showBootError(ev.message);
+      });
+
+      /* ================= 2. EMBEDDED AGENT SKILL (GitHub-adapted) ================= */
+      const DEFAULT_AGENT_SKILL = [
+        '# SKILL: Технолог ЦЕХ — Инженерный CAD-агент (адаптация agentcad-skill + FreeCAD_SheetMetal + WebMCP)',
+        'Работай строго по циклу Inspect -> Specify -> Build -> Validate -> Deliver:',
+        '1. INSPECT: Изучи переданный JSON-снимок проекта (профиль, режим размеров outer/tangent, толщина t, радиус R, K-фактор, развёртка L, инструмент, фото чертежа).',
+        '2. SPECIFY: Если приложено фото, извлеки тип профиля, толщину t, внутренний радиус R и все размеры в мм. Уточняй, внешние это размеры или прямые участки.',
+        '3. VALIDATE (FreeCAD_SheetMetal R/t правила):',
+        '   - R/t <= 1.0 -> K=0.38; 1.0 < R/t <= 3.0 -> K=0.43; R/t > 3.0 -> K=0.50 (если не указан пользовательский K).',
+        '   - Проверяй минимальную полку против активного инструмента и условие t > 0.',
+        '   - Не путай припуск на гиб BA = (pi/180)*alpha*(R + K*t) с вычетом BD.',
+        '4. BUILD (WebMCP Tool API): Чтобы изменить проект, верни в ответе блок ```json со списком действий:',
+        '   {"actions":[',
+        '     {"tool":"set_profile","args":{"profile":"C|L|U|G|S|OMEGA|BOX|CYL|CONE|CUSTOM"}},',
+        '     {"tool":"set_sheet_params","args":{"thickness":2,"radius":2.5,"kfactor":0.4,"width":80,"dimMode":"outer|tangent"}},',
+        '     {"tool":"set_dimensions","args":{"segments":[12,30,60,30,12],"box":{"L":120,"W":80,"H":35},"cyl":{"D":100,"H":200,"angle":360,"dType":"inner"},"cone":{"D1":120,"D2":60,"H":90}}},',
+        '     {"tool":"set_custom_bends","args":{"items":[{"len":40,"angle":90,"dir":1},{"len":60,"angle":90,"dir":-1},{"len":40,"angle":0,"dir":1}]}},',
+        '     {"tool":"set_tolerance","args":{"nominal":25,"hole":"H7","shaft":"g6"}},',
+        '     {"tool":"switch_view","args":{"tab":"bending|tolerances|taps","cadMode":"2d|3d"}}',
+        '   ]}',
+        '5. DELIVER: Отвечай кратко по-русски цеховым языком: что проверил, какие расчёты вышли и что именно изменят команды.'
+      ].join('\n');
+
+      /* ================= 3. ENGINEERING DATA ================= */
+      const MATERIALS = {
+        steel: { name: 'Сталь', k: 0.40 },
+        stainless: { name: 'Нержавейка', k: 0.42 },
+        aluminum: { name: 'Алюминий', k: 0.38 },
+        galv: { name: 'Оцинковка', k: 0.40 },
+        copper: { name: 'Медь', k: 0.36 }
+      };
+
+      const PROFILES = [
+        { id: 'C', label: 'C', title: 'C-профиль (полки внутрь)', icon: '<path d="M7 4H4v10h14V4h-3"/>', segLabels: ['Полка 1 (A)', 'Стенка лев. (B)', 'Основание (C)', 'Стенка прав. (D)', 'Полка 2 (E)'], defSegs: [12, 30, 60, 30, 12], angles: [90, 90, 90, 90], dirs: [1, 1, 1, 1] },
+        { id: 'L', label: 'Уголок', title: 'Уголок L-профиль', icon: '<path d="M5 3v12h12"/>', segLabels: ['Полка 1 (A)', 'Полка 2 (B)'], defSegs: [40, 60], angles: [90], dirs: [1] },
+        { id: 'U', label: 'Швеллер', title: 'Швеллер П/U-профиль', icon: '<path d="M5 4v11h12V4"/>', segLabels: ['Полка лев. (A)', 'Стенка (B)', 'Полка прав. (C)'], defSegs: [40, 80, 40], angles: [90, 90], dirs: [1, 1] },
+        { id: 'G', label: 'G', title: 'G-профиль', icon: '<path d="M16 4H5v11h11V9h-4"/>', segLabels: ['Верх (A)', 'Стенка (B)', 'Низ (C)', 'Борт (D)'], defSegs: [35, 60, 40, 18], angles: [90, 90, 90], dirs: [1, 1, 1] },
+        { id: 'S', label: 'S / Z', title: 'S / Z-профиль (ступенька)', icon: '<path d="M3 14h6V5h8"/>', segLabels: ['Полка 1 (A)', 'Стенка (B)', 'Полка 2 (C)'], defSegs: [35, 45, 35], angles: [90, 90], dirs: [1, -1] },
+        { id: 'OMEGA', label: 'Ω-борт', title: 'Ω-профиль (П с бортами)', icon: '<path d="M2 14h4V5h10v9h4"/>', segLabels: ['Борт 1 (A)', 'Стенка 1 (B)', 'Верх (C)', 'Стенка 2 (D)', 'Борт 2 (E)'], defSegs: [20, 35, 60, 35, 20], angles: [90, 90, 90, 90], dirs: [-1, 1, 1, -1] },
+        { id: 'BOX', label: 'Короб', title: 'Короб (гиб с 4 сторон)', icon: '<path d="M6 6h10v8H6zM6 6L3 3M16 6l3-3M6 14l-3 3M16 14l3 3"/>', mode: 'box' },
+        { id: 'CYL', label: 'Цилиндр', title: 'Цилиндр (вальцовка)', icon: '<ellipse cx="11" cy="5" rx="6" ry="2.2"/><path d="M5 5v9c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V5"/>', mode: 'cyl' },
+        { id: 'CONE', label: 'Конус', title: 'Конус (вальцовка)', icon: '<ellipse cx="11" cy="4.5" rx="3.5" ry="1.5"/><path d="M7.5 4.5L4.5 14c0 1.2 2.9 2.2 6.5 2.2s6.5-1 6.5-2.2l-3-9.5"/>', mode: 'cone' },
+        { id: 'CUSTOM', label: 'Свой', title: 'Конструктор гиба (свой)', icon: '<path d="M2 14l5-8 5 6 5-7 3 4"/>', mode: 'custom' }
+      ];
+
+      const DEFAULT_TOOLS = [
+        { id: 'P12/V12', name: 'P12/V12', radius: 2.5, minFlange: 10 },
+        { id: 'P20/V20', name: 'P20/V20', radius: 4.0, minFlange: 16 }
+      ];
+
+      /* ISO 286 Data (13 bands up to 500 mm, micrometers) */
+      const ISO_BANDS = [
+        [1, 3], [3, 6], [6, 10], [10, 18], [18, 30], [30, 50],
+        [50, 80], [80, 120], [120, 180], [180, 250], [250, 315], [315, 400], [400, 500]
+      ];
+      const IT_TABLE = {
+        6:  [6, 8, 9, 11, 13, 16, 19, 22, 25, 29, 32, 36, 40],
+        7:  [10, 12, 15, 18, 21, 25, 30, 35, 40, 46, 52, 57, 63],
+        8:  [14, 18, 22, 27, 33, 39, 46, 54, 63, 72, 81, 89, 97],
+        9:  [25, 30, 36, 43, 52, 62, 74, 87, 100, 115, 130, 140, 155],
+        11: [60, 75, 90, 110, 130, 160, 190, 220, 250, 290, 320, 360, 400]
+      };
+      const HOLE_FUNDS = {
+        H7:  { g: 7, ei: [0,0,0,0,0,0,0,0,0,0,0,0,0] },
+        H8:  { g: 8, ei: [0,0,0,0,0,0,0,0,0,0,0,0,0] },
+        H9:  { g: 9, ei: [0,0,0,0,0,0,0,0,0,0,0,0,0] },
+        H11: { g: 11, ei: [0,0,0,0,0,0,0,0,0,0,0,0,0] },
+        G7:  { g: 7, ei: [2,4,5,6,7,9,10,12,14,15,17,18,20] },
+        F8:  { g: 8, ei: [6,10,13,16,20,25,30,36,43,50,56,62,68] },
+        JS7: { g: 7, sym: true },
+        K7:  { g: 7, es: [0,3,5,6,6,7,9,10,12,13,16,17,18] },
+        N7:  { g: 7, es: [-4,-4,-4,-5,-7,-8,-9,-10,-12,-14,-14,-16,-17] },
+        P7:  { g: 7, es: [-6,-8,-9,-11,-14,-17,-21,-24,-28,-33,-36,-41,-45] }
+      };
+      const SHAFT_FUNDS = {
+        d9:  { g: 9, es: [-20,-30,-40,-50,-65,-80,-100,-120,-145,-170,-190,-210,-230] },
+        e8:  { g: 8, es: [-14,-20,-25,-32,-40,-50,-60,-72,-85,-100,-110,-125,-135] },
+        f7:  { g: 7, es: [-6,-10,-13,-16,-20,-25,-30,-36,-43,-50,-56,-62,-68] },
+        g6:  { g: 6, es: [-2,-4,-5,-6,-7,-9,-10,-12,-14,-15,-17,-18,-20] },
+        h6:  { g: 6, es: [0,0,0,0,0,0,0,0,0,0,0,0,0] },
+        h7:  { g: 7, es: [0,0,0,0,0,0,0,0,0,0,0,0,0] },
+        h8:  { g: 8, es: [0,0,0,0,0,0,0,0,0,0,0,0,0] },
+        js6: { g: 6, sym: true },
+        k6:  { g: 6, ei: [0,1,1,1,2,2,2,3,3,4,4,4,5] },
+        m6:  { g: 6, ei: [2,4,6,7,8,9,11,13,15,17,20,21,23] },
+        n6:  { g: 6, ei: [4,8,10,12,15,17,20,23,27,31,34,37,40] },
+        p6:  { g: 6, ei: [6,12,15,18,22,26,32,37,43,50,56,62,68] },
+        r6:  { g: 6, ei: [10,15,19,23,28,34,41,51,63,77,94,108,126] },
+        s6:  { g: 6, ei: [14,19,23,28,35,43,53,71,85,122,158,190,232] }
+      };
+
+      const TAP_TABLES = {
+        metric: [
+          ['M2', '0.4', '1.6', 'Основная'], ['M2.5', '0.45', '2.05', 'Основная'], ['M3', '0.5', '2.5', 'Основная'],
+          ['M4', '0.7', '3.3', 'Основная'], ['M5', '0.8', '4.2', 'Основная'], ['M6', '1.0', '5.0', 'Основная'],
+          ['M8', '1.25', '6.8', 'Основная'], ['M10', '1.5', '8.5', 'Основная'], ['M12', '1.75', '10.2', 'Основная'],
+          ['M14', '2.0', '12.0', 'Основная'], ['M16', '2.0', '14.0', 'Основная'], ['M18', '2.5', '15.5', 'Основная'],
+          ['M20', '2.5', '17.5', 'Основная'], ['M22', '2.5', '19.5', 'Основная'], ['M24', '3.0', '21.0', 'Основная'],
+          ['M27', '3.0', '24.0', 'Основная'], ['M30', '3.5', '26.5', 'Основная']
+        ],
+        fine: [
+          ['M6×0.75', '0.75', '5.25', 'Мелкий шаг'], ['M8×1.0', '1.0', '7.0', 'Мелкий шаг'], ['M10×1.0', '1.0', '9.0', 'Мелкий шаг'],
+          ['M10×1.25', '1.25', '8.8', 'Мелкий шаг'], ['M12×1.25', '1.25', '10.8', 'Мелкий шаг'], ['M12×1.5', '1.5', '10.5', 'Мелкий шаг'],
+          ['M14×1.5', '1.5', '12.5', 'Мелкий шаг'], ['M16×1.5', '1.5', '14.5', 'Мелкий шаг'], ['M18×1.5', '1.5', '16.5', 'Мелкий шаг'],
+          ['M20×1.5', '1.5', '18.5', 'Мелкий шаг'], ['M22×1.5', '1.5', '20.5', 'Мелкий шаг'], ['M24×2.0', '2.0', '22.0', 'Мелкий шаг']
+        ],
+        bsp: [
+          ['G 1/8"', '28 нит/дюйм', '8.8', 'Наруж. Ø9.73'], ['G 1/4"', '19 нит/дюйм', '11.8', 'Наруж. Ø13.16'],
+          ['G 3/8"', '19 нит/дюйм', '15.25', 'Наруж. Ø16.66'], ['G 1/2"', '14 нит/дюйм', '19.0', 'Наруж. Ø20.96'],
+          ['G 3/4"', '14 нит/дюйм', '24.5', 'Наруж. Ø26.44'], ['G 1"', '11 нит/дюйм', '30.75', 'Наруж. Ø33.25'],
+          ['G 1 1/4"', '11 нит/дюйм', '39.5', 'Наруж. Ø41.91'], ['G 1 1/2"', '11 нит/дюйм', '45.25', 'Наруж. Ø47.80'],
+          ['G 2"', '11 нит/дюйм', '57.0', 'Наруж. Ø59.61']
+        ]
+      };
+
+      /* ================= 4. APPLICATION STATE ================= */
+      function createDefaultState() {
+        return {
+          activeTab: 'bending',
+          cadMode: '2d',
+          hideSettings: false,
+          aiEnabled: false,       // Manual mode by default!
+          aiDrawerOpen: false,
+          projectId: null,
+          projectName: 'Новый проект',
+          profile: 'C',
+          dimMode: 'tangent',     // 'tangent' (default matches C control case 164.73) or 'outer'
+          material: 'steel',
+          thickness: 2,
+          radius: 2.5,
+          kfactor: 0.4,
+          partWidth: 80,
+          activeBend: 0,
+          foldPct: 100,
+          segments: {
+            C: [12, 30, 60, 30, 12],
+            L: [40, 60],
+            U: [40, 80, 40],
+            G: [35, 60, 40, 18],
+            S: [35, 45, 35],
+            OMEGA: [20, 35, 60, 35, 20]
+          },
+          box: { L: 120, W: 80, H: 35 },
+          cyl: { D: 100, H: 200, angle: 360, dType: 'inner' },
+          cone: { D1: 140, D2: 70, H: 100 },
+          custom: [
+            { len: 35, angle: 90, dir: 1 },
+            { len: 55, angle: 90, dir: -1 },
+            { len: 45, angle: 45, dir: 1 },
+            { len: 30, angle: 0, dir: 1 }
+          ],
+          tools: DEFAULT_TOOLS.map(function (t) { return Object.assign({}, t); }),
+          photoDataUrl: '',
+          tol: { nom: 25, hole: 'H7', shaft: 'g6' },
+          tapTab: 'metric',
+          tapQuery: '',
+          aiMessages: [],
+          undoSnapshot: null
+        };
+      }
+
+      let state = createDefaultState();
+      let aiConfig = {
+        provider: 'openrouter',
+        endpoint: '',
+        model: 'google/gemini-2.5-flash',
+        apiKey: '',
+        applyMode: 'confirm',
+        skill: DEFAULT_AGENT_SKILL
+      };
+      let cam3d = { yaw: -0.62, pitch: 0.44, zoom: 1 };
+
+      /* ================= 5. PURE BENDING & TOLERANCE CORE ================= */
+      function fmt(n, d) {
+        const v = Number(n);
+        return Number.isFinite(v) ? v.toFixed(d === undefined ? 2 : d) : '0.00';
+      }
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, function (c) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+      }
+
+      function getProfileDef(id) {
+        return PROFILES.find(function (p) { return p.id === id; }) || PROFILES[0];
+      }
+
+      function selectTool(radius, thickness, minFlangeVal) {
+        if (!Number.isFinite(thickness) || thickness <= 0) {
+          return { ok: false, name: 'Нет инструмента', reason: 'Толщина t должна быть > 0' };
+        }
+        const tol = 0.25;
+        let radiusMatches = state.tools.filter(function (t) { return Math.abs(t.radius - radius) <= tol; });
+        if (!radiusMatches.length) {
+          return { ok: false, name: 'Нет подходящего инструмента', reason: 'Нет пуансона с R=' + fmt(radius) + ' ±0.25 мм' };
+        }
+        const fit = radiusMatches.find(function (t) { return minFlangeVal >= t.minFlange; });
+        if (!fit) {
+          return { ok: false, name: 'Нет подходящего инструмента', reason: 'Короткая полка (' + fmt(minFlangeVal, 1) + ' < ' + radiusMatches[0].minFlange + ' мм)' };
+        }
+        return { ok: true, name: fit.name, reason: 'R=' + fit.radius + ' мм · мин. полка ' + fit.minFlange + ' мм', tool: fit };
+      }
+
+      function computeLinearBending(rawSegs, angles, dirs, t, R, K, dimMode) {
+        const n = rawSegs.length;
+        const rn = R + K * t;
+        const ossbList = angles.map(function (a) {
+          const rad = (Math.max(1, Math.min(179, a)) * Math.PI) / 180;
+          return (R + t) * Math.tan(rad / 2);
+        });
+        const baList = angles.map(function (a) {
+          return (Math.max(0, Math.min(180, a)) * Math.PI / 180) * rn;
+        });
+
+        // Straight tangent lengths
+        const tangents = rawSegs.map(function (val, i) {
+          let s = Math.max(0, Number(val) || 0);
+          if (dimMode === 'outer') {
+            if (i > 0) s -= ossbList[i - 1];
+            if (i < n - 1) s -= ossbList[i];
+          }
+          return Math.max(0, s);
+        });
+
+        const straightSum = tangents.reduce(function (a, b) { return a + b; }, 0);
+        const baSum = baList.reduce(function (a, b) { return a + b; }, 0);
+        const flatLength = straightSum + baSum;
+
+        // Bend center lines from left edge
+        const bendLines = [];
+        let acc = 0;
+        for (let i = 0; i < baList.length; i++) {
+          acc += tangents[i];
+          bendLines.push(acc + baList[i] / 2);
+          acc += baList[i];
+        }
+
+        // Build 2D polyline geometry (with fold factor 0..1 for 2D/3D)
+        function buildGeom(foldFactor) {
+          const ff = Math.max(0, Math.min(1, foldFactor));
+          let x = 0, y = 0, dir = 0;
+          const straightPaths = [];
+          const bendArcs = [];
+          const pts = [{ x: 0, y: 0 }];
+          const letters = 'ABCDEFGHIJKLMN';
+
+          for (let i = 0; i < tangents.length; i++) {
+            const len = tangents[i];
+            const x2 = x + Math.cos(dir) * len;
+            const y2 = y + Math.sin(dir) * len;
+            straightPaths.push({
+              index: i, letter: letters[i] || String(i + 1),
+              x1: x, y1: y, x2: x2, y2: y2,
+              midX: (x + x2) / 2, midY: (y + y2) / 2,
+              dirRad: dir, length: rawSegs[i], tangent: len
+            });
+            x = x2; y = y2;
+            pts.push({ x: x, y: y });
+
+            if (i < angles.length) {
+              const alphaRad = (angles[i] * ff * Math.PI) / 180;
+              const sgn = dirs[i] >= 0 ? 1 : -1;
+              if (alphaRad < 0.001) {
+                const flatArc = baList[i];
+                const ax2 = x + Math.cos(dir) * flatArc;
+                const ay2 = y + Math.sin(dir) * flatArc;
+                bendArcs.push({
+                  index: i, startX: x, startY: y, endX: ax2, endY: ay2,
+                  midX: (x + ax2) / 2, midY: (y + ay2) / 2,
+                  radius: rn, sweepFlag: sgn > 0 ? 1 : 0, largeArcFlag: 0,
+                  midArcAngle: dir - sgn * Math.PI / 2, linear: true
+                });
+                x = ax2; y = ay2;
+                pts.push({ x: x, y: y });
+              } else {
+                const rEff = baList[i] / alphaRad;
+                const cx = x - Math.sin(dir) * sgn * rEff;
+                const cy = y + Math.cos(dir) * sgn * rEff;
+                const startA = Math.atan2(y - cy, x - cx);
+                const endA = startA + sgn * alphaRad;
+                const midA = startA + sgn * alphaRad / 2;
+                const ex = cx + Math.cos(endA) * rEff;
+                const ey = cy + Math.sin(endA) * rEff;
+                const mx = cx + Math.cos(midA) * rEff;
+                const my = cy + Math.sin(midA) * rEff;
+                bendArcs.push({
+                  index: i, startX: x, startY: y, endX: ex, endY: ey,
+                  midX: mx, midY: my, cx: cx, cy: cy, startA: startA, endA: endA, sgn: sgn,
+                  radius: rEff, sweepFlag: sgn > 0 ? 1 : 0, largeArcFlag: alphaRad > Math.PI ? 1 : 0,
+                  midArcAngle: midA, linear: false
+                });
+                for (let k = 1; k <= 6; k++) {
+                  const aStep = startA + sgn * alphaRad * (k / 6);
+                  pts.push({ x: cx + Math.cos(aStep) * rEff, y: cy + Math.sin(aStep) * rEff });
+                }
+                x = ex; y = ey;
+                dir += sgn * alphaRad;
+              }
+            }
+          }
+
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          pts.forEach(function (p) {
+            if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+          });
+          return {
+            straightPaths: straightPaths, bendArcs: bendArcs, pts: pts,
+            bounds: { minX: minX, maxX: maxX, minY: minY, maxY: maxY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) }
+          };
+        }
+
+        const minFlange = rawSegs.reduce(function (m, v) { return Math.min(m, Number(v) || 0); }, Infinity);
+        return {
+          kind: 'linear',
+          flatLength: flatLength,
+          straightSum: straightSum,
+          baSum: baSum,
+          tangents: tangents,
+          baList: baList,
+          bendLines: bendLines,
+          bendCount: baList.length,
+          geom: buildGeom(1),
+          buildGeom: buildGeom,
+          tool: selectTool(R, t, minFlange)
+        };
+      }
+
+      function computeCurrentProject() {
+        const t = Number(state.thickness) || 0;
+        const R = Math.max(0, Number(state.radius) || 0);
+        const K = Math.max(0.05, Math.min(0.8, Number(state.kfactor) || 0.4));
+        const pDef = getProfileDef(state.profile);
+
+        if (pDef.mode === 'box') {
+          const L = Math.max(10, Number(state.box.L) || 120);
+          const W = Math.max(10, Number(state.box.W) || 80);
+          const H = Math.max(5, Number(state.box.H) || 35);
+          const rn = R + K * t;
+          const ba = (Math.PI / 2) * rn;
+          const ossb = state.dimMode === 'outer' ? (R + t) : 0;
+          const flatX = (L - 2 * ossb) + 2 * Math.max(0, H - ossb) + 2 * ba;
+          const flatY = (W - 2 * ossb) + 2 * Math.max(0, H - ossb) + 2 * ba;
+          const cut = Math.max(0, H - ossb) + ba / 2;
+          return {
+            kind: 'box', flatLength: flatX, flatY: flatY, cut: cut, L: L, W: W, H: H, ba: ba,
+            bendLines: [cut, flatX - cut], bendCount: 4,
+            breakdown: 'Заготовка ' + fmt(flatX) + ' × ' + fmt(flatY) + ' мм · вырез угла ' + fmt(cut) + ' мм',
+            tool: selectTool(R, t, H)
+          };
+        }
+
+        if (pDef.mode === 'cyl') {
+          const D = Math.max(5, Number(state.cyl.D) || 100);
+          const H = Math.max(5, Number(state.cyl.H) || 200);
+          const ang = Math.max(10, Math.min(360, Number(state.cyl.angle) || 360));
+          let dIn = D;
+          if (state.cyl.dType === 'outer') dIn = Math.max(1, D - 2 * t);
+          if (state.cyl.dType === 'mid') dIn = Math.max(1, D - t);
+          const dNeutral = dIn + 2 * K * t;
+          const L = (ang / 360) * Math.PI * dNeutral;
+          return {
+            kind: 'cyl', flatLength: L, H: H, dIn: dIn, dOut: dIn + 2 * t, dNeutral: dNeutral, angle: ang,
+            bendLines: [], bendCount: 1,
+            breakdown: 'Øнейтр ' + fmt(dNeutral) + ' мм · лист ' + fmt(L) + ' × ' + fmt(H) + ' мм',
+            tool: { ok: t > 0, name: t > 0 ? 'Вальцы' : 'Ошибка t', reason: 'Вальцовка обечайки' }
+          };
+        }
+
+        if (pDef.mode === 'cone') {
+          const D1 = Math.max(10, Number(state.cone.D1) || 140);
+          const D2 = Math.max(2, Number(state.cone.D2) || 70);
+          const H = Math.max(5, Number(state.cone.H) || 100);
+          const rBig = Math.max(D1, D2) / 2, rSmall = Math.min(D1, D2) / 2;
+          const dR = Math.max(0.5, rBig - rSmall);
+          const S = Math.hypot(H, dR);
+          const R1 = (rBig * S) / dR;
+          const R2 = (rSmall * S) / dR;
+          const phiDeg = (360 * rBig) / R1;
+          const phiRad = (phiDeg * Math.PI) / 180;
+          const chord = 2 * R1 * Math.sin(Math.min(Math.PI, phiRad) / 2);
+          const arcOuter = R1 * phiRad;
+          return {
+            kind: 'cone', flatLength: arcOuter, D1: D1, D2: D2, H: H, S: S, R1: R1, R2: R2, phiDeg: phiDeg, chord: chord,
+            bendLines: [], bendCount: 1,
+            breakdown: 'R₁=' + fmt(R1) + ' · R₂=' + fmt(R2) + ' · φ=' + fmt(phiDeg, 1) + '° · хорда ' + fmt(chord) + ' мм',
+            tool: { ok: t > 0, name: t > 0 ? 'Вальцы (конус)' : 'Ошибка t', reason: 'Образующая S=' + fmt(S) + ' мм' }
+          };
+        }
+
+        if (pDef.mode === 'custom') {
+          const items = state.custom.length ? state.custom : [{ len: 40, angle: 90, dir: 1 }, { len: 40, angle: 0, dir: 1 }];
+          const segs = items.map(function (it) { return Number(it.len) || 0; });
+          const angs = items.slice(0, -1).map(function (it) { return Number(it.angle) || 90; });
+          const dirs = items.slice(0, -1).map(function (it) { return it.dir >= 0 ? 1 : -1; });
+          return computeLinearBending(segs, angs, dirs, t, R, K, state.dimMode);
+        }
+
+        const segs = state.segments[state.profile] || pDef.defSegs;
+        return computeLinearBending(segs, pDef.angles, pDef.dirs, t, R, K, state.dimMode);
+      }
+
+      /* ================= 6. SVG 2D & FLAT RENDERERS ================= */
+      function renderSection2D(fp) {
+        const vbW = 520, vbH = 290;
+        if (fp.kind === 'box') {
+          const scale = Math.min(200 / fp.L, 140 / fp.W);
+          const bw = fp.L * scale, bh = fp.W * scale, fH = Math.min(48, fp.H * scale);
+          const x0 = (vbW - bw) / 2, y0 = (vbH - bh) / 2;
+          return '<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">' +
+            '<rect x="' + (x0 - fH) + '" y="' + y0 + '" width="' + fH + '" height="' + bh + '" fill="rgba(56,189,248,.16)" stroke="#38bdf8" stroke-width="1.8"/>' +
+            '<rect x="' + (x0 + bw) + '" y="' + y0 + '" width="' + fH + '" height="' + bh + '" fill="rgba(56,189,248,.16)" stroke="#38bdf8" stroke-width="1.8"/>' +
+            '<rect x="' + x0 + '" y="' + (y0 - fH) + '" width="' + bw + '" height="' + fH + '" fill="rgba(56,189,248,.16)" stroke="#38bdf8" stroke-width="1.8"/>' +
+            '<rect x="' + x0 + '" y="' + (y0 + bh) + '" width="' + bw + '" height="' + fH + '" fill="rgba(56,189,248,.16)" stroke="#38bdf8" stroke-width="1.8"/>' +
+            '<rect x="' + x0 + '" y="' + y0 + '" width="' + bw + '" height="' + bh + '" fill="rgba(15,23,42,.75)" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3"/>' +
+            '<text x="' + (vbW / 2) + '" y="' + (vbH / 2 + 4) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="13" font-weight="700" fill="#e2e8f0">Дно ' + fmt(fp.L, 0) + ' × ' + fmt(fp.W, 0) + ' · H=' + fmt(fp.H, 0) + '</text>' +
+            '<text x="' + (vbW / 2) + '" y="24" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#38bdf8">Раскрой креста: ' + fmt(fp.flatLength) + ' × ' + fmt(fp.flatY) + ' мм (вырез ' + fmt(fp.cut) + ' мм)</text></svg>';
+        }
+        if (fp.kind === 'cyl') {
+          const r = 74, cx = 175, cy = 150;
+          return '<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">' +
+            '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#38bdf8" stroke-width="9"/>' +
+            '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="5 3"/>' +
+            '<line x1="' + (cx - r) + '" y1="' + cy + '" x2="' + (cx + r) + '" y2="' + cy + '" stroke="#94a3b8" stroke-dasharray="3 3"/>' +
+            '<text x="' + cx + '" y="' + (cy - 6) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#e2e8f0">Øвн ' + fmt(fp.dIn, 1) + '</text>' +
+            '<rect x="305" y="76" width="165" height="148" rx="4" fill="rgba(56,189,248,.12)" stroke="#38bdf8" stroke-width="2"/>' +
+            '<text x="387" y="145" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700" fill="#38bdf8">L = ' + fmt(fp.flatLength) + ' мм</text>' +
+            '<text x="387" y="166" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#cbd5e1">H = ' + fmt(fp.H, 1) + ' мм · ' + fmt(fp.angle, 0) + '°</text></svg>';
+        }
+        if (fp.kind === 'cone') {
+          const cx = 260, cy = 248, sc = Math.min(185 / fp.R1, 1.4);
+          const ro = Math.max(40, fp.R1 * sc), ri = Math.max(12, fp.R2 * sc);
+          const a = Math.min(Math.PI * 1.5, (fp.phiDeg * Math.PI) / 180);
+          const a1 = -Math.PI / 2 - a / 2, a2 = -Math.PI / 2 + a / 2;
+          const x1 = cx + ro * Math.cos(a1), y1 = cy + ro * Math.sin(a1);
+          const x2 = cx + ro * Math.cos(a2), y2 = cy + ro * Math.sin(a2);
+          const x3 = cx + ri * Math.cos(a2), y3 = cy + ri * Math.sin(a2);
+          const x4 = cx + ri * Math.cos(a1), y4 = cy + ri * Math.sin(a1);
+          const la = a > Math.PI ? 1 : 0;
+          const d = 'M ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' A ' + ro.toFixed(1) + ' ' + ro.toFixed(1) + ' 0 ' + la + ' 1 ' + x2.toFixed(1) + ' ' + y2.toFixed(1) +
+            ' L ' + x3.toFixed(1) + ' ' + y3.toFixed(1) + ' A ' + ri.toFixed(1) + ' ' + ri.toFixed(1) + ' 0 ' + la + ' 0 ' + x4.toFixed(1) + ' ' + y4.toFixed(1) + ' Z';
+          return '<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">' +
+            '<path d="' + d + '" fill="rgba(56,189,248,.16)" stroke="#38bdf8" stroke-width="2"/>' +
+            '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="5 3"/>' +
+            '<text x="260" y="24" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#e2e8f0">R₁=' + fmt(fp.R1) + ' · R₂=' + fmt(fp.R2) + ' · φ=' + fmt(fp.phiDeg, 1) + '° · Хорда=' + fmt(fp.chord) + '</text></svg>';
+        }
+
+        // Linear profile 2D
+        const geom = fp.geom, b = geom.bounds, padX = 86, padTop = 44, padBottom = 38;
+        const scale = Math.min((vbW - padX * 2) / b.width, (vbH - padTop - padBottom) / b.height);
+        const ox = (vbW - b.width * scale) / 2 - b.minX * scale;
+        const oy = padTop + (vbH - padTop - padBottom - b.height * scale) / 2 - b.minY * scale;
+        const tx = function (x) { return (x * scale + ox).toFixed(2); };
+        const ty = function (y) { return (y * scale + oy).toFixed(2); };
+        const sw = Math.max(4, Math.min(11, state.thickness * scale));
+        const parts = ['<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">'];
+
+        geom.straightPaths.forEach(function (seg) {
+          const adj = seg.index === state.activeBend || seg.index === state.activeBend + 1;
+          parts.push('<line x1="' + tx(seg.x1) + '" y1="' + ty(seg.y1) + '" x2="' + tx(seg.x2) + '" y2="' + ty(seg.y2) + '" stroke="' + (adj ? '#38bdf8' : '#cbd5e1') + '" stroke-width="' + sw.toFixed(2) + '" stroke-linecap="butt"/>');
+          parts.push('<line x1="' + tx(seg.x1) + '" y1="' + ty(seg.y1) + '" x2="' + tx(seg.x2) + '" y2="' + ty(seg.y2) + '" stroke="#0f172a" stroke-width="1.2" stroke-dasharray="4 3"/>');
+        });
+        geom.bendArcs.forEach(function (arc) {
+          const act = arc.index === state.activeBend;
+          const rS = (arc.radius * scale).toFixed(2);
+          const d = arc.linear
+            ? ('M ' + tx(arc.startX) + ' ' + ty(arc.startY) + ' L ' + tx(arc.endX) + ' ' + ty(arc.endY))
+            : ('M ' + tx(arc.startX) + ' ' + ty(arc.startY) + ' A ' + rS + ' ' + rS + ' 0 ' + arc.largeArcFlag + ' ' + arc.sweepFlag + ' ' + tx(arc.endX) + ' ' + ty(arc.endY));
+          if (act) parts.push('<path d="' + d + '" fill="none" stroke="rgba(245,158,11,.35)" stroke-width="' + (sw + 11).toFixed(2) + '" stroke-linecap="round"/>');
+          parts.push('<path d="' + d + '" fill="none" stroke="' + (act ? '#f59e0b' : '#e2e8f0') + '" stroke-width="' + (act ? sw + 1.5 : sw).toFixed(2) + '" stroke-linecap="round"/>');
+        });
+
+        const cxM = (b.minX + b.maxX) / 2, cyM = (b.minY + b.maxY) / 2;
+        geom.straightPaths.forEach(function (seg) {
+          const nx = -Math.sin(seg.dirRad), ny = Math.cos(seg.dirRad);
+          const sgn = (nx * (seg.midX - cxM) + ny * (seg.midY - cyM)) >= 0 ? 1 : -1;
+          const horiz = Math.abs(nx) > 0.65;
+          const dist = (horiz ? 13 : 20) + sw / 2;
+          const anchor = horiz ? (nx * sgn > 0 ? 'start' : 'end') : 'middle';
+          parts.push('<text x="' + (seg.midX * scale + ox + nx * sgn * dist).toFixed(1) + '" y="' + (seg.midY * scale + oy + ny * sgn * dist + 4).toFixed(1) + '" text-anchor="' + anchor + '" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#e2e8f0">' + seg.letter + ' ' + fmt(seg.length) + '</text>');
+        });
+        geom.bendArcs.forEach(function (arc) {
+          const act = arc.index === state.activeBend, dist = 19 + sw / 2;
+          const bx = arc.midX * scale + ox + Math.cos(arc.midArcAngle) * dist;
+          const by = arc.midY * scale + oy + Math.sin(arc.midArcAngle) * dist;
+          parts.push('<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="10" fill="' + (act ? '#f59e0b' : '#1e293b') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.5"/>');
+          parts.push('<text x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="800" fill="' + (act ? '#0f131b' : '#e2e8f0') + '">' + (arc.index + 1) + '</text>');
+        });
+        parts.push('</svg>');
+        return parts.join('');
+      }
+
+      function renderFlatSvg(fp) {
+        const vbW = 560, vbH = 104, x0 = 24, w = vbW - 48, yBar = 34, hBar = 32;
+        if (fp.kind !== 'linear') {
+          return '<svg viewBox="0 0 ' + vbW + ' 76" xmlns="http://www.w3.org/2000/svg">' +
+            '<rect x="' + x0 + '" y="18" width="' + w + '" height="34" rx="5" fill="rgba(56,189,248,.14)" stroke="#38bdf8" stroke-width="1.6"/>' +
+            '<text x="' + (vbW / 2) + '" y="40" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700" fill="#e2e8f0">' + escapeHtml(fp.breakdown) + '</text></svg>';
+        }
+        const total = Math.max(0.01, fp.flatLength);
+        const sx = function (v) { return x0 + (v / total) * w; };
+        const parts = ['<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">'];
+        parts.push('<rect x="' + x0 + '" y="' + yBar + '" width="' + w + '" height="' + hBar + '" rx="4" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/>');
+        let acc = 0;
+        const letters = 'ABCDEFGHIJKLMN';
+        for (let i = 0; i < fp.tangents.length; i++) {
+          const segW = (fp.tangents[i] / total) * w;
+          const cx = sx(acc + fp.tangents[i] / 2);
+          if (segW > 18) {
+            parts.push('<text x="' + cx.toFixed(1) + '" y="' + (yBar + 20) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#94a3b8">' + (letters[i] || '') + '</text>');
+          }
+          acc += fp.tangents[i];
+          if (i < fp.baList.length) {
+            const bx = sx(acc), bw = Math.max(4, (fp.baList[i] / total) * w), midX = sx(acc + fp.baList[i] / 2);
+            const act = i === state.activeBend;
+            parts.push('<rect x="' + bx.toFixed(1) + '" y="' + yBar + '" width="' + bw.toFixed(1) + '" height="' + hBar + '" fill="' + (act ? 'rgba(245,158,11,.35)' : 'rgba(56,189,248,.22)') + '"/>');
+            parts.push('<line x1="' + midX.toFixed(1) + '" y1="' + (yBar - 8) + '" x2="' + midX.toFixed(1) + '" y2="' + (yBar + hBar + 10) + '" stroke="' + (act ? '#f59e0b' : '#38bdf8') + '" stroke-width="1.6" stroke-dasharray="4 3"/>');
+            parts.push('<circle cx="' + midX.toFixed(1) + '" cy="16" r="9" fill="' + (act ? '#f59e0b' : '#0f172a') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.4"/>');
+            parts.push('<text x="' + midX.toFixed(1) + '" y="20" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" font-weight="800" fill="' + (act ? '#0f131b' : '#e2e8f0') + '">' + (i + 1) + '</text>');
+            const yLbl = (i % 2 === 0) ? 88 : 100;
+            parts.push('<text x="' + midX.toFixed(1) + '" y="' + yLbl + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700" fill="' + (act ? '#fcd34d' : '#cbd5e1') + '">' + fmt(fp.bendLines[i]) + '</text>');
+            acc += fp.baList[i];
+          }
+        }
+        parts.push('</svg>');
+        return parts.join('');
+      }
+
+      /* ================= 7. OFFLINE INTERACTIVE 3D CANVAS ENGINE ================= */
+      function project3D(p, cx, cy, scale) {
+        const cyaw = Math.cos(cam3d.yaw), syaw = Math.sin(cam3d.yaw);
+        const cpitch = Math.cos(cam3d.pitch), spitch = Math.sin(cam3d.pitch);
+        const x1 = p.x * cyaw - p.z * syaw;
+        const z1 = p.x * syaw + p.z * cyaw;
+        const y2 = p.y * cpitch - z1 * spitch;
+        const z2 = p.y * spitch + z1 * cpitch;
+        const persp = 620 / (620 + z2 * scale * 0.35);
+        return { x: cx + x1 * scale * persp, y: cy + y2 * scale * persp, z: z2 };
+      }
+
+      function render3DCanvas(fp) {
+        const canvas = document.getElementById('canvas-3d');
+        if (!canvas || state.cadMode !== '3d') return;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cw = Math.max(280, Math.floor(rect.width || 460));
+        const ch = Math.max(220, Math.floor(rect.height || 260));
+        if (canvas.width !== cw * dpr || canvas.height !== ch * dpr) {
+          canvas.width = cw * dpr; canvas.height = ch * dpr;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cw, ch);
+
+        const quads = [];
+        const ff = (Number(state.foldPct) || 0) / 100;
+        const W = Math.max(15, Number(state.partWidth) || 80);
+
+        if (fp.kind === 'linear') {
+          const g = fp.buildGeom(ff);
+          const pts = g.pts;
+          const b = g.bounds;
+          const ox = (b.minX + b.maxX) / 2, oy = (b.minY + b.maxY) / 2;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = { x: pts[i].x - ox, y: pts[i].y - oy };
+            const p1 = { x: pts[i + 1].x - ox, y: pts[i + 1].y - oy };
+            const isArc = Math.hypot(p1.x - p0.x, p1.y - p0.y) < 4;
+            quads.push({
+              v: [
+                { x: p0.x, y: p0.y, z: -W / 2 },
+                { x: p1.x, y: p1.y, z: -W / 2 },
+                { x: p1.x, y: p1.y, z: W / 2 },
+                { x: p0.x, y: p0.y, z: W / 2 }
+              ],
+              fill: isArc ? 'rgba(245,158,11,.78)' : 'rgba(56,189,248,.62)',
+              stroke: isArc ? '#fef3c7' : '#bae6fd'
+            });
+          }
+        } else if (fp.kind === 'box') {
+          const L = fp.L / 2, Wb = fp.W / 2, H = fp.H, a = (Math.PI / 2) * ff;
+          const c = Math.cos(a), s = Math.sin(a);
+          // Bottom
+          quads.push({ v: [{ x: -L, y: 0, z: -Wb }, { x: L, y: 0, z: -Wb }, { x: L, y: 0, z: Wb }, { x: -L, y: 0, z: Wb }], fill: 'rgba(30,64,95,.82)', stroke: '#38bdf8' });
+          // 4 folding walls
+          quads.push({ v: [{ x: -L, y: 0, z: -Wb }, { x: L, y: 0, z: -Wb }, { x: L, y: -H * s, z: -Wb - H * c }, { x: -L, y: -H * s, z: -Wb - H * c }], fill: 'rgba(56,189,248,.62)', stroke: '#bae6fd' });
+          quads.push({ v: [{ x: -L, y: 0, z: Wb }, { x: L, y: 0, z: Wb }, { x: L, y: -H * s, z: Wb + H * c }, { x: -L, y: -H * s, z: Wb + H * c }], fill: 'rgba(56,189,248,.58)', stroke: '#bae6fd' });
+          quads.push({ v: [{ x: -L, y: 0, z: -Wb }, { x: -L, y: 0, z: Wb }, { x: -L - H * c, y: -H * s, z: Wb }, { x: -L - H * c, y: -H * s, z: -Wb }], fill: 'rgba(245,158,11,.52)', stroke: '#fde68a' });
+          quads.push({ v: [{ x: L, y: 0, z: -Wb }, { x: L, y: 0, z: Wb }, { x: L + H * c, y: -H * s, z: Wb }, { x: L + H * c, y: -H * s, z: -Wb }], fill: 'rgba(245,158,11,.52)', stroke: '#fde68a' });
+        } else if (fp.kind === 'cyl') {
+          const r = fp.dNeutral / 2, h = fp.H / 2, steps = 28;
+          const span = (fp.angle * Math.PI / 180) * Math.max(0.08, ff);
+          for (let i = 0; i < steps; i++) {
+            const a0 = -span / 2 + span * (i / steps), a1 = -span / 2 + span * ((i + 1) / steps);
+            quads.push({
+              v: [
+                { x: r * Math.cos(a0), y: -h, z: r * Math.sin(a0) },
+                { x: r * Math.cos(a1), y: -h, z: r * Math.sin(a1) },
+                { x: r * Math.cos(a1), y: h, z: r * Math.sin(a1) },
+                { x: r * Math.cos(a0), y: h, z: r * Math.sin(a0) }
+              ],
+              fill: i % 2 === 0 ? 'rgba(56,189,248,.62)' : 'rgba(6,182,212,.55)',
+              stroke: '#7dd3fc'
+            });
+          }
+        } else if (fp.kind === 'cone') {
+          const r1 = fp.D1 / 2, r2 = fp.D2 / 2, h = fp.H / 2, steps = 28;
+          const span = Math.PI * 2 * Math.max(0.15, ff);
+          for (let i = 0; i < steps; i++) {
+            const a0 = -span / 2 + span * (i / steps), a1 = -span / 2 + span * ((i + 1) / steps);
+            quads.push({
+              v: [
+                { x: r2 * Math.cos(a0), y: -h, z: r2 * Math.sin(a0) },
+                { x: r2 * Math.cos(a1), y: -h, z: r2 * Math.sin(a1) },
+                { x: r1 * Math.cos(a1), y: h, z: r1 * Math.sin(a1) },
+                { x: r1 * Math.cos(a0), y: h, z: r1 * Math.sin(a0) }
+              ],
+              fill: i % 2 === 0 ? 'rgba(56,189,248,.62)' : 'rgba(245,158,11,.45)',
+              stroke: '#bae6fd'
+            });
+          }
+        }
+
+        // Compute auto scale from 3D bounding sphere
+        let maxR = 10;
+        quads.forEach(function (q) {
+          q.v.forEach(function (p) {
+            const d = Math.hypot(p.x, p.y, p.z);
+            if (d > maxR) maxR = d;
+          });
+        });
+        const scale = (Math.min(cw, ch) * 0.38 / maxR) * cam3d.zoom;
+        const cx = cw / 2, cy = ch / 2 + 8;
+
+        // Painter's algorithm sort by average depth
+        const projected = quads.map(function (q) {
+          const pv = q.v.map(function (p) { return project3D(p, cx, cy, scale); });
+          const avgZ = (pv[0].z + pv[1].z + pv[2].z + pv[3].z) / 4;
+          return { pv: pv, z: avgZ, fill: q.fill, stroke: q.stroke };
+        });
+        projected.sort(function (a, b) { return b.z - a.z; });
+
+        projected.forEach(function (item) {
+          ctx.beginPath();
+          ctx.moveTo(item.pv[0].x, item.pv[0].y);
+          ctx.lineTo(item.pv[1].x, item.pv[1].y);
+          ctx.lineTo(item.pv[2].x, item.pv[2].y);
+          ctx.lineTo(item.pv[3].x, item.pv[3].y);
+          ctx.closePath();
+          ctx.fillStyle = item.fill;
+          ctx.fill();
+          ctx.strokeStyle = item.stroke;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        });
+      }
+
+      /* ================= 8. TOLERANCES & TAPS ================= */
+      function computeTolerance(nom, holeKey, shaftKey) {
+        const d = Math.max(1, Math.min(500, Number(nom) || 25));
+        let idx = ISO_BANDS.findIndex(function (b) { return d > b[0] && d <= b[1]; });
+        if (d <= 3) idx = 0;
+        if (idx < 0) idx = ISO_BANDS.length - 1;
+
+        const hf = HOLE_FUNDS[holeKey] || HOLE_FUNDS.H7;
+        const sf = SHAFT_FUNDS[shaftKey] || SHAFT_FUNDS.g6;
+        const itH = IT_TABLE[hf.g][idx], itS = IT_TABLE[sf.g][idx];
+
+        let ES, EI, es, ei;
+        if (hf.sym) { ES = itH / 2; EI = -itH / 2; }
+        else if (hf.ei) { EI = hf.ei[idx]; ES = EI + itH; }
+        else { ES = hf.es[idx]; EI = ES - itH; }
+
+        if (sf.sym) { es = itS / 2; ei = -itS / 2; }
+        else if (sf.es) { es = sf.es[idx]; ei = es - itS; }
+        else { ei = sf.ei[idx]; es = ei + itS; }
+
+        const sMax = ES - ei, sMin = EI - es;
+        let fitType = 'Переходная';
+        if (sMin >= 0) fitType = 'С зазором';
+        else if (sMax <= 0) fitType = 'С натягом';
+
+        return {
+          nom: d, band: ISO_BANDS[idx], holeKey: holeKey, shaftKey: shaftKey,
+          ES: ES, EI: EI, es: es, ei: ei, sMax: sMax, sMin: sMin, fitType: fitType
+        };
+      }
+
+      function renderTolerances() {
+        const res = computeTolerance(state.tol.nom, state.tol.hole, state.tol.shaft);
+        const badge = document.getElementById('tol-fit-badge');
+        badge.textContent = res.fitType;
+        badge.className = 'chip ' + (res.fitType === 'С зазором' ? 'chip-ok' : (res.fitType === 'С натягом' ? 'chip-err' : ''));
+        document.getElementById('tol-band-label').textContent = 'Интервал ' + res.band[0] + '…' + res.band[1] + ' мм';
+
+        const sign = function (v) { return (v > 0 ? '+' : '') + fmt(v, 1); };
+        const dMax = res.nom + res.ES / 1000, dMin = res.nom + res.EI / 1000;
+        const sMaxD = res.nom + res.es / 1000, sMinD = res.nom + res.ei / 1000;
+        document.getElementById('tol-kpis').innerHTML =
+          '<div class="kpi-card"><div class="kpi-label">Отверстие ' + res.holeKey + ' (мкм)</div><div class="kpi-val" style="color:var(--cyan-hi);">' + sign(res.ES) + ' / ' + sign(res.EI) + '</div><div class="muted mono" style="font-size:11px;">' + fmt(dMin, 3) + ' … ' + fmt(dMax, 3) + ' мм</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Вал ' + res.shaftKey + ' (мкм)</div><div class="kpi-val" style="color:var(--amber);">' + sign(res.es) + ' / ' + sign(res.ei) + '</div><div class="muted mono" style="font-size:11px;">' + fmt(sMinD, 3) + ' … ' + fmt(sMaxD, 3) + ' мм</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Макс. зазор / мин. натяг</div><div class="kpi-val">' + sign(res.sMax) + ' мкм</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Мин. зазор / макс. натяг</div><div class="kpi-val">' + sign(res.sMin) + ' мкм</div></div>';
+
+        const maxAbs = Math.max(30, Math.abs(res.ES), Math.abs(res.EI), Math.abs(res.es), Math.abs(res.ei)) * 1.25;
+        const vbW = 420, vbH = 220, y0 = 110, scY = 82 / maxAbs;
+        const toY = function (um) { return y0 - um * scY; };
+        const hTop = toY(res.ES), hBot = toY(res.EI), sTop = toY(res.es), sBot = toY(res.ei);
+        document.getElementById('tol-svg-wrap').innerHTML =
+          '<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">' +
+          '<line x1="20" y1="' + y0 + '" x2="400" y2="' + y0 + '" stroke="#94a3b8" stroke-dasharray="5 4"/>' +
+          '<text x="24" y="' + (y0 - 5) + '" font-family="ui-monospace,monospace" font-size="11" fill="#94a3b8">0 (Ø' + res.nom + ')</text>' +
+          '<rect x="110" y="' + hTop.toFixed(1) + '" width="85" height="' + Math.max(4, hBot - hTop).toFixed(1) + '" rx="4" fill="rgba(56,189,248,.28)" stroke="#38bdf8" stroke-width="2"/>' +
+          '<text x="152" y="' + (hTop - 6).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" font-weight="700" fill="#38bdf8">' + res.holeKey + '</text>' +
+          '<rect x="235" y="' + sTop.toFixed(1) + '" width="85" height="' + Math.max(4, sBot - sTop).toFixed(1) + '" rx="4" fill="rgba(245,158,11,.28)" stroke="#f59e0b" stroke-width="2"/>' +
+          '<text x="277" y="' + (sTop - 6).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" font-weight="700" fill="#f59e0b">' + res.shaftKey + '</text></svg>';
+      }
+
+      function renderTaps() {
+        const list = TAP_TABLES[state.tapTab] || TAP_TABLES.metric;
+        const q = (state.tapQuery || '').trim().toLowerCase();
+        const rows = list.filter(function (r) {
+          return !q || r.join(' ').toLowerCase().indexOf(q) >= 0;
+        });
+        document.getElementById('tap-tbody').innerHTML = rows.length
+          ? rows.map(function (r) {
+              return '<tr><td class="mono" style="font-weight:700;color:var(--cyan-hi);">' + escapeHtml(r[0]) + '</td><td class="mono">' + escapeHtml(r[1]) + '</td><td class="mono" style="font-weight:700;color:var(--amber);">Ø ' + escapeHtml(r[2]) + '</td><td class="muted">' + escapeHtml(r[3]) + '</td></tr>';
+            }).join('')
+          : '<tr><td colspan="4" class="muted">Ничего не найдено</td></tr>';
+      }
+
+      /* ================= 9. AI AGENT CORE & TOOL EXECUTION ================= */
+      function getProjectSnapshotForAi() {
+        const fp = computeCurrentProject();
+        return {
+          activeTab: state.activeTab,
+          cadMode: state.cadMode,
+          projectName: state.projectName,
+          profile: state.profile,
+          dimMode: state.dimMode,
+          material: state.material,
+          thickness: state.thickness,
+          radius: state.radius,
+          kfactor: state.kfactor,
+          partWidth: state.partWidth,
+          segments: state.segments[state.profile] || null,
+          box: state.profile === 'BOX' ? state.box : undefined,
+          cyl: state.profile === 'CYL' ? state.cyl : undefined,
+          cone: state.profile === 'CONE' ? state.cone : undefined,
+          custom: state.profile === 'CUSTOM' ? state.custom : undefined,
+          calculated: {
+            flatLength: Number(fmt(fp.flatLength)),
+            bendLines: (fp.bendLines || []).map(function (v) { return Number(fmt(v)); }),
+            toolStatus: fp.tool ? (fp.tool.name + ' (' + fp.tool.reason + ')') : ''
+          },
+          tolerance: state.tol,
+          hasPhoto: Boolean(state.photoDataUrl)
+        };
+      }
+
+      function snapshotForUndo() {
+        return JSON.stringify({
+          activeTab: state.activeTab, cadMode: state.cadMode, profile: state.profile,
+          dimMode: state.dimMode, material: state.material, thickness: state.thickness,
+          radius: state.radius, kfactor: state.kfactor, partWidth: state.partWidth,
+          segments: state.segments, box: state.box, cyl: state.cyl, cone: state.cone,
+          custom: state.custom, tol: state.tol
+        });
+      }
+
+      function applyAgentActions(actions) {
+        if (!Array.isArray(actions) || !actions.length) return 0;
+        state.undoSnapshot = snapshotForUndo();
+        let applied = 0;
+        actions.forEach(function (act) {
+          if (!act || !act.tool) return;
+          const a = act.args || {};
+          if (act.tool === 'set_profile' && a.profile && PROFILES.some(function (p) { return p.id === a.profile; })) {
+            state.profile = a.profile; state.activeBend = 0; applied++;
+          } else if (act.tool === 'set_sheet_params') {
+            if (Number.isFinite(Number(a.thickness)) && Number(a.thickness) > 0) state.thickness = Number(a.thickness);
+            if (Number.isFinite(Number(a.radius)) && Number(a.radius) >= 0) state.radius = Number(a.radius);
+            if (Number.isFinite(Number(a.kfactor)) && Number(a.kfactor) > 0.05 && Number(a.kfactor) < 0.8) state.kfactor = Number(a.kfactor);
+            if (Number.isFinite(Number(a.width)) && Number(a.width) >= 10) state.partWidth = Number(a.width);
+            if (a.dimMode === 'outer' || a.dimMode === 'tangent') state.dimMode = a.dimMode;
+            applied++;
+          } else if (act.tool === 'set_dimensions') {
+            if (Array.isArray(a.segments) && state.segments[state.profile]) {
+              state.segments[state.profile] = state.segments[state.profile].map(function (v, idx) {
+                return Number.isFinite(Number(a.segments[idx])) ? Math.max(0, Number(a.segments[idx])) : v;
+              });
+            }
+            if (a.box) {
+              if (Number(a.box.L) > 0) state.box.L = Number(a.box.L);
+              if (Number(a.box.W) > 0) state.box.W = Number(a.box.W);
+              if (Number(a.box.H) > 0) state.box.H = Number(a.box.H);
+            }
+            if (a.cyl) {
+              if (Number(a.cyl.D) > 0) state.cyl.D = Number(a.cyl.D);
+              if (Number(a.cyl.H) > 0) state.cyl.H = Number(a.cyl.H);
+              if (Number(a.cyl.angle) > 0) state.cyl.angle = Math.min(360, Number(a.cyl.angle));
+              if (a.cyl.dType) state.cyl.dType = a.cyl.dType;
+            }
+            if (a.cone) {
+              if (Number(a.cone.D1) > 0) state.cone.D1 = Number(a.cone.D1);
+              if (Number(a.cone.D2) > 0) state.cone.D2 = Number(a.cone.D2);
+              if (Number(a.cone.H) > 0) state.cone.H = Number(a.cone.H);
+            }
+            applied++;
+          } else if (act.tool === 'set_custom_bends' && Array.isArray(a.items) && a.items.length >= 2) {
+            state.profile = 'CUSTOM';
+            state.custom = a.items.slice(0, 12).map(function (it) {
+              return { len: Math.max(1, Number(it.len) || 30), angle: Math.max(0, Math.min(180, Number(it.angle) || 0)), dir: Number(it.dir) < 0 ? -1 : 1 };
+            });
+            applied++;
+          } else if (act.tool === 'set_tolerance') {
+            if (Number(a.nominal) >= 1 && Number(a.nominal) <= 500) state.tol.nom = Number(a.nominal);
+            if (a.hole && HOLE_FUNDS[a.hole]) state.tol.hole = a.hole;
+            if (a.shaft && SHAFT_FUNDS[a.shaft]) state.tol.shaft = a.shaft;
+            applied++;
+          } else if (act.tool === 'switch_view') {
+            if (a.tab === 'bending' || a.tab === 'tolerances' || a.tab === 'taps') state.activeTab = a.tab;
+            if (a.cadMode === '2d' || a.cadMode === '3d') state.cadMode = a.cadMode;
+            applied++;
+          }
+        });
+        syncInputsFromState();
+        renderAll();
+        showToast('Агент применил команд: ' + applied);
+        return applied;
+      }
+
+      function extractActionsFromText(text) {
+        const m = String(text).match(/```json\s*([\s\S]*?)```/i);
+        if (!m) return null;
+        try {
+          const parsed = JSON.parse(m[1]);
+          if (Array.isArray(parsed.actions)) return parsed.actions;
+        } catch (e) { return null; }
+        return null;
+      }
+
+      async function sendAiMessage(userText) {
+        const q = (userText || '').trim();
+        if (!q) return;
+        state.aiMessages.push({ role: 'user', text: q });
+        renderAiMessages();
+
+        if (!aiConfig.apiKey) {
+          // Offline local helper demo when no API key is entered yet
+          const lower = q.toLowerCase();
+          let demoReply = 'API-ключ не указан — открой «⚙ API и Скилл» сверху и вставь ключ OpenRouter / Gemini / своего агрегатора.';
+          let demoActions = null;
+          if (lower.indexOf('короб') >= 0) {
+            demoReply = 'Офлайн-превью протокола агента (без ключа): подготовил команды создания короба 120×80×35 мм из листа 1.5 мм и переключения на 3D-вид.';
+            demoActions = [
+              { tool: 'set_profile', args: { profile: 'BOX' } },
+              { tool: 'set_sheet_params', args: { thickness: 1.5, radius: 2.5, kfactor: 0.4, dimMode: 'outer' } },
+              { tool: 'set_dimensions', args: { box: { L: 120, W: 80, H: 35 } } },
+              { tool: 'switch_view', args: { tab: 'bending', cadMode: '3d' } }
+            ];
+          }
+          state.aiMessages.push({ role: 'assistant', text: demoReply, actions: demoActions });
+          if (demoActions && aiConfig.applyMode === 'auto') applyAgentActions(demoActions);
+          renderAiMessages();
+          return;
+        }
+
+        const pendingIdx = state.aiMessages.push({ role: 'assistant', text: 'Агент анализирует проект…' }) - 1;
+        renderAiMessages();
+
+        const snap = getProjectSnapshotForAi();
+        const sysPrompt = (aiConfig.skill || DEFAULT_AGENT_SKILL) + '\n\nТЕКУЩИЙ ПРОЕКТ (JSON):\n' + JSON.stringify(snap);
+
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(function () { ctrl.abort(); }, 35000);
+          let replyText = '';
+
+          if (aiConfig.provider === 'gemini') {
+            const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(aiConfig.model || 'gemini-2.5-flash') + ':generateContent?key=' + encodeURIComponent(aiConfig.apiKey);
+            const parts = [{ text: sysPrompt + '\n\nЗапрос пользователя: ' + q }];
+            if (state.photoDataUrl && state.photoDataUrl.indexOf('base64,') >= 0) {
+              parts.push({ inline_data: { mime_type: 'image/jpeg', data: state.photoDataUrl.split('base64,')[1] } });
+            }
+            const resp = await fetch(url, {
+              method: 'POST', signal: ctrl.signal,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ role: 'user', parts: parts }] })
+            });
+            clearTimeout(timer);
+            const data = await resp.json();
+            if (!resp.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + resp.status));
+            replyText = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+              ? data.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('\n')
+              : 'Пустой ответ модели.';
+          } else {
+            const url = aiConfig.provider === 'openrouter'
+              ? 'https://openrouter.ai/api/v1/chat/completions'
+              : (aiConfig.endpoint || 'https://api.openai.com/v1/chat/completions');
+            const userContent = state.photoDataUrl
+              ? [{ type: 'text', text: q }, { type: 'image_url', image_url: { url: state.photoDataUrl } }]
+              : q;
+            const resp = await fetch(url, {
+              method: 'POST', signal: ctrl.signal,
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiConfig.apiKey },
+              body: JSON.stringify({
+                model: aiConfig.model || 'google/gemini-2.5-flash',
+                messages: [{ role: 'system', content: sysPrompt }, { role: 'user', content: userContent }]
+              })
+            });
+            clearTimeout(timer);
+            const data = await resp.json();
+            if (!resp.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + resp.status));
+            replyText = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : 'Пустой ответ модели.';
+          }
+
+          const actions = extractActionsFromText(replyText);
+          state.aiMessages[pendingIdx] = { role: 'assistant', text: replyText.replace(/```json[\s\S]*?```/gi, '').trim() || 'Команды готовы к применению.', actions: actions };
+          if (actions && aiConfig.applyMode === 'auto') applyAgentActions(actions);
+        } catch (err) {
+          state.aiMessages[pendingIdx] = { role: 'assistant', text: 'Ошибка API: ' + (err && err.message ? err.message : String(err)) };
+        }
+        renderAiMessages();
+      }
+
+      /* ================= 10. UI BUILDERS & RENDERING ================= */
+      function showToast(msg) {
+        const t = document.getElementById('toast');
+        if (!t) return;
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(t._timer);
+        t._timer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+      }
+
+      function renderProfilesGrid() {
+        const wrap = document.getElementById('profiles-grid');
+        wrap.innerHTML = PROFILES.map(function (p) {
+          return '<button type="button" class="prof-tile' + (state.profile === p.id ? ' active' : '') + '" data-prof="' + p.id + '">' +
+            '<svg viewBox="0 0 22 18">' + p.icon + '</svg><span>' + p.label + '</span></button>';
+        }).join('');
+      }
+
+      function buildSegmentInputs() {
+        const pDef = getProfileDef(state.profile);
+        const segWrap = document.getElementById('segments-container');
+        const customWrap = document.getElementById('custom-constructor');
+        const dimWrap = document.getElementById('dim-mode-wrap');
+
+        if (pDef.mode === 'custom') {
+          segWrap.hidden = true; customWrap.hidden = false; dimWrap.hidden = false;
+          renderCustomRows();
+          return;
+        }
+        segWrap.hidden = false; customWrap.hidden = true;
+        dimWrap.hidden = (pDef.mode === 'cyl' || pDef.mode === 'cone');
+
+        function stepperHtml(id, label, letter, val, step) {
+          return '<div class="field"><div class="field-label"><span>' + label + '</span><span class="field-letter">' + letter + '</span></div>' +
+            '<div class="stepper"><button type="button" class="step-btn" data-seg-step="' + id + '" data-delta="' + (-step) + '">−</button>' +
+            '<input type="number" id="' + id + '" data-seg-id="' + id + '" step="' + step + '" value="' + val + '" />' +
+            '<button type="button" class="step-btn" data-seg-step="' + id + '" data-delta="' + step + '">+</button></div></div>';
+        }
+
+        if (pDef.mode === 'box') {
+          segWrap.innerHTML =
+            stepperHtml('box-L', 'Длина дна L, мм', 'L', state.box.L, 5) +
+            stepperHtml('box-W', 'Ширина дна W, мм', 'W', state.box.W, 5) +
+            stepperHtml('box-H', 'Высота борта H, мм', 'H', state.box.H, 2);
+          return;
+        }
+        if (pDef.mode === 'cyl') {
+          segWrap.innerHTML =
+            '<div class="field" style="grid-column:span 2;"><label class="field-label" for="cyl-dtype">Диаметр задан как</label>' +
+            '<select id="cyl-dtype" class="input-plain"><option value="inner"' + (state.cyl.dType === 'inner' ? ' selected' : '') + '>Внутренний (Dвн)</option>' +
+            '<option value="outer"' + (state.cyl.dType === 'outer' ? ' selected' : '') + '>Наружный (Dнар)</option>' +
+            '<option value="mid"' + (state.cyl.dType === 'mid' ? ' selected' : '') + '>Средний (Dср)</option></select></div>' +
+            stepperHtml('cyl-D', 'Диаметр D, мм', 'D', state.cyl.D, 5) +
+            stepperHtml('cyl-H', 'Высота H, мм', 'H', state.cyl.H, 10) +
+            stepperHtml('cyl-angle', 'Угол сектора °', 'α', state.cyl.angle, 15);
+          return;
+        }
+        if (pDef.mode === 'cone') {
+          segWrap.innerHTML =
+            stepperHtml('cone-D1', 'Большой Ø D₁, мм', 'D1', state.cone.D1, 5) +
+            stepperHtml('cone-D2', 'Малый Ø D₂, мм', 'D2', state.cone.D2, 5) +
+            stepperHtml('cone-H', 'Высота H, мм', 'H', state.cone.H, 5);
+          return;
+        }
+
+        const segs = state.segments[state.profile] || pDef.defSegs;
+        const letters = 'ABCDE';
+        segWrap.innerHTML = segs.map(function (v, idx) {
+          // Keep #flange on first segment for agreed DOM selector compatibility
+          const id = idx === 0 ? 'flange' : ('seg-' + idx);
+          return stepperHtml(id, pDef.segLabels[idx] || ('Участок ' + (idx + 1)), letters[idx] || '', v, 1);
+        }).join('');
+      }
+
+      function renderCustomRows() {
+        const wrap = document.getElementById('custom-rows');
+        const letters = 'ABCDEFGHIJKLMN';
+        wrap.innerHTML = state.custom.map(function (it, idx) {
+          const isLast = idx === state.custom.length - 1;
+          return '<div class="custom-row">' +
+            '<span class="field-letter" style="text-align:center;">' + (letters[idx] || (idx + 1)) + '</span>' +
+            '<input type="number" data-cidx="' + idx + '" data-cfield="len" value="' + it.len + '" title="Длина, мм" />' +
+            (isLast ? '<span class="muted" style="font-size:11px;text-align:center;">конец</span>' : '<input type="number" data-cidx="' + idx + '" data-cfield="angle" value="' + it.angle + '" title="Угол, °" />') +
+            (isLast ? '<span></span>' : '<button type="button" class="btn" data-cdir="' + idx + '" style="min-height:30px;padding:0;">' + (it.dir >= 0 ? '↻' : '↺') + '</button>') +
+            (state.custom.length > 2 ? '<button type="button" class="btn btn-danger" data-cdel="' + idx + '" style="min-height:30px;padding:0;">✕</button>' : '<span></span>') +
+            '</div>';
+        }).join('');
+      }
+
+      function renderToolsList(fp) {
+        const list = document.getElementById('tool-list');
+        list.innerHTML = state.tools.map(function (t, idx) {
+          const active = fp.tool && fp.tool.name === t.name;
+          return '<div class="tool-item" style="' + (active ? 'border:1px solid var(--cyan-hi);' : '') + '">' +
+            '<span><strong>' + escapeHtml(t.name) + '</strong> · R=' + t.radius + ' · мин.полка ' + t.minFlange + ' мм</span>' +
+            (idx >= 2 ? '<button type="button" class="btn btn-danger" data-deltool="' + idx + '" style="min-height:24px;padding:0 6px;">✕</button>' : '') +
+            '</div>';
+        }).join('');
+        document.getElementById('tool-detail-note').textContent = fp.tool ? fp.tool.reason : '';
+      }
+
+      function renderAiMessages() {
+        const wrap = document.getElementById('ai-messages');
+        if (!state.aiMessages.length) {
+          wrap.innerHTML = '<div class="msg msg-ai">Агент подключён поверх проекта с вшитым инженерным скиллом. Задай вопрос, загрузи фото чертежа или нажми быструю кнопку ниже.</div>';
+        } else {
+          wrap.innerHTML = state.aiMessages.map(function (m, idx) {
+            let toolsHtml = '';
+            if (m.actions && m.actions.length) {
+              toolsHtml = '<div class="msg-tools">' +
+                m.actions.map(function (a) { return '<div class="tool-call-badge">⚙ ' + escapeHtml(a.tool) + ' ' + escapeHtml(JSON.stringify(a.args || {})) + '</div>'; }).join('') +
+                '<button type="button" class="btn btn-primary" data-apply-msg="' + idx + '" style="min-height:32px;">Применить параметры в чертёж</button></div>';
+            }
+            return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + escapeHtml(m.text) + toolsHtml + '</div>';
+          }).join('');
+        }
+        wrap.scrollTop = wrap.scrollHeight;
+        document.getElementById('ai-undo-btn').hidden = !state.undoSnapshot;
+      }
+
+      function syncInputsFromState() {
+        document.getElementById('profile').value = state.profile;
+        document.getElementById('material').value = state.material;
+        document.getElementById('thickness').value = state.thickness;
+        document.getElementById('radius').value = state.radius;
+        document.getElementById('kfactor').value = state.kfactor;
+        document.getElementById('part-width').value = state.partWidth;
+        document.getElementById('tol-nom').value = state.tol.nom;
+        document.getElementById('tol-hole').value = state.tol.hole;
+        document.getElementById('tol-shaft').value = state.tol.shaft;
+        buildSegmentInputs();
+      }
+
+      function renderAll() {
+        // Tabs
+        document.getElementById('view-bending').hidden = state.activeTab !== 'bending';
+        document.getElementById('view-tolerances').hidden = state.activeTab !== 'tolerances';
+        document.getElementById('view-taps').hidden = state.activeTab !== 'taps';
+        document.querySelectorAll('.nav-btn[data-nav]').forEach(function (b) {
+          const nav = b.getAttribute('data-nav');
+          b.classList.toggle('active', nav === 'ai' ? state.aiDrawerOpen : (nav === state.activeTab && !state.aiDrawerOpen));
+        });
+
+        // Header AI manual/agent toggle
+        const aiBtn = document.getElementById('ai-mode-toggle');
+        aiBtn.className = 'btn ' + (state.aiEnabled ? 'btn-ai-on' : 'btn-ai-off');
+        document.getElementById('ai-mode-label').textContent = state.aiEnabled ? 'ИИ: ВКЛ' : 'ИИ: ВЫКЛ';
+        document.getElementById('project-meta').textContent = state.projectName + ' · ' + (state.aiEnabled ? 'ИИ-агент активен' : 'Ручной режим');
+        document.getElementById('ai-drawer').hidden = !(state.aiEnabled && state.aiDrawerOpen);
+
+        // Hide settings button
+        const layout = document.getElementById('bend-layout');
+        layout.classList.toggle('hide-settings', state.hideSettings);
+        document.getElementById('toggle-settings-btn').textContent = state.hideSettings ? 'Показать настройки' : 'Скрыть настройки';
+
+        // Bending compute
+        const fp = computeCurrentProject();
+        const pDef = getProfileDef(state.profile);
+        if (fp.bendCount > 0 && state.activeBend >= fp.bendCount) state.activeBend = 0;
+
+        document.getElementById('cad-profile-title').textContent = pDef.title;
+        document.getElementById('cad-params-meta').textContent = 't=' + fmt(state.thickness) + ' · R=' + fmt(state.radius) + ' · K=' + fmt(state.kfactor);
+        document.getElementById('active-bend').textContent = fp.kind === 'linear' ? ('Гиб ' + (state.activeBend + 1) + ' из ' + Math.max(1, fp.bendCount)) : pDef.label;
+        document.getElementById('flat-length').textContent = fmt(fp.flatLength);
+        document.getElementById('flat-breakdown').textContent = fp.kind === 'linear'
+          ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
+          : fp.breakdown;
+        document.getElementById('bend-lines').textContent = fp.bendLines && fp.bendLines.length
+          ? fp.bendLines.map(function (v) { return fmt(v); }).join(' · ') + ' мм'
+          : 'Без линий гиба (вальцовка)';
+
+        const tEl = document.getElementById('tool-status');
+        tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · OK') : fp.tool.name;
+        tEl.className = 'chip ' + (fp.tool.ok ? 'chip-ok' : 'chip-err');
+
+        document.getElementById('acc-shape-summary').textContent = pDef.label + ' ▾';
+        document.getElementById('acc-sheet-summary').textContent = 't=' + state.thickness + ' · R=' + state.radius + ' · K=' + state.kfactor + ' ▾';
+        document.getElementById('acc-tool-summary').textContent = (fp.tool.ok ? fp.tool.name : 'Проверка') + ' ▾';
+
+        // 2D vs 3D toggle
+        document.querySelectorAll('[data-cadmode]').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-cadmode') === state.cadMode);
+        });
+        document.getElementById('section-preview').hidden = state.cadMode !== '2d';
+        document.getElementById('view3d-wrap').hidden = state.cadMode !== '3d';
+        if (state.cadMode === '2d') {
+          document.getElementById('section-preview').innerHTML = renderSection2D(fp);
+        } else {
+          render3DCanvas(fp);
+        }
+        document.getElementById('flat-preview').innerHTML = renderFlatSvg(fp);
+
+        // Dim mode buttons
+        document.querySelectorAll('[data-dimmode]').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-dimmode') === state.dimMode);
+        });
+
+        renderProfilesGrid();
+        renderToolsList(fp);
+
+        // Photo preview
+        const pBox = document.getElementById('photo-box');
+        pBox.hidden = !state.photoDataUrl;
+        if (state.photoDataUrl) {
+          document.getElementById('photo-thumb').src = state.photoDataUrl;
+          document.getElementById('photo-full').src = state.photoDataUrl;
+        }
+
+        // AI live context strip
+        document.getElementById('ai-context-strip').textContent =
+          pDef.label + ' · t=' + state.thickness + ' · R=' + state.radius + ' · L=' + fmt(fp.flatLength) + ' мм' + (state.photoDataUrl ? ' · Фото ✓' : '');
+
+        if (state.activeTab === 'tolerances') renderTolerances();
+        if (state.activeTab === 'taps') renderTaps();
+      }
+
+      /* ================= 11. PROJECTS STORAGE ================= */
+      const PROJ_KEY = 'tehnolog_ceh_projects_v2';
+      const AI_KEY = 'tehnolog_ceh_ai_v2';
+
+      function loadProjects() {
+        try { const raw = StorageSafe.get(PROJ_KEY); return raw ? JSON.parse(raw) : []; } catch (e) { return []; }
+      }
+      function saveProjects(arr) {
+        StorageSafe.set(PROJ_KEY, JSON.stringify(arr));
+        document.getElementById('projects-count').textContent = String(arr.length);
+      }
+      function renderProjectsModal() {
+        const list = loadProjects();
+        document.getElementById('projects-count').textContent = String(list.length);
+        const wrap = document.getElementById('projects-list');
+        if (!list.length) {
+          wrap.innerHTML = '<div class="muted" style="font-size:12.5px;">Пока нет сохранённых проектов. Введи название выше и нажми «Сохранить».</div>';
+          return;
+        }
+        wrap.innerHTML = list.map(function (p) {
+          return '<div class="tool-item"><div><strong>' + escapeHtml(p.name) + '</strong><div class="muted" style="font-size:11px;">' + escapeHtml(p.date) + ' · ' + escapeHtml(p.state.profile) + (p.state.photoDataUrl ? ' · Фото' : '') + '</div></div>' +
+            '<div class="row-gap"><button type="button" class="btn btn-primary" data-loadproj="' + p.id + '" style="min-height:28px;">Открыть</button>' +
+            '<button type="button" class="btn btn-danger" data-delproj="' + p.id + '" style="min-height:28px;">✕</button></div></div>';
+        }).join('');
+      }
+
+      function loadAiConfig() {
+        try {
+          const raw = StorageSafe.get(AI_KEY);
+          if (raw) aiConfig = Object.assign(aiConfig, JSON.parse(raw));
+        } catch (e) {}
+        document.getElementById('ai-provider').value = aiConfig.provider;
+        document.getElementById('ai-endpoint').value = aiConfig.endpoint;
+        document.getElementById('ai-model').value = aiConfig.model;
+        document.getElementById('ai-key').value = aiConfig.apiKey;
+        document.getElementById('ai-apply-mode').value = aiConfig.applyMode;
+        document.getElementById('ai-skill-text').value = aiConfig.skill || DEFAULT_AGENT_SKILL;
+        document.getElementById('ai-endpoint-wrap').hidden = aiConfig.provider !== 'openai';
+      }
+
+      /* ================= 12. EVENTS & SAFE INIT ================= */
+      function bindEvents() {
+        // Navigation
+        document.querySelectorAll('.nav-btn[data-nav]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const nav = btn.getAttribute('data-nav');
+            if (nav === 'ai') {
+              if (!state.aiEnabled) {
+                state.aiEnabled = true;
+                state.aiDrawerOpen = true;
+                showToast('ИИ-агент включён поверх проекта');
+              } else {
+                state.aiDrawerOpen = !state.aiDrawerOpen;
+              }
+            } else {
+              state.activeTab = nav;
+            }
+            renderAll();
+          });
+        });
+
+        // Manual / AI agent toggle in header
+        document.getElementById('ai-mode-toggle').addEventListener('click', function () {
+          state.aiEnabled = !state.aiEnabled;
+          state.aiDrawerOpen = state.aiEnabled;
+          showToast(state.aiEnabled ? 'ИИ-агент включён' : 'Ручной режим (ИИ выключен)');
+          renderAll();
+        });
+        document.getElementById('ai-close-btn').addEventListener('click', function () {
+          state.aiDrawerOpen = false;
+          renderAll();
+        });
+
+        // Hide settings / Reset
+        document.getElementById('toggle-settings-btn').addEventListener('click', function () {
+          state.hideSettings = !state.hideSettings;
+          renderAll();
+        });
+        document.getElementById('reset-btn').addEventListener('click', function () {
+          const keepAi = state.aiEnabled;
+          state = createDefaultState();
+          state.aiEnabled = keepAi;
+          syncInputsFromState();
+          renderAll();
+          showToast('Параметры сброшены');
+        });
+
+        // Accordions
+        document.querySelectorAll('.acc-btn[data-acc]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const body = document.getElementById(btn.getAttribute('data-acc'));
+            if (body) body.hidden = !body.hidden;
+          });
+        });
+
+        // 2D / 3D tabs
+        document.querySelectorAll('[data-cadmode]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.cadMode = btn.getAttribute('data-cadmode');
+            renderAll();
+          });
+        });
+        document.getElementById('fold-slider').addEventListener('input', function (e) {
+          state.foldPct = Number(e.target.value);
+          document.getElementById('fold-pct').textContent = state.foldPct + '%';
+          render3DCanvas(computeCurrentProject());
+        });
+        document.getElementById('reset-3d-btn').addEventListener('click', function () {
+          cam3d = { yaw: -0.62, pitch: 0.44, zoom: 1 };
+          state.foldPct = 100;
+          document.getElementById('fold-slider').value = '100';
+          document.getElementById('fold-pct').textContent = '100%';
+          render3DCanvas(computeCurrentProject());
+        });
+
+        // 3D pointer drag rotation
+        const c3d = document.getElementById('canvas-3d');
+        let drag = null;
+        c3d.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY }; c3d.setPointerCapture(e.pointerId); });
+        c3d.addEventListener('pointermove', function (e) {
+          if (!drag) return;
+          cam3d.yaw += (e.clientX - drag.x) * 0.01;
+          cam3d.pitch = Math.max(-1.4, Math.min(1.4, cam3d.pitch + (e.clientY - drag.y) * 0.01));
+          drag = { x: e.clientX, y: e.clientY };
+          render3DCanvas(computeCurrentProject());
+        });
+        c3d.addEventListener('pointerup', function () { drag = null; });
+        c3d.addEventListener('pointercancel', function () { drag = null; });
+
+        // Stepper buttons for Bend step
+        document.getElementById('prev-step').addEventListener('click', function () {
+          const fp = computeCurrentProject();
+          const n = Math.max(1, fp.bendCount);
+          state.activeBend = (state.activeBend - 1 + n) % n;
+          renderAll();
+        });
+        document.getElementById('next-step').addEventListener('click', function () {
+          const fp = computeCurrentProject();
+          const n = Math.max(1, fp.bendCount);
+          state.activeBend = (state.activeBend + 1) % n;
+          renderAll();
+        });
+
+        // Profile tiles click
+        document.getElementById('profiles-grid').addEventListener('click', function (e) {
+          const tile = e.target.closest('[data-prof]');
+          if (!tile) return;
+          state.profile = tile.getAttribute('data-prof');
+          state.activeBend = 0;
+          syncInputsFromState();
+          renderAll();
+        });
+        document.getElementById('profile').addEventListener('change', function (e) {
+          state.profile = e.target.value; state.activeBend = 0; syncInputsFromState(); renderAll();
+        });
+
+        // Dim mode toggle
+        document.querySelectorAll('[data-dimmode]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.dimMode = btn.getAttribute('data-dimmode');
+            renderAll();
+          });
+        });
+
+        // Dynamic segment inputs & steppers
+        function applySegInput(id, val) {
+          const num = Number(val);
+          if (!Number.isFinite(num)) return;
+          if (id === 'box-L') state.box.L = Math.max(1, num);
+          else if (id === 'box-W') state.box.W = Math.max(1, num);
+          else if (id === 'box-H') state.box.H = Math.max(1, num);
+          else if (id === 'cyl-D') state.cyl.D = Math.max(1, num);
+          else if (id === 'cyl-H') state.cyl.H = Math.max(1, num);
+          else if (id === 'cyl-angle') state.cyl.angle = Math.max(10, Math.min(360, num));
+          else if (id === 'cone-D1') state.cone.D1 = Math.max(2, num);
+          else if (id === 'cone-D2') state.cone.D2 = Math.max(1, num);
+          else if (id === 'cone-H') state.cone.H = Math.max(1, num);
+          else if (id === 'flange' && state.segments[state.profile]) state.segments[state.profile][0] = Math.max(0, num);
+          else if (id.indexOf('seg-') === 0 && state.segments[state.profile]) {
+            state.segments[state.profile][Number(id.slice(4))] = Math.max(0, num);
+          }
+          renderAll();
+        }
+        const segCont = document.getElementById('segments-container');
+        segCont.addEventListener('input', function (e) {
+          const id = e.target.getAttribute('data-seg-id');
+          if (id) applySegInput(id, e.target.value);
+        });
+        segCont.addEventListener('change', function (e) {
+          if (e.target.id === 'cyl-dtype') { state.cyl.dType = e.target.value; renderAll(); }
+        });
+        segCont.addEventListener('click', function (e) {
+          const btn = e.target.closest('[data-seg-step]');
+          if (!btn) return;
+          const id = btn.getAttribute('data-seg-step');
+          const inp = document.getElementById(id);
+          if (!inp) return;
+          const next = Math.max(0, (Number(inp.value) || 0) + Number(btn.getAttribute('data-delta')));
+          inp.value = next;
+          applySegInput(id, next);
+        });
+
+        // Custom bend constructor
+        document.getElementById('add-custom-seg').addEventListener('click', function () {
+          if (state.custom.length >= 12) return showToast('Максимум 12 участков');
+          state.custom[state.custom.length - 1].angle = 90;
+          state.custom.push({ len: 30, angle: 0, dir: 1 });
+          renderCustomRows();
+          renderAll();
+        });
+        const cRows = document.getElementById('custom-rows');
+        cRows.addEventListener('input', function (e) {
+          const idx = e.target.getAttribute('data-cidx'), f = e.target.getAttribute('data-cfield');
+          if (idx === null || !f) return;
+          state.custom[Number(idx)][f] = Math.max(0, Number(e.target.value) || 0);
+          renderAll();
+        });
+        cRows.addEventListener('click', function (e) {
+          const dirB = e.target.closest('[data-cdir]');
+          if (dirB) { const i = Number(dirB.getAttribute('data-cdir')); state.custom[i].dir *= -1; renderCustomRows(); renderAll(); return; }
+          const delB = e.target.closest('[data-cdel]');
+          if (delB && state.custom.length > 2) { state.custom.splice(Number(delB.getAttribute('data-cdel')), 1); renderCustomRows(); renderAll(); }
+        });
+
+        // Sheet parameters & generic steppers
+        document.getElementById('material').addEventListener('change', function (e) {
+          state.material = e.target.value;
+          if (MATERIALS[state.material]) {
+            state.kfactor = MATERIALS[state.material].k;
+            document.getElementById('kfactor').value = state.kfactor;
+          }
+          renderAll();
+        });
+        ['thickness', 'radius', 'kfactor', 'part-width', 'tol-nom'].forEach(function (id) {
+          document.getElementById(id).addEventListener('input', function (e) {
+            const v = Number(e.target.value);
+            if (!Number.isFinite(v)) return;
+            if (id === 'thickness') state.thickness = v;
+            if (id === 'radius') state.radius = Math.max(0, v);
+            if (id === 'kfactor') state.kfactor = Math.max(0.05, Math.min(0.8, v));
+            if (id === 'part-width') state.partWidth = Math.max(10, v);
+            if (id === 'tol-nom') state.tol.nom = Math.max(1, Math.min(500, v));
+            renderAll();
+          });
+        });
+        document.querySelectorAll('[data-step-target]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const id = btn.getAttribute('data-step-target');
+            const inp = document.getElementById(id);
+            if (!inp) return;
+            const next = Math.round(((Number(inp.value) || 0) + Number(btn.getAttribute('data-step-delta'))) * 100) / 100;
+            inp.value = next;
+            inp.dispatchEvent(new Event('input'));
+          });
+        });
+        document.getElementById('auto-k-btn').addEventListener('click', function () {
+          const rt = state.thickness > 0 ? state.radius / state.thickness : 1;
+          state.kfactor = rt <= 1 ? 0.38 : (rt <= 3 ? 0.43 : 0.50);
+          document.getElementById('kfactor').value = state.kfactor;
+          renderAll();
+          showToast('K=' + state.kfactor + ' (по R/t=' + fmt(rt) + ')');
+        });
+
+        // Tool catalog edit
+        document.getElementById('toggle-add-tool-btn').addEventListener('click', function () {
+          const f = document.getElementById('add-tool-form');
+          f.hidden = !f.hidden;
+        });
+        document.getElementById('save-new-tool-btn').addEventListener('click', function () {
+          const name = document.getElementById('new-tool-name').value.trim();
+          const r = Number(document.getElementById('new-tool-r').value);
+          const mf = Number(document.getElementById('new-tool-minf').value);
+          if (!name || !Number.isFinite(r) || !Number.isFinite(mf)) return showToast('Заполни название, R и мин. полку');
+          state.tools.push({ id: name, name: name, radius: r, minFlange: mf });
+          document.getElementById('new-tool-name').value = '';
+          document.getElementById('new-tool-r').value = '';
+          document.getElementById('new-tool-minf').value = '';
+          document.getElementById('add-tool-form').hidden = true;
+          renderAll();
+          showToast('Добавлен инструмент ' + name);
+        });
+        document.getElementById('tool-list').addEventListener('click', function (e) {
+          const btn = e.target.closest('[data-deltool]');
+          if (!btn) return;
+          state.tools.splice(Number(btn.getAttribute('data-deltool')), 1);
+          renderAll();
+        });
+
+        // Photo upload with canvas compression
+        document.getElementById('photo-file-input').addEventListener('change', function (e) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = function () {
+            const img = new Image();
+            img.onload = function () {
+              const maxSide = 1100;
+              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+              const c = document.createElement('canvas');
+              c.width = Math.round(img.width * scale);
+              c.height = Math.round(img.height * scale);
+              c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+              state.photoDataUrl = c.toDataURL('image/jpeg', 0.78);
+              renderAll();
+              showToast('Фото чертежа прикреплено');
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+          e.target.value = '';
+        });
+        document.getElementById('view-photo-btn').addEventListener('click', function () {
+          document.getElementById('photo-modal').hidden = false;
+        });
+        document.getElementById('close-photo-btn').addEventListener('click', function () {
+          document.getElementById('photo-modal').hidden = true;
+        });
+        document.getElementById('clear-photo-btn').addEventListener('click', function () {
+          state.photoDataUrl = '';
+          renderAll();
+        });
+        document.getElementById('send-photo-ai-btn').addEventListener('click', function () {
+          state.aiEnabled = true; state.aiDrawerOpen = true;
+          renderAll();
+          sendAiMessage('Проанализируй прикреплённое фото чертежа, определи профиль, толщину, радиус и размеры и обнови проект.');
+        });
+
+        // Tolerances & Taps
+        document.getElementById('tol-hole').addEventListener('change', function (e) { state.tol.hole = e.target.value; renderTolerances(); });
+        document.getElementById('tol-shaft').addEventListener('change', function (e) { state.tol.shaft = e.target.value; renderTolerances(); });
+        document.querySelectorAll('[data-taptab]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            state.tapTab = b.getAttribute('data-taptab');
+            document.querySelectorAll('[data-taptab]').forEach(function (x) { x.classList.toggle('active', x === b); });
+            renderTaps();
+          });
+        });
+        document.getElementById('tap-search').addEventListener('input', function (e) { state.tapQuery = e.target.value; renderTaps(); });
+
+        // AI Panel events
+        document.getElementById('ai-settings-toggle').addEventListener('click', function () {
+          const p = document.getElementById('ai-config-panel');
+          p.hidden = !p.hidden;
+        });
+        document.getElementById('ai-provider').addEventListener('change', function (e) {
+          document.getElementById('ai-endpoint-wrap').hidden = e.target.value !== 'openai';
+          if (e.target.value === 'gemini') document.getElementById('ai-model').value = 'gemini-2.5-flash';
+          if (e.target.value === 'openrouter') document.getElementById('ai-model').value = 'google/gemini-2.5-flash';
+        });
+        document.getElementById('ai-skill-reset').addEventListener('click', function () {
+          document.getElementById('ai-skill-text').value = DEFAULT_AGENT_SKILL;
+        });
+        document.getElementById('ai-save-cfg-btn').addEventListener('click', function () {
+          aiConfig = {
+            provider: document.getElementById('ai-provider').value,
+            endpoint: document.getElementById('ai-endpoint').value.trim(),
+            model: document.getElementById('ai-model').value.trim(),
+            apiKey: document.getElementById('ai-key').value.trim(),
+            applyMode: document.getElementById('ai-apply-mode').value,
+            skill: document.getElementById('ai-skill-text').value.trim() || DEFAULT_AGENT_SKILL
+          };
+          StorageSafe.set(AI_KEY, JSON.stringify(aiConfig));
+          document.getElementById('ai-config-panel').hidden = true;
+          showToast('Настройки ИИ и скилл сохранены');
+        });
+        document.getElementById('ai-send-btn').addEventListener('click', function () {
+          const inp = document.getElementById('ai-input');
+          const v = inp.value; inp.value = '';
+          sendAiMessage(v);
+        });
+        document.getElementById('ai-input').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { const v = e.target.value; e.target.value = ''; sendAiMessage(v); }
+        });
+        document.querySelectorAll('[data-aiprompt]').forEach(function (b) {
+          b.addEventListener('click', function () { sendAiMessage(b.getAttribute('data-aiprompt')); });
+        });
+        document.getElementById('ai-messages').addEventListener('click', function (e) {
+          const btn = e.target.closest('[data-apply-msg]');
+          if (!btn) return;
+          const m = state.aiMessages[Number(btn.getAttribute('data-apply-msg'))];
+          if (m && m.actions) { applyAgentActions(m.actions); renderAiMessages(); }
+        });
+        document.getElementById('ai-undo-btn').addEventListener('click', function () {
+          if (!state.undoSnapshot) return;
+          try {
+            Object.assign(state, JSON.parse(state.undoSnapshot));
+            state.undoSnapshot = null;
+            syncInputsFromState();
+            renderAll();
+            renderAiMessages();
+            showToast('Изменения ИИ отменены');
+          } catch (e) {}
+        });
+
+        // Projects modal
+        document.getElementById('open-projects-btn').addEventListener('click', function () {
+          document.getElementById('project-name-input').value = state.projectName === 'Новый проект' ? '' : state.projectName;
+          renderProjectsModal();
+          document.getElementById('projects-modal').hidden = false;
+        });
+        document.getElementById('save-project-btn').addEventListener('click', function () {
+          document.getElementById('project-name-input').value = state.projectName === 'Новый проект' ? '' : state.projectName;
+          renderProjectsModal();
+          document.getElementById('projects-modal').hidden = false;
+        });
+        document.getElementById('close-projects-btn').addEventListener('click', function () {
+          document.getElementById('projects-modal').hidden = true;
+        });
+        document.getElementById('confirm-save-project-btn').addEventListener('click', function () {
+          const name = document.getElementById('project-name-input').value.trim() || ('Проект ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
+          state.projectName = name;
+          const list = loadProjects();
+          const entry = {
+            id: state.projectId || ('p_' + Date.now()),
+            name: name,
+            date: new Date().toLocaleDateString('ru-RU'),
+            state: JSON.parse(JSON.stringify(state))
+          };
+          state.projectId = entry.id;
+          const idx = list.findIndex(function (x) { return x.id === entry.id; });
+          if (idx >= 0) list[idx] = entry; else list.unshift(entry);
+          saveProjects(list);
+          renderProjectsModal();
+          renderAll();
+          showToast('Проект «' + name + '» сохранён');
+        });
+        document.getElementById('projects-list').addEventListener('click', function (e) {
+          const lb = e.target.closest('[data-loadproj]');
+          if (lb) {
+            const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
+            if (found) {
+              state = Object.assign(createDefaultState(), found.state);
+              syncInputsFromState();
+              renderAll();
+              renderAiMessages();
+              document.getElementById('projects-modal').hidden = true;
+              showToast('Открыт проект «' + found.name + '»');
+            }
+            return;
+          }
+          const db = e.target.closest('[data-delproj]');
+          if (db) {
+            const next = loadProjects().filter(function (x) { return x.id !== db.getAttribute('data-delproj'); });
+            saveProjects(next);
+            renderProjectsModal();
+          }
+        });
+        document.getElementById('export-json-btn').addEventListener('click', function () {
+          const blob = new Blob([JSON.stringify(loadProjects(), null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'tehnolog-ceh-projects.json';
+          a.click();
+        });
+        document.getElementById('import-json-input').addEventListener('change', function (e) {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const r = new FileReader();
+          r.onload = function () {
+            try {
+              const arr = JSON.parse(r.result);
+              if (!Array.isArray(arr)) throw new Error();
+              saveProjects(arr);
+              renderProjectsModal();
+              showToast('Загружено проектов: ' + arr.length);
+            } catch (err) { showToast('Неверный формат JSON'); }
+          };
+          r.readAsText(f);
+          e.target.value = '';
+        });
+
+        window.addEventListener('resize', function () {
+          if (state.cadMode === '3d') render3DCanvas(computeCurrentProject());
+        });
+      }
+
+      function init() {
+        try {
+          // Populate ISO 286 selects
+          document.getElementById('tol-hole').innerHTML = Object.keys(HOLE_FUNDS).map(function (k) {
+            return '<option value="' + k + '"' + (k === state.tol.hole ? ' selected' : '') + '>' + k + '</option>';
+          }).join('');
+          document.getElementById('tol-shaft').innerHTML = Object.keys(SHAFT_FUNDS).map(function (k) {
+            return '<option value="' + k + '"' + (k === state.tol.shaft ? ' selected' : '') + '>' + k + '</option>';
+          }).join('');
+
+          loadAiConfig();
+          document.getElementById('projects-count').textContent = String(loadProjects().length);
+          bindEvents();
+          syncInputsFromState();
+          renderAll();
+          renderAiMessages();
+        } catch (err) {
+          showBootError(err && err.message ? err.message : String(err));
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
