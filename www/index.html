@@ -597,14 +597,14 @@
             </button>
             <div class="acc-body" id="acc-sheet" hidden>
               <div class="field">
-                <label class="field-label" for="material">Материал (авто K-фактор)</label>
+                <label class="field-label" for="material">Материал</label>
                 <select id="material" class="input-plain">
-                  <option value="steel">Сталь конструкционная (K≈0.40)</option>
-                  <option value="stainless">Нержавейка AISI 304 (K≈0.42)</option>
-                  <option value="aluminum">Алюминий мягкий (K≈0.38)</option>
-                  <option value="galv">Оцинковка (K≈0.40)</option>
-                  <option value="copper">Медь / Латунь (K≈0.36)</option>
+                  <option value="steel">Ст3 / Ст20</option>
+                  <option value="stainless">Нержавеющая сталь</option>
+                  <option value="aluminum">Алюминий</option>
                 </select>
+                <label class="field-label" for="k-mode">Режим K-фактора</label>
+                <select id="k-mode" class="input-plain"><option value="manual">Ручной / калиброванный</option><option value="auto">Авто (справочная оценка)</option></select>
               </div>
               <div class="form-grid">
                 <div class="field">
@@ -627,7 +627,7 @@
                   <label class="field-label" for="kfactor">K-фактор</label>
                   <div class="stepper">
                     <button type="button" class="step-btn" data-step-target="kfactor" data-step-delta="-0.02">−</button>
-                    <input type="number" id="kfactor" step="0.01" min="0.1" max="0.6" value="0.4" />
+                    <input type="number" id="kfactor" step="0.001" min="0.05" max="0.8" value="0.4" />
                     <button type="button" class="step-btn" data-step-target="kfactor" data-step-delta="0.02">+</button>
                   </div>
                 </div>
@@ -640,7 +640,22 @@
                   </div>
                 </div>
               </div>
-              <button type="button" class="btn" id="auto-k-btn">Подобрать K по R/t (ANSI/DIN)</button>
+              <div class="muted" id="k-note" style="font-size:12px;"></div>
+              <button type="button" class="btn" id="auto-k-btn">Подобрать справочный K</button>
+              <details id="k-calibration" style="margin-top:8px;">
+                <summary style="font-weight:700;cursor:pointer;">Калибровка по контрольной заготовке</summary>
+                <div class="muted" style="font-size:12px;margin:7px 0;">Один гиб. Укажите исходную длину заготовки и измеренные наружные размеры после гибки. t и Rвн — в настройках листа. Угол — поворот от плоского листа.</div>
+                <div class="form-grid">
+                  <div class="field"><label for="cal-blank" class="field-label">Заготовка L, мм</label><input class="input-plain" id="cal-blank" type="number" step="0.01" /></div>
+                  <div class="field"><label for="cal-angle" class="field-label">Фактический угол, °</label><input class="input-plain" id="cal-angle" type="number" value="90" step="0.1" /></div>
+                  <div class="field"><label for="cal-a" class="field-label">Полка A наружная, мм</label><input class="input-plain" id="cal-a" type="number" step="0.01" /></div>
+                  <div class="field"><label for="cal-b" class="field-label">Полка Б наружная, мм</label><input class="input-plain" id="cal-b" type="number" step="0.01" /></div>
+                </div>
+                <div class="field"><label for="cal-name" class="field-label">Марка, станок, пуансон, V-матрица</label><input class="input-plain" id="cal-name" type="text" placeholder="Ст3сп · станок №… · V12" maxlength="100"/></div>
+                <button class="btn btn-primary" type="button" id="cal-save">Рассчитать и сохранить профиль K</button>
+                <div class="field" style="margin-top:8px;"><label class="field-label" for="cal-profile">Сохранённые калибровки</label><select class="input-plain" id="cal-profile"></select></div>
+                <button class="btn" type="button" id="cal-apply">Применить выбранный профиль</button>
+              </details>
             </div>
           </div>
 
@@ -864,12 +879,52 @@
 
       /* ================= 3. ENGINEERING DATA ================= */
       const MATERIALS = {
-        steel: { name: 'Сталь', k: 0.40 },
-        stainless: { name: 'Нержавейка', k: 0.42 },
-        aluminum: { name: 'Алюминий', k: 0.38 },
-        galv: { name: 'Оцинковка', k: 0.40 },
-        copper: { name: 'Медь', k: 0.36 }
+        steel: { name:'Ст3 / Ст20', initial:0.40, reference:'низкоуглеродистая сталь' },
+        stainless: { name:'Нержавеющая сталь', initial:0.36, reference:'AISI 304' },
+        aluminum: { name:'Алюминий', initial:0.42, reference:'5052' }
       };
+      // Example process data, not Russian grade equivalences or guaranteed shop values.
+      // SendCutSend 90° published tables: thickness and actual inner radius (inches), K.
+      // https://sendcutsend.com/bending-calculator/
+      const K_REFERENCE={
+        stainless:[[.030,.080,.36],[.048,.080,.36],[.060,.070,.34],[.074,.075,.36],[.100,.187,.36],[.125,.150,.38],[.187,.130,.35],[.250,.225,.34]],
+        aluminum:[[.040,.024,.45],[.063,.035,.42],[.080,.038,.48],[.090,.032,.37],[.100,.125,.40],[.125,.125,.44],[.187,.250,.43],[.250,.250,.42]]
+      };
+      function suggestedK(material,t,R) {
+        const m=MATERIALS[material]||MATERIALS.steel, ratio=R/t;
+        if(!(t>0)||!(R>=0)) return {k:m.initial,note:'Проверьте t и R.'};
+        if(material==='steel') {
+          // Cincinnati EM-499, DIN-style K (neutral layer convention).
+          if(ratio>=0.5) return {k:Math.min(0.5,0.325+0.25*Math.log10(ratio)),note:'Оценка по R/t для холодной гибки стали (DIN 6935, формула Cincinnati). Не ГОСТ и не калибровка.'};
+          return {k:m.initial,note:'R/t < 0,5: вне принятого диапазона модели. Только предварительный K; нужна контрольная заготовка.'};
+        }
+        const rows=K_REFERENCE[material]||[], close=rows.map(v=>({t:v[0]*25.4,R:v[1]*25.4,k:v[2]}))
+          .filter(v=>Math.abs(v.t-t)/t<=0.15&&Math.abs(v.R-R)/Math.max(R,0.01)<=0.2)
+          .sort((a,b)=>Math.abs(a.t-t)/t+Math.abs(a.R-R)/Math.max(R,0.01)-Math.abs(b.t-t)/t-Math.abs(b.R-R)/Math.max(R,0.01))[0];
+        if(close) return {k:close.k,note:'Ориентир '+m.reference+' при t='+close.t.toFixed(2)+' и R='+close.R.toFixed(2)+' мм (SendCutSend, 90°, чужая оснастка). Не норматив.'};
+        return {k:m.initial,note:'Нет близкого табличного сочетания t/R. '+m.reference+': предварительный K, требуется калибровка.'};
+      }
+      function effectiveK(p) {
+        return p.kMode==='auto'?suggestedK(p.material,Number(p.thickness),Number(p.radius)).k:Math.max(.05,Math.min(.8,Number(p.kfactor)||.4));
+      }
+      function calculateKCalibration(t,R,angle,blank,A,B) {
+        if(![t,R,angle,blank,A,B].every(Number.isFinite)||t<=0||R<0||angle<=0||angle>=179||blank<=0||A<=0||B<=0)return NaN;
+        const rad=angle*Math.PI/180, sb=(R+t)*Math.tan(rad/2);
+        if(A<sb||B<sb)return NaN;
+        const ba=blank-A-B+2*sb;
+        return (ba/rad-R)/t;
+      }
+      function calibrationMatches(c,p) {
+        return c&&c.material===p.material&&Math.abs(c.t-Number(p.thickness))<1e-6&&Math.abs(c.R-Number(p.radius))<1e-6;
+      }
+      function calibrationProfiles() {
+        try{const data=JSON.parse(StorageSafe.get('ceh_k_profiles')||'[]');return Array.isArray(data)?data:[];}catch(e){return [];}
+      }
+      function refreshCalibrationSelect() {
+        const el=document.getElementById('cal-profile'),prev=el.value;
+        el.innerHTML='<option value="">Выберите профиль</option>'+calibrationProfiles().map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+' · t='+fmt(c.t)+' R='+fmt(c.R)+' · K='+fmt(c.k,4)+'</option>').join('');
+        if(Array.from(el.options).some(o=>o.value===prev))el.value=prev;
+      }
 
       const PROFILES = [
         { id: 'C', label: 'C', title: 'C-профиль (полки внутрь)', icon: '<path d="M7 4H4v10h14V4h-3"/>', segLabels: ['Полка 1 (А)', 'Стенка лев. (Б)', 'Основание (В)', 'Стенка прав. (Г)', 'Полка 2 (Д)'], defSegs: [12, 30, 60, 30, 12], angles: [90, 90, 90, 90], dirs: [1, 1, 1, 1] },
@@ -971,7 +1026,7 @@
           material: 'steel',
           thickness: 2,
           radius: 2.5,
-          kfactor: 0.4,
+          kfactor: 0.4, kMode:'manual', manualK:0.4, kCalibration:null,
           partWidth: 80,
           activeBend: 0,
           foldPct: 100,
@@ -1083,6 +1138,8 @@
           project.dimMode = 'tangent';
           setDimensionMode(project,'outer');
         }
+        if (!Object.hasOwn(MATERIALS,project.material)) { project.material='steel'; project.kCalibration=null; project.kMode='manual'; }
+        if (!['manual','auto'].includes(saved.kMode)) { project.kMode='manual'; project.manualK=Number(project.kfactor)||.4; }
         if (project.cyl.dType==='mid') { project.cyl.D=Number(project.cyl.D)+Number(project.thickness); project.cyl.dType='outer'; }
         if (!['edge','chain','both'].includes(project.flatMarkMode)) project.flatMarkMode='both';
         if (!['left','right'].includes(project.flatMarkEdge)) project.flatMarkEdge='left';
@@ -1218,7 +1275,7 @@
       function computeCurrentProject() {
         const t = Number(state.thickness) || 0;
         const R = Math.max(0, Number(state.radius) || 0);
-        const K = Math.max(0.05, Math.min(0.8, Number(state.kfactor) || 0.4));
+        const K = effectiveK(state);
         const pDef = getProfileDef(state.profile);
 
         if (pDef.mode === 'box') {
@@ -1574,7 +1631,7 @@
         const quads = [];
         const ff = (Number(state.foldPct) || 0) / 100;
         const W = Math.max(0.001, Number(state.partWidth) || 80);
-        const t=Number(state.thickness), K=Number(state.kfactor); let fixedRadius=0;
+        const t=Number(state.thickness), K=effectiveK(state); let fixedRadius=0;
 
         if (fp.kind === 'linear') {
           const frame=linear3DFrame(fp,ff,W,t), pts=frame.pts;
@@ -1759,7 +1816,7 @@
           material: state.material,
           thickness: state.thickness,
           radius: state.radius,
-          kfactor: state.kfactor,
+          kfactor: effectiveK(state), kMode:state.kMode,
           partWidth: state.partWidth,
           segments: state.segments[state.profile] || null,
           box: state.profile === 'BOX' ? state.box : undefined,
@@ -1780,7 +1837,7 @@
         return JSON.stringify({
           activeTab: state.activeTab, cadMode: state.cadMode, profile: state.profile,
           dimMode: state.dimMode, material: state.material, thickness: state.thickness,
-          radius: state.radius, kfactor: state.kfactor, partWidth: state.partWidth,
+          radius: state.radius, kfactor: state.kfactor, kMode:state.kMode, manualK:state.manualK, kCalibration:state.kCalibration, partWidth: state.partWidth,
           segments: state.segments, box: state.box, cyl: state.cyl, cone: state.cone,
           custom: state.custom, tol: state.tol
         });
@@ -1821,7 +1878,7 @@
             if (a.dimMode) setDimensionMode(state, a.dimMode);
             if (Number.isFinite(Number(a.thickness)) && Number(a.thickness) > 0) state.thickness = Number(a.thickness);
             if (Number.isFinite(Number(a.radius)) && Number(a.radius) >= 0) state.radius = Number(a.radius);
-            if (Number.isFinite(Number(a.kfactor)) && Number(a.kfactor) > 0.05 && Number(a.kfactor) < 0.8) state.kfactor = Number(a.kfactor);
+            if (Number.isFinite(Number(a.kfactor)) && Number(a.kfactor) > 0.05 && Number(a.kfactor) < 0.8) {state.kfactor=Number(a.kfactor);state.manualK=state.kfactor;state.kMode='manual';state.kCalibration=null;}
             if (Number.isFinite(Number(a.width)) && Number(a.width) >= 10) state.partWidth = Number(a.width);
             applied++;
           } else if (act.tool === 'set_dimensions') {
@@ -2092,7 +2149,9 @@
         document.getElementById('material').value = state.material;
         document.getElementById('thickness').value = state.thickness;
         document.getElementById('radius').value = state.radius;
-        document.getElementById('kfactor').value = state.kfactor;
+        document.getElementById('kfactor').value = Number(effectiveK(state).toFixed(6));
+        document.getElementById('k-mode').value = state.kMode;
+        refreshCalibrationSelect();
         document.getElementById('part-width').value = state.partWidth;
         document.getElementById('tol-nom').value = state.tol.nom;
         document.getElementById('tol-hole').value = state.tol.hole;
@@ -2123,12 +2182,21 @@
         layout.classList.remove('hide-settings');
 
         // Bending compute
+        const kField=document.getElementById('kfactor');
+        document.getElementById('k-mode').value=state.kMode;
+        kField.disabled=state.kMode==='auto';
+        document.querySelectorAll('[data-step-target="kfactor"]').forEach(b=>b.disabled=state.kMode==='auto');
+        if(state.kMode==='auto')kField.value=Number(effectiveK(state).toFixed(6));
+        const cal=state.kCalibration;
+        const note=state.kMode==='auto'?suggestedK(state.material,Number(state.thickness),Number(state.radius)).note:
+          cal ? (calibrationMatches(cal,state)?'Калибровка '+cal.name+' · '+fmt(cal.angle,1)+'°; применяйте только с той же оснасткой и углом. Другие углы не откалиброваны.':'Параметры изменились: сохранённое значение K нуждается в повторной калибровке.'):'Ручной K. Точность ещё не подтверждена контрольной заготовкой.';
+        document.getElementById('k-note').textContent=note;
         const fp = computeCurrentProject();
         const pDef = getProfileDef(state.profile);
         if (fp.bendCount > 0 && state.activeBend >= fp.bendCount) state.activeBend = 0;
 
         document.getElementById('cad-profile-title').textContent = pDef.title;
-        document.getElementById('cad-params-meta').textContent = 't=' + fmt(state.thickness) + ' · R=' + fmt(state.radius) + ' · K=' + fmt(state.kfactor);
+        document.getElementById('cad-params-meta').textContent = 't=' + fmt(state.thickness) + ' · R=' + fmt(state.radius) + ' · K=' + fmt(effectiveK(state),4);
         document.getElementById('active-bend').textContent = fp.kind === 'linear' ? ('Гиб ' + (state.activeBend + 1) + ' из ' + Math.max(1, fp.bendCount)) : pDef.label;
         document.getElementById('flat-length').textContent = fmt(fp.flatLength);
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
@@ -2141,7 +2209,7 @@
         tEl.className = 'chip ' + (fp.tool.ok ? 'chip-ok' : 'chip-err');
 
         document.getElementById('acc-shape-summary').textContent = pDef.label + ' ▾';
-        document.getElementById('acc-sheet-summary').textContent = 't=' + state.thickness + ' · R=' + state.radius + ' · K=' + state.kfactor + ' ▾';
+        document.getElementById('acc-sheet-summary').textContent = 't=' + state.thickness + ' · R=' + state.radius + ' · K=' + fmt(effectiveK(state),4) + ' ▾';
         document.getElementById('acc-tool-summary').textContent = (fp.tool.ok ? fp.tool.name : 'Проверка') + ' ▾';
 
         // 2D vs 3D toggle
@@ -2430,10 +2498,8 @@
         // Sheet parameters & generic steppers
         document.getElementById('material').addEventListener('change', function (e) {
           state.material = e.target.value;
-          if (MATERIALS[state.material]) {
-            state.kfactor = MATERIALS[state.material].k;
-            document.getElementById('kfactor').value = state.kfactor;
-          }
+          // Material changes never overwrite a manual K.
+          if(!MATERIALS[state.material])state.material='steel';
           renderAll();
         });
         ['thickness', 'radius', 'kfactor', 'part-width', 'tol-nom'].forEach(function (id) {
@@ -2442,7 +2508,7 @@
             if (!Number.isFinite(v)) return;
             if (id === 'thickness') state.thickness = v;
             if (id === 'radius') state.radius = Math.max(0, v);
-            if (id === 'kfactor') state.kfactor = Math.max(0.05, Math.min(0.8, v));
+            if (id === 'kfactor') {state.kfactor=Math.max(0.05,Math.min(0.8,v));state.manualK=state.kfactor;state.kMode='manual';state.kCalibration=null;}
             if (id === 'part-width') state.partWidth = Math.max(10, v);
             if (id === 'tol-nom') state.tol.nom = Math.max(1, Math.min(500, v));
             renderAll();
@@ -2458,12 +2524,31 @@
             inp.dispatchEvent(new Event('input'));
           });
         });
-        document.getElementById('auto-k-btn').addEventListener('click', function () {
-          const rt = state.thickness > 0 ? state.radius / state.thickness : 1;
-          state.kfactor = rt <= 1 ? 0.38 : (rt <= 3 ? 0.43 : 0.50);
-          document.getElementById('kfactor').value = state.kfactor;
-          renderAll();
-          showToast('K=' + state.kfactor + ' (по R/t=' + fmt(rt) + ')');
+        function changeKMode(mode) {
+          if(mode==='auto'&&state.kMode!=='auto')state.manualK=state.kfactor;
+          if(mode==='manual'&&state.kMode==='auto')state.kfactor=Number(state.manualK)||.4;
+          state.kMode=mode;syncInputsFromState();renderAll();
+        }
+        document.getElementById('k-mode').addEventListener('change',e=>changeKMode(e.target.value==='auto'?'auto':'manual'));
+        document.getElementById('auto-k-btn').addEventListener('click',()=>changeKMode('auto'));
+        function applyCalibration(c) {
+          if(!calibrationMatches(c,state))return showToast('Толщина, R или материал отличаются от профиля.');
+          if(!(c.k>=.05&&c.k<=.8))return showToast('Недопустимый K');
+          state.kMode='manual';state.kfactor=c.k;state.manualK=c.k;state.kCalibration=c;
+          syncInputsFromState();renderAll();showToast('K='+fmt(c.k,4)+' · профиль применён');
+        }
+        document.getElementById('cal-save').addEventListener('click',()=>{
+          const read=id=>Number(document.getElementById(id).value), name=document.getElementById('cal-name').value.trim();
+          const t=Number(state.thickness),R=Number(state.radius),angle=read('cal-angle');
+          if(!name)return showToast('Укажите марку и оснастку');
+          const k=calculateKCalibration(t,R,angle,read('cal-blank'),read('cal-a'),read('cal-b'));
+          if(!Number.isFinite(k)||k<.05||k>.8)return showToast('Измерения дают K вне диапазона 0,05–0,8. Проверьте размер, угол и R.');
+          const c={id:'cal_'+Date.now(),name,material:state.material,t,R,angle,k};
+          StorageSafe.set('ceh_k_profiles',JSON.stringify([c,...calibrationProfiles()].slice(0,40)));applyCalibration(c);
+        });
+        document.getElementById('cal-apply').addEventListener('click',()=>{
+          const id=document.getElementById('cal-profile').value,c=calibrationProfiles().find(v=>v.id===id);
+          if(!c)return showToast('Выберите сохранённый профиль');applyCalibration(c);
         });
 
         // Tool catalog edit
