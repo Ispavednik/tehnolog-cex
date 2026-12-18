@@ -319,6 +319,7 @@
       background: #131925; border: 1px solid rgba(56,189,248,.45);
       border-radius: 12px; display: flex; flex-direction: column;
     }
+    .agent-preview svg { width:100%; max-height:220px; display:block; background:#0f172a; border-radius:6px; }
     .ai-drawer[hidden] { display: none !important; }
     .ai-head { flex-wrap: wrap; }
     .ai-head {
@@ -1624,7 +1625,7 @@
         });
       }
 
-      function applyAgentActions(actions) {
+      function applyAgentActions(actions, preview) {
         if (!state.aiEnabled || !Array.isArray(actions) || !actions.length || actions.length > 20) return 0;
         const allowed = ['set_profile','set_sheet_params','set_dimensions','set_custom_bends','set_tolerance','switch_view'];
         if (actions.some(function(act){ return !act || !allowed.includes(act.tool) || !act.args || typeof act.args !== 'object' || Array.isArray(act.args); })) { showToast('Недопустимый пакет команд'); return 0; }
@@ -1688,12 +1689,16 @@
         });
         const checked = computeCurrentProject();
         if (!Number.isFinite(checked.flatLength) || checked.flatLength <= 0 || checked.tool.name === 'Недопустимая геометрия') throw Error('Недопустимая геометрия');
+        if (preview) {
+          const result = {svg:renderSection2D(checked), length:checked.flatLength, tool:checked.tool.name, ok:checked.tool.ok};
+          Object.assign(state, JSON.parse(before)); state.activeBend=previousBend; state.undoSnapshot=previousUndo;
+          return result;
+        }
         } catch(err) {
           Object.assign(state, JSON.parse(before));
           state.activeBend = previousBend;
           state.undoSnapshot = previousUndo;
-          syncInputsFromState(); renderAll();
-          showToast('Команды отменены: ' + err.message); return 0;
+          if (!preview) { syncInputsFromState(); renderAll(); showToast('Команды отменены: ' + err.message); } return 0;
         }
         syncInputsFromState();
         renderAll();
@@ -1894,9 +1899,10 @@
           wrap.innerHTML = state.aiMessages.map(function (m, idx) {
             let toolsHtml = '';
             if (m.actions && m.actions.length) {
-              toolsHtml = '<div class="msg-tools">' +
+              const preview = m.base === snapshotForUndo() ? applyAgentActions(m.actions, true) : null;
+              toolsHtml = '<div class="msg-tools">' + (preview ? '<div class="agent-preview"><strong>Предпросмотр · L = '+fmt(preview.length)+' мм</strong>'+preview.svg+'<div>'+escapeHtml(preview.tool)+'</div></div>' : '<div>Предпросмотр недоступен: проект изменился или команды некорректны.</div>') +
                 m.actions.filter(function(a){return a && typeof a === 'object';}).map(function (a) { return '<div class="tool-call-badge">⚙ ' + escapeHtml(a.tool) + ' ' + escapeHtml(JSON.stringify(a.args || {})) + '</div>'; }).join('') +
-                '<button type="button" class="btn btn-primary" data-apply-msg="' + idx + '" style="min-height:32px;">Подтвердить и применить параметры</button></div>';
+                '<button type="button" class="btn btn-primary" data-apply-msg="' + idx + '" ' + (preview ? '' : 'disabled') + ' style="min-height:32px;">Подтвердить и применить параметры</button></div>';
             }
             return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + escapeHtml(m.text) + toolsHtml + '</div>';
           }).join('');
