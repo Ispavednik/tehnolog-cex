@@ -411,9 +411,8 @@
       <button type="button" class="btn btn-ai-off" id="ai-mode-toggle" title="Включить или выключить ИИ-агента">
         <span class="dot-status"></span><span id="ai-mode-label">ИИ: ВЫКЛ</span>
       </button>
-      <button type="button" class="btn" id="toggle-settings-btn">Скрыть настройки</button>
-      <button type="button" class="btn" id="open-projects-btn">Проекты (<span id="projects-count">0</span>)</button>
       <button type="button" class="btn btn-primary" id="save-project-btn">Сохранить</button>
+      <button type="button" class="btn" id="open-projects-btn">Проекты (<span id="projects-count">0</span>)</button>
       <button type="button" class="btn" id="reset-btn">Сброс</button>
     </div>
   </header>
@@ -702,6 +701,7 @@
         <div class="field">
           <label class="field-label" for="ai-provider">Провайдер / Агрегатор</label>
           <select id="ai-provider" class="input-plain">
+            <option value="anymodel">AnyModel</option>
             <option value="openrouter">OpenRouter</option>
             <option value="openai">Свой OpenAI-совм. URL</option>
             <option value="gemini">Google Gemini API</option>
@@ -995,9 +995,9 @@
 
       let state = createDefaultState();
       let aiConfig = {
-        provider: 'openrouter',
+        provider: 'anymodel',
         endpoint: '',
-        model: 'google/gemini-2.5-flash',
+        model: '',
         apiKey: '',
         applyMode: 'confirm',
         skill: DEFAULT_AGENT_SKILL
@@ -1904,13 +1904,12 @@
         const aiBtn = document.getElementById('ai-mode-toggle');
         aiBtn.className = 'btn ' + (state.aiEnabled ? 'btn-ai-on' : 'btn-ai-off');
         document.getElementById('ai-mode-label').textContent = state.aiEnabled ? 'ИИ: ВКЛ' : 'ИИ: ВЫКЛ';
-        document.getElementById('project-meta').textContent = state.projectName + ' · ' + (state.aiEnabled ? 'ИИ-агент активен' : 'Ручной режим');
+        document.getElementById('project-meta').textContent = state.projectName + ' · ' + ({bending:'Гибка', tolerances:'Допуски', taps:'Метчики'}[state.activeTab] || '') + ' · ' + (state.aiEnabled ? 'ИИ-агент активен' : 'Ручной режим');
         document.getElementById('ai-drawer').hidden = !(state.aiEnabled && state.aiDrawerOpen);
 
         // Hide settings button
         const layout = document.getElementById('bend-layout');
-        layout.classList.toggle('hide-settings', state.hideSettings);
-        document.getElementById('toggle-settings-btn').textContent = state.hideSettings ? 'Показать настройки' : 'Скрыть настройки';
+        layout.classList.remove('hide-settings');
 
         // Bending compute
         const fp = computeCurrentProject();
@@ -2010,7 +2009,7 @@
         document.getElementById('ai-key').value = aiConfig.apiKey;
         document.getElementById('ai-apply-mode').value = aiConfig.applyMode;
         document.getElementById('ai-skill-text').value = aiConfig.skill || DEFAULT_AGENT_SKILL;
-        document.getElementById('ai-endpoint-wrap').hidden = aiConfig.provider !== 'openai';
+        document.getElementById('ai-endpoint-wrap').hidden = !['openai', 'anymodel'].includes(aiConfig.provider);
       }
 
       /* ================= 12. EVENTS & SAFE INIT ================= */
@@ -2047,10 +2046,6 @@
         });
 
         // Hide settings / Reset
-        document.getElementById('toggle-settings-btn').addEventListener('click', function () {
-          state.hideSettings = !state.hideSettings;
-          renderAll();
-        });
         document.getElementById('reset-btn').addEventListener('click', function () {
           const keepAi = state.aiEnabled;
           state = createDefaultState();
@@ -2318,7 +2313,8 @@
           p.hidden = !p.hidden;
         });
         document.getElementById('ai-provider').addEventListener('change', function (e) {
-          document.getElementById('ai-endpoint-wrap').hidden = e.target.value !== 'openai';
+          document.getElementById('ai-endpoint-wrap').hidden = !['openai', 'anymodel'].includes(e.target.value);
+          if (e.target.value === 'anymodel') { document.getElementById('ai-model').value = ''; document.getElementById('ai-endpoint').value = ''; }
           if (e.target.value === 'gemini') document.getElementById('ai-model').value = 'gemini-2.5-flash';
           if (e.target.value === 'openrouter') document.getElementById('ai-model').value = 'google/gemini-2.5-flash';
         });
@@ -2326,8 +2322,14 @@
           document.getElementById('ai-skill-text').value = DEFAULT_AGENT_SKILL;
         });
         document.getElementById('ai-save-cfg-btn').addEventListener('click', function () {
+          const provider = document.getElementById('ai-provider').value;
+          const endpoint = document.getElementById('ai-endpoint').value.trim();
+          if (['anymodel','openai'].includes(provider)) {
+            try { if (new URL(endpoint).protocol !== 'https:') throw Error(); } catch (_) { showToast('Укажите полный HTTPS URL API'); return; }
+          }
+          if (!document.getElementById('ai-model').value.trim()) { showToast('Укажите ID модели'); return; }
           aiConfig = {
-            provider: document.getElementById('ai-provider').value,
+            provider: provider,
             endpoint: document.getElementById('ai-endpoint').value.trim(),
             model: document.getElementById('ai-model').value.trim(),
             apiKey: document.getElementById('ai-key').value.trim(),
