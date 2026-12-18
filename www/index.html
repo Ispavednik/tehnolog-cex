@@ -1625,16 +1625,32 @@
         });
       }
 
+      function validateAgentArgs(act) {
+        const a=act.args, num=(v,min,max)=>typeof v==='number' && Number.isFinite(v) && v>=min && v<=max;
+        const fields=(o,rules)=>o && typeof o==='object' && !Array.isArray(o) && Object.keys(o).length>0 && Object.keys(o).every(k=>rules[k] && rules[k](o[k]));
+        const positive=v=>num(v,0.001,100000);
+        const one=values=>v=>values.includes(v);
+        switch(act.tool) {
+          case 'set_profile': return fields(a,{profile:v=>PROFILES.some(p=>p.id===v)});
+          case 'set_sheet_params': return fields(a,{thickness:positive,radius:v=>num(v,0,100000),kfactor:v=>num(v,0.051,0.799),width:v=>num(v,10,100000),dimMode:one(['outer','tangent'])});
+          case 'set_dimensions': return fields(a,{segments:v=>Array.isArray(v)&&v.length>0&&v.length<=12&&v.every(positive),box:v=>fields(v,{L:positive,W:positive,H:positive}),cyl:v=>fields(v,{D:positive,H:positive,angle:v=>num(v,0.001,360),dType:one(['inner','outer'])}),cone:v=>fields(v,{D1:positive,D2:positive,H:positive})});
+          case 'set_custom_bends': return fields(a,{items:v=>Array.isArray(v)&&v.length>=2&&v.length<=12&&v.every(it=>fields(it,{len:positive,angle:v=>num(v,0,179.99),dir:one([-1,1])})&&positive(it.len))});
+          case 'set_tolerance': return fields(a,{nominal:v=>num(v,1,500),hole:v=>Object.hasOwn(HOLE_FUNDS,v),shaft:v=>Object.hasOwn(SHAFT_FUNDS,v)});
+          case 'switch_view': return fields(a,{tab:one(['bending','tolerances','taps']),cadMode:one(['2d','2.5d','3d'])});
+          default:return false;
+        }
+      }
+
       function applyAgentActions(actions, preview) {
         if (!state.aiEnabled || !Array.isArray(actions) || !actions.length || actions.length > 20) return 0;
         const allowed = ['set_profile','set_sheet_params','set_dimensions','set_custom_bends','set_tolerance','switch_view'];
-        if (actions.some(function(act){ return !act || !allowed.includes(act.tool) || !act.args || typeof act.args !== 'object' || Array.isArray(act.args); })) { showToast('Недопустимый пакет команд'); return 0; }
+        if (actions.some(function(act){ return !act || !allowed.includes(act.tool) || !act.args || typeof act.args !== 'object' || Array.isArray(act.args) || !validateAgentArgs(act); })) { if (!preview) showToast('Недопустимый пакет команд'); return 0; }
         const before = snapshotForUndo();
         const previousUndo = state.undoSnapshot;
         const previousBend = state.activeBend;
         state.undoSnapshot = before;
-        try {
         let applied = 0;
+        try {
         actions.forEach(function (act) {
           if (!act || !act.tool) return;
           const a = act.args || {};
