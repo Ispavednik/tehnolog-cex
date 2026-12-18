@@ -420,7 +420,6 @@
               <div class="card-title" id="cad-profile-title">C-профиль (полки внутрь)</div>
               <div class="seg-tabs" role="tablist">
                 <button type="button" class="seg-tab active" data-cadmode="2d">2D Чертёж</button>
-                <button type="button" class="seg-tab" data-cadmode="2.5d">2.5D</button>
                 <button type="button" class="seg-tab" data-cadmode="3d">3D Вид</button>
               </div>
             </div>
@@ -847,7 +846,7 @@
         '     {"tool":"set_dimensions","args":{"segments":[12,30,60,30,12],"box":{"L":120,"W":80,"H":35},"cyl":{"D":100,"H":200,"angle":360,"dType":"inner"},"cone":{"D1":120,"D2":60,"H":90}}},',
         '     {"tool":"set_custom_bends","args":{"items":[{"len":40,"angle":90,"dir":1},{"len":60,"angle":90,"dir":-1},{"len":40,"angle":0,"dir":1}]}},',
         '     {"tool":"set_tolerance","args":{"nominal":25,"hole":"H7","shaft":"g6"}},',
-        '     {"tool":"switch_view","args":{"tab":"bending|tolerances|taps","cadMode":"2d|2.5d|3d"}}',
+        '     {"tool":"switch_view","args":{"tab":"bending|tolerances|taps","cadMode":"2d|3d"}}',
         '   ]}',
         '5. DELIVER: Отвечай кратко по-русски цеховым языком: что проверил, какие расчёты вышли и что именно изменят команды.'
       ].join('\n');
@@ -1384,21 +1383,21 @@
 
       /* ================= 7. OFFLINE INTERACTIVE 3D CANVAS ENGINE ================= */
       function project3D(p, cx, cy, scale) {
-        const yaw = state.cadMode === '2.5d' ? -Math.PI/4 : cam3d.yaw;
+        const yaw = cam3d.yaw;
         const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
-        const pitch = state.cadMode === '2.5d' ? Math.atan(1/Math.sqrt(2)) : cam3d.pitch;
+        const pitch = cam3d.pitch;
         const cpitch = Math.cos(pitch), spitch = Math.sin(pitch);
         const x1 = p.x * cyaw - p.z * syaw;
         const z1 = p.x * syaw + p.z * cyaw;
         const y2 = p.y * cpitch - z1 * spitch;
         const z2 = p.y * spitch + z1 * cpitch;
-        const persp = state.cadMode === '2.5d' ? 1 : 620 / (620 + z2 * scale * 0.35);
+        const persp = 620 / (620 + z2 * scale * 0.35);
         return { x: cx + x1 * scale * persp, y: cy + y2 * scale * persp, z: z2 };
       }
 
       function render3DCanvas(fp) {
         const canvas = document.getElementById('canvas-3d');
-        if (!canvas || !['2.5d','3d'].includes(state.cadMode)) return;
+        if (!canvas || state.cadMode !== '3d') return;
         const rect = canvas.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const cw = Math.max(280, Math.floor(rect.width || 460));
@@ -1636,7 +1635,7 @@
           case 'set_dimensions': return fields(a,{segments:v=>Array.isArray(v)&&v.length>0&&v.length<=12&&v.every(positive),box:v=>fields(v,{L:positive,W:positive,H:positive}),cyl:v=>fields(v,{D:positive,H:positive,angle:v=>num(v,0.001,360),dType:one(['inner','outer'])}),cone:v=>fields(v,{D1:positive,D2:positive,H:positive})});
           case 'set_custom_bends': return fields(a,{items:v=>Array.isArray(v)&&v.length>=2&&v.length<=12&&v.every(it=>fields(it,{len:positive,angle:v=>num(v,0,179.99),dir:one([-1,1])})&&positive(it.len))});
           case 'set_tolerance': return fields(a,{nominal:v=>num(v,1,500),hole:v=>Object.hasOwn(HOLE_FUNDS,v),shaft:v=>Object.hasOwn(SHAFT_FUNDS,v)});
-          case 'switch_view': return fields(a,{tab:one(['bending','tolerances','taps']),cadMode:one(['2d','2.5d','3d'])});
+          case 'switch_view': return fields(a,{tab:one(['bending','tolerances','taps']),cadMode:one(['2d','3d'])});
           default:return false;
         }
       }
@@ -1699,7 +1698,7 @@
             applied++;
           } else if (act.tool === 'switch_view') {
             if (a.tab === 'bending' || a.tab === 'tolerances' || a.tab === 'taps') state.activeTab = a.tab;
-            if (['2d','2.5d','3d'].includes(a.cadMode)) state.cadMode = a.cadMode;
+            if (['2d','3d'].includes(a.cadMode)) state.cadMode = a.cadMode;
             applied++;
           }
         });
@@ -1941,6 +1940,7 @@
       }
 
       function renderAll() {
+        if (!['2d','3d'].includes(state.cadMode)) state.cadMode = '3d';
         // Tabs
         document.getElementById('view-bending').hidden = state.activeTab !== 'bending';
         document.getElementById('view-tolerances').hidden = state.activeTab !== 'tolerances';
