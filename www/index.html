@@ -438,15 +438,15 @@
                   <label for="fold-slider" class="mono">Сгиб: <strong id="fold-pct">100%</strong></label>
                   <input type="range" id="fold-slider" min="0" max="100" value="100" />
                   <button type="button" class="btn" id="reset-3d-btn" style="min-height:30px;padding:0 8px;">Ракурс</button>
-                  <span class="hint-3d">Тяни пальцем для вращения</span>
+                  <button type="button" class="btn" id="zoom-out-3d" title="Уменьшить">−</button><button type="button" class="btn" id="zoom-in-3d" title="Увеличить">+</button><span class="hint-3d" id="hint-3d">Тяни пальцем для вращения</span>
                 </div>
               </div>
             </div>
 
             <div class="cad-footer">
               <div class="step-controls">
-                <button type="button" class="btn" id="prev-step">←</button>
-                <button type="button" class="btn btn-primary" id="next-step">Следующий →</button>
+                <button type="button" class="btn" id="prev-step">← Предыдущий гиб</button>
+                <button type="button" class="btn btn-primary" id="next-step">Следующий гиб →</button>
               </div>
               <div class="collision-badge">Проверка столкновений не выполнена</div>
             </div>
@@ -1121,12 +1121,12 @@
         }
 
         // Build 2D polyline geometry (with fold factor 0..1 for 2D/3D)
-        function buildGeom(foldFactor) {
+        function buildGeom(foldFactor, perBend) {
           const ff = Math.max(0, Math.min(1, foldFactor));
           let x = 0, y = 0, dir = 0;
           const straightPaths = [];
           const bendArcs = [];
-          const pts = [{ x: 0, y: 0 }];
+          const pts = [{ x: 0, y: 0, dir:0, bend:-1 }];
           const letters = 'ABCDEFGHIJKLMN';
 
           for (let i = 0; i < tangents.length; i++) {
@@ -1140,10 +1140,11 @@
               dirRad: dir, length: rawSegs[i], tangent: len
             });
             x = x2; y = y2;
-            pts.push({ x: x, y: y });
+            pts.push({ x: x, y: y, dir:dir, bend:-1 });
 
             if (i < angles.length) {
-              const alphaRad = (angles[i] * ff * Math.PI) / 180;
+              const bendFactor=perBend ? Math.max(0,Math.min(1,perBend[i]||0)) : ff;
+              const alphaRad = (angles[i] * bendFactor * Math.PI) / 180;
               const sgn = dirs[i] >= 0 ? 1 : -1;
               if (alphaRad < 0.001) {
                 const flatArc = baList[i];
@@ -1156,10 +1157,10 @@
                   midArcAngle: dir - sgn * Math.PI / 2, linear: true
                 });
                 x = ax2; y = ay2;
-                pts.push({ x: x, y: y });
+                pts.push({ x: x, y: y, dir:dir, bend:i });
               } else {
                 // Physical mid-thickness curve at 100%; neutral flat length at 0%.
-                const rEff = baList[i] / alphaRad + (0.5 - K) * t * ff;
+                const rEff = baList[i] / alphaRad + (0.5 - K) * t * bendFactor;
                 const cx = x - Math.sin(dir) * sgn * rEff;
                 const cy = y + Math.cos(dir) * sgn * rEff;
                 const startA = Math.atan2(y - cy, x - cx);
@@ -1175,9 +1176,10 @@
                   radius: rEff, sweepFlag: sgn > 0 ? 1 : 0, largeArcFlag: alphaRad > Math.PI ? 1 : 0,
                   midArcAngle: midA, linear: false
                 });
-                for (let k = 1; k <= 6; k++) {
-                  const aStep = startA + sgn * alphaRad * (k / 6);
-                  pts.push({ x: cx + Math.cos(aStep) * rEff, y: cy + Math.sin(aStep) * rEff });
+                const samples=Math.max(2,Math.ceil(alphaRad/(Math.PI/36)));
+                for (let k = 1; k <= samples; k++) {
+                  const aStep = startA + sgn * alphaRad * (k / samples);
+                  pts.push({ x: cx + Math.cos(aStep) * rEff, y: cy + Math.sin(aStep) * rEff, dir:dir+sgn*alphaRad*k/samples, bend:i });
                 }
                 x = ex; y = ey;
                 dir += sgn * alphaRad;
@@ -1232,7 +1234,7 @@
           const L = baseL+2*outerSb, W = baseW+2*outerSb, H = flange+outerSb;
           return {
             kind: 'box', valid: valid, invalidReason:'Дно или борт короче зоны гиба.',
-            flatLength: valid ? flatX : NaN, flatY: flatY, cut: cut, L: L, W: W, H: H, ba: ba, dimL:dimL, dimW:dimW, dimH:dimH,
+            flatLength: valid ? flatX : NaN, flatY: flatY, cut: cut, L: L, W: W, H: H, ba: ba, baseL:baseL, baseW:baseW, flange:flange, dimL:dimL, dimW:dimW, dimH:dimH,
             bendLines: [cut, flatX - cut], bendCount: 4,
             breakdown: 'Заготовка ' + fmt(flatX) + ' × ' + fmt(flatY) + ' мм · вырез угла ' + fmt(cut) + ' мм',
             tool: valid ? selectTool(R, t, H) : {ok:false,name:'Недопустимая геометрия',reason:'Дно или борт короче зоны гиба.'}
@@ -1528,6 +1530,28 @@
         return { x: cx + x1 * scale * persp, y: cy + y2 * scale * persp, z: z2 };
       }
 
+      function foldFactors(fp, ff) {
+        const active=fp.angles ? fp.angles.map((a,i)=>a>0?i:-1).filter(i=>i>=0) : Array.from({length:fp.bendCount},(_,i)=>i);
+        const factors=Array(fp.bendCount).fill(0);
+        active.forEach((idx,k)=>{factors[idx]=Math.max(0,Math.min(1,ff*active.length-k));});
+        return factors;
+      }
+      function linear3DFrame(fp, ff, width, t) {
+        const factors=foldFactors(fp,ff), g=fp.buildGeom(ff,factors);
+        // Fix the central reference panel in its fully folded orientation;
+        // the camera and this panel do not move as other panels bend.
+        const i=Math.floor((g.straightPaths.length-1)/2);
+        const anchor=g.straightPaths[i], reference=fp.geom.straightPaths[i];
+        const a=reference.dirRad-anchor.dirRad,c=Math.cos(a),sn=Math.sin(a);
+        const pts=g.pts.map(p=>{
+          const x=p.x-anchor.midX,y=p.y-anchor.midY;
+          return {x:x*c-y*sn,y:x*sn+y*c,dir:p.dir+a,bend:p.bend};
+        });
+        let left=fp.tangents[i]/2;
+        for(let j=0;j<i;j++) left+=fp.tangents[j]+fp.baList[j];
+        const reach=Math.max(left,fp.flatLength-left)+t/2+t*fp.angles.reduce((sum,v)=>sum+v*Math.PI/360,0);
+        return {pts,anchorIndex:i,anchorDir:reference.dirRad,bound:Math.hypot(reach,width/2)};
+      }
       function render3DCanvas(fp) {
         const canvas = document.getElementById('canvas-3d');
         if (!canvas || state.cadMode !== '3d') return;
@@ -1549,57 +1573,57 @@
 
         const quads = [];
         const ff = (Number(state.foldPct) || 0) / 100;
-        const W = Math.max(15, Number(state.partWidth) || 80);
+        const W = Math.max(0.001, Number(state.partWidth) || 80);
+        const t=Number(state.thickness), K=Number(state.kfactor); let fixedRadius=0;
 
         if (fp.kind === 'linear') {
-          const g = fp.buildGeom(ff);
-          const pts = g.pts;
-          const b = g.bounds;
-          const ox = (b.minX + b.maxX) / 2, oy = (b.minY + b.maxY) / 2;
-          for (let i = 0; i < pts.length - 1; i++) {
-            const p0 = { x: pts[i].x - ox, y: pts[i].y - oy };
-            const p1 = { x: pts[i + 1].x - ox, y: pts[i + 1].y - oy };
-            const isArc = Math.hypot(p1.x - p0.x, p1.y - p0.y) < 4;
-            quads.push({
-              v: [
-                { x: p0.x, y: p0.y, z: -W / 2 },
-                { x: p1.x, y: p1.y, z: -W / 2 },
-                { x: p1.x, y: p1.y, z: W / 2 },
-                { x: p0.x, y: p0.y, z: W / 2 }
-              ],
-              fill: isArc ? 'rgba(245,158,11,.78)' : 'rgba(56,189,248,.62)',
-              stroke: isArc ? '#fef3c7' : '#bae6fd'
-            });
+          const frame=linear3DFrame(fp,ff,W,t), pts=frame.pts;
+          fixedRadius=frame.bound;
+          const face=(p,side,z)=>({x:p.x-Math.sin(p.dir)*side*t/2,y:p.y+Math.cos(p.dir)*side*t/2,z});
+          const quad=(v,fill,stroke)=>quads.push({v,fill,stroke});
+          for(let i=0;i<pts.length-1;i++){
+            const p=pts[i],q=pts[i+1];
+            if(Math.hypot(p.x-q.x,p.y-q.y)<1e-8) continue;
+            const active=q.bend===state.activeBend;
+            const tone=active?'#d99733':'#6399b3', dark=active?'#98611d':'#32657d';
+            const apl=face(p,1,-W/2), apr=face(p,1,W/2), aml=face(p,-1,-W/2), amr=face(p,-1,W/2);
+            const bpl=face(q,1,-W/2), bpr=face(q,1,W/2), bml=face(q,-1,-W/2), bmr=face(q,-1,W/2);
+            quad([apl,bpl,bpr,apr],tone,'#9cbfd0');quad([aml,bml,bmr,amr],dark,'#76a3b8');
+            quad([apl,bpl,bml,aml],'#c9d8df','#90b3c7');quad([apr,bpr,bmr,amr],'#a4bbc7','#90b3c7');
+            if(i===0)quad([apl,apr,amr,aml],'#c9d8df','#a4bbc7');
+            if(i===pts.length-2)quad([bpl,bpr,bmr,bml],'#c9d8df','#a4bbc7');
           }
         } else if (fp.kind === 'box') {
-          const L = fp.L / 2, Wb = fp.W / 2, H = fp.H, a = (Math.PI / 2) * ff;
-          const c = Math.cos(a), s = Math.sin(a);
-          // Bottom
-          quads.push({ v: [{ x: -L, y: 0, z: -Wb }, { x: L, y: 0, z: -Wb }, { x: L, y: 0, z: Wb }, { x: -L, y: 0, z: Wb }], fill: 'rgba(30,64,95,.82)', stroke: '#38bdf8' });
-          // 4 folding walls
-          quads.push({ v: [{ x: -L, y: 0, z: -Wb }, { x: L, y: 0, z: -Wb }, { x: L, y: -H * s, z: -Wb - H * c }, { x: -L, y: -H * s, z: -Wb - H * c }], fill: 'rgba(56,189,248,.62)', stroke: '#bae6fd' });
-          quads.push({ v: [{ x: -L, y: 0, z: Wb }, { x: L, y: 0, z: Wb }, { x: L, y: -H * s, z: Wb + H * c }, { x: -L, y: -H * s, z: Wb + H * c }], fill: 'rgba(56,189,248,.58)', stroke: '#bae6fd' });
-          quads.push({ v: [{ x: -L, y: 0, z: -Wb }, { x: -L, y: 0, z: Wb }, { x: -L - H * c, y: -H * s, z: Wb }, { x: -L - H * c, y: -H * s, z: -Wb }], fill: 'rgba(245,158,11,.52)', stroke: '#fde68a' });
-          quads.push({ v: [{ x: L, y: 0, z: -Wb }, { x: L, y: 0, z: Wb }, { x: L + H * c, y: -H * s, z: Wb }, { x: L + H * c, y: -H * s, z: -Wb }], fill: 'rgba(245,158,11,.52)', stroke: '#fde68a' });
+          const L=fp.baseL/2,Wb=fp.baseW/2, factors=foldFactors(fp,ff);
+          fixedRadius=Math.hypot(fp.flatLength/2+t*2,fp.flatY/2+t*2,Math.max(fp.H,t));
+          quads.push({v:[{x:-L,y:0,z:-Wb},{x:L,y:0,z:-Wb},{x:L,y:0,z:Wb},{x:-L,y:0,z:Wb}],fill:'#32657d',stroke:'#9cbfd0'});
+          const walls=[
+            {x:0,z:-Wb,nx:0,nz:-1,ux:1,uz:0,half:L},
+            {x:0,z:Wb,nx:0,nz:1,ux:1,uz:0,half:L},
+            {x:-L,z:0,nx:-1,nz:0,ux:0,uz:1,half:Wb},
+            {x:L,z:0,nx:1,nz:0,ux:0,uz:1,half:Wb}
+          ];
+          walls.forEach((wall,i)=>{
+            const f=factors[i], a=Math.PI/2*f, samples=18;
+            const r=a>1e-6?fp.ba/a+(0.5-K)*t*f:0;
+            const path=[{d:0,y:0}];
+            for(let j=1;j<=samples;j++){
+              const q=a*j/samples;
+              path.push({d:a>1e-6?r*Math.sin(q):fp.ba*j/samples,y:a>1e-6?-r*(1-Math.cos(q)):0});
+            }
+            const end=path.at(-1);path.push({d:end.d+fp.flange*Math.cos(a),y:end.y-fp.flange*Math.sin(a)});
+            const p=(q,u)=>({x:wall.x+wall.nx*q.d+wall.ux*u,y:q.y,z:wall.z+wall.nz*q.d+wall.uz*u});
+            for(let j=0;j<path.length-1;j++)quads.push({v:[p(path[j],-wall.half),p(path[j],wall.half),p(path[j+1],wall.half),p(path[j+1],-wall.half)],fill:i===state.activeBend?'#d99733':'#6399b3',stroke:'#9cbfd0'});
+          });
         } else if (fp.kind === 'cyl') {
-          const r = fp.dNeutral / 2, h = fp.H / 2, steps = 28;
-          const span = (fp.angle * Math.PI / 180) * Math.max(0.08, ff);
-          for (let i = 0; i < steps; i++) {
-            const a0 = -span / 2 + span * (i / steps), a1 = -span / 2 + span * ((i + 1) / steps);
-            quads.push({
-              v: [
-                { x: r * Math.cos(a0), y: -h, z: r * Math.sin(a0) },
-                { x: r * Math.cos(a1), y: -h, z: r * Math.sin(a1) },
-                { x: r * Math.cos(a1), y: h, z: r * Math.sin(a1) },
-                { x: r * Math.cos(a0), y: h, z: r * Math.sin(a0) }
-              ],
-              fill: i % 2 === 0 ? 'rgba(56,189,248,.62)' : 'rgba(6,182,212,.55)',
-              stroke: '#7dd3fc'
-            });
-          }
+          const h=fp.H/2, steps=48, span=fp.angle*Math.PI/180*ff;
+          const r=span>1e-6 ? fp.flatLength/span+(0.5-K)*t*ff : 0;
+          const point=(u,y)=>{const a=span*(u-0.5);return {x:span>1e-6?r*Math.sin(a):fp.flatLength*(u-0.5),y,z:span>1e-6?r*(1-Math.cos(a)):0};};
+          fixedRadius=Math.hypot(fp.flatLength/2+t, h);
+          for(let i=0;i<steps;i++)quads.push({v:[point(i/steps,-h),point((i+1)/steps,-h),point((i+1)/steps,h),point(i/steps,h)],fill:'#6399b3',stroke:'#9cbfd0'});
         } else if (fp.kind === 'cone') {
           const r1 = fp.D1 / 2, r2 = fp.D2 / 2, h = fp.H / 2, steps = 28;
-          const span = Math.PI * 2 * Math.max(0.15, ff);
+          const span = Math.PI * 2; // Folded cone only until true conical development is implemented.
           for (let i = 0; i < steps; i++) {
             const a0 = -span / 2 + span * (i / steps), a1 = -span / 2 + span * ((i + 1) / steps);
             quads.push({
@@ -1623,7 +1647,7 @@
             if (d > maxR) maxR = d;
           });
         });
-        const scale = (Math.min(cw, ch) * 0.38 / maxR) * cam3d.zoom;
+        const scale = (Math.min(cw, ch) * 0.40 / (fixedRadius || maxR)) * cam3d.zoom;
         const cx = cw / 2, cy = ch / 2 + 8;
 
         // Painter's algorithm sort by average depth
@@ -2124,6 +2148,13 @@
         document.querySelectorAll('[data-cadmode]').forEach(function (b) {
           b.classList.toggle('active', b.getAttribute('data-cadmode') === state.cadMode);
         });
+        const foldDisabled=fp.kind==='cone'||fp.valid===false;
+        document.getElementById('fold-slider').disabled=foldDisabled;
+        document.getElementById('fold-slider').value=state.foldPct;
+        document.getElementById('fold-pct').textContent=foldDisabled?'—':fmt(state.foldPct,0)+'%';
+        document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Конус: только согнутая модель':fp.kind==='box'?'Короб: угловые вырезы не проверены':'Тяни пальцем для вращения';
+        document.getElementById('prev-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
+        document.getElementById('next-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
         document.getElementById('section-preview').hidden = state.cadMode !== '2d';
         document.getElementById('view3d-wrap').hidden = state.cadMode === '2d';
         if (state.cadMode === '2d') {
@@ -2261,17 +2292,17 @@
         });
         document.getElementById('fold-slider').addEventListener('input', function (e) {
           state.foldPct = Number(e.target.value);
-          document.getElementById('fold-pct').textContent = state.foldPct + '%';
-          render3DCanvas(computeCurrentProject());
+          const fp=computeCurrentProject();
+          if(fp.kind==='linear'||fp.kind==='box') { const f=foldFactors(fp,state.foldPct/100); const i=f.findIndex((v,i)=>v<1&&(!fp.angles||fp.angles[i]>0)); state.activeBend=i>=0?i:Math.max(0,f.length-1); }
+          renderAll();
         });
         document.getElementById('reset-3d-btn').addEventListener('click', function () {
           cam3d = { yaw: -0.62, pitch: 0.44, zoom: 1 };
-          state.foldPct = 100;
-          document.getElementById('fold-slider').value = '100';
-          document.getElementById('fold-pct').textContent = '100%';
           render3DCanvas(computeCurrentProject());
         });
 
+        document.getElementById('zoom-out-3d').addEventListener('click',()=>{cam3d.zoom=Math.max(0.5,cam3d.zoom/1.2);render3DCanvas(computeCurrentProject());});
+        document.getElementById('zoom-in-3d').addEventListener('click',()=>{cam3d.zoom=Math.min(3,cam3d.zoom*1.2);render3DCanvas(computeCurrentProject());});
         // 3D pointer drag rotation
         const c3d = document.getElementById('canvas-3d');
         let drag = null;
@@ -2286,19 +2317,24 @@
         c3d.addEventListener('pointerup', function () { drag = null; });
         c3d.addEventListener('pointercancel', function () { drag = null; });
 
-        // Stepper buttons for Bend step
-        document.getElementById('prev-step').addEventListener('click', function () {
-          const fp = computeCurrentProject();
-          const n = Math.max(1, fp.bendCount);
-          state.activeBend = (state.activeBend - 1 + n) % n;
+        // Steps move the actual folding progression in 3D; 2D selects a bend.
+        function changeBendStep(direction) {
+          const fp=computeCurrentProject();
+          const ids=fp.angles?fp.angles.map((a,i)=>a>0?i:-1).filter(i=>i>=0):Array.from({length:fp.bendCount},(_,i)=>i);
+          if(!ids.length||fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false)return;
+          if(state.cadMode==='3d'){
+            const pos=state.foldPct/100*ids.length;
+            const target=Math.max(0,Math.min(ids.length,direction>0?Math.floor(pos+1e-7)+1:Math.ceil(pos-1e-7)-1));
+            state.foldPct=100*target/ids.length;
+            state.activeBend=ids[Math.min(ids.length-1,Math.max(0,direction>0?target-1:target))];
+          }else{
+            const idx=Math.max(0,ids.indexOf(state.activeBend));
+            state.activeBend=ids[Math.max(0,Math.min(ids.length-1,idx+direction))];
+          }
           renderAll();
-        });
-        document.getElementById('next-step').addEventListener('click', function () {
-          const fp = computeCurrentProject();
-          const n = Math.max(1, fp.bendCount);
-          state.activeBend = (state.activeBend + 1) % n;
-          renderAll();
-        });
+        }
+        document.getElementById('prev-step').addEventListener('click',()=>changeBendStep(-1));
+        document.getElementById('next-step').addEventListener('click',()=>changeBendStep(1));
 
         // Profile tiles click
         document.getElementById('profiles-grid').addEventListener('click', function (e) {
