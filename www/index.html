@@ -448,7 +448,7 @@
                 <button type="button" class="btn" id="prev-step">← Предыдущий гиб</button>
                 <button type="button" class="btn btn-primary" id="next-step">Следующий гиб →</button>
               </div>
-              <div class="collision-badge">Проверка столкновений не выполнена</div>
+              <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-end;"><button type="button" class="btn" id="check-trajectory-btn">Проверить столкновения</button><div id="collision-status" class="collision-badge" role="status">Станок и оснастка не проверены</div></div>
             </div>
           </div>
 
@@ -545,7 +545,7 @@
             <div class="bend-lines-strip">
               <span>Линии гиба:</span>
               <span class="mono" id="bend-lines">14.59 · 49.78 · 114.96 · 150.14 мм</span>
-              <span id="tool-status" class="chip chip-ok" style="margin-left:auto;">P12/V12 · OK</span>
+              <span id="tool-status" class="chip chip-ok" style="margin-left:auto;">P12/V12 · по R/полке</span>
             </div>
           </div>
         </div>
@@ -1067,6 +1067,7 @@
         skill: DEFAULT_AGENT_SKILL
       };
       let cam3d = { yaw: -0.62, pitch: 0.44, zoom: 1 };
+      let trajectoryResult=null;
 
       /* ================= 5. PURE BENDING & TOLERANCE CORE ================= */
       function fmt(n, d) {
@@ -1145,6 +1146,53 @@
         if (!['left','right'].includes(project.flatMarkEdge)) project.flatMarkEdge='left';
         if (!['2d','3d'].includes(project.cadMode)) project.cadMode = '3d';
         return project;
+      }
+      // A linear profile is extruded along its width. A positive overlap of
+      // non-adjacent cross-section cells is therefore a self-intersection.
+      // This does not check the press, punch, die, nor operator clearances.
+      function sectionCells(pts,t) {
+        const side=(p,k)=>({x:p.x-Math.sin(p.dir)*t*k/2,y:p.y+Math.cos(p.dir)*t*k/2});
+        const out=[];
+        for(let i=0;i<pts.length-1;i++){
+          const p=pts[i],q=pts[i+1];
+          if(Math.hypot(q.x-p.x,q.y-p.y)<1e-7)continue;
+          const v=[side(p,1),side(q,1),side(q,-1),side(p,-1)];
+          out.push({i,v,minX:Math.min(...v.map(p=>p.x)),maxX:Math.max(...v.map(p=>p.x)),minY:Math.min(...v.map(p=>p.y)),maxY:Math.max(...v.map(p=>p.y))});
+        }
+        return out;
+      }
+      function positivePolygonOverlap(a,b) {
+        const eps=1e-6;
+        if(a.maxX<=b.minX+eps||b.maxX<=a.minX+eps||a.maxY<=b.minY+eps||b.maxY<=a.minY+eps)return false;
+        for(const v of [a.v,b.v])for(let i=0;i<v.length;i++){
+          const p=v[i],q=v[(i+1)%v.length],dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy);
+          if(len<eps)continue;
+          const nx=-dy/len,ny=dx/len, aa=a.v.map(p=>p.x*nx+p.y*ny),bb=b.v.map(p=>p.x*nx+p.y*ny);
+          if(Math.min(Math.max(...aa),Math.max(...bb))-Math.max(Math.min(...aa),Math.min(...bb))<=eps)return false;
+        }
+        return true;
+      }
+      function selfCollision(pts,t) {
+        const cells=sectionCells(pts,t);
+        for(let i=0;i<cells.length;i++)for(let j=i+2;j<cells.length;j++){
+          if(positivePolygonOverlap(cells[i],cells[j]))return [cells[i],cells[j]];
+        }
+        return null;
+      }
+      function collisionSignature(fp) {
+        return JSON.stringify([state.profile,state.thickness,state.radius,effectiveK(state),fp.tangents,fp.angles,fp.dirs]);
+      }
+      function scanTrajectory(fp,t) {
+        const active=fp.angles.map((a,i)=>a>0?i:-1).filter(i=>i>=0);
+        let steps=0;
+        for(let k=0;k<active.length;k++){
+          const n=Math.max(1,Math.ceil(fp.angles[active[k]]/5));
+          for(let j=0;j<=n;j++){
+            const ff=(k+j/n)/active.length,geom=fp.buildGeom(ff,foldFactors(fp,ff));steps++;
+            if(selfCollision(geom.pts,t))return {hit:true,pct:ff*100,steps};
+          }
+        }
+        return {hit:false,steps};
       }
       function invalidGeometrySvg(reason) {
         return '<svg viewBox="0 0 520 105" xmlns="http://www.w3.org/2000/svg"><text x="260" y="34" text-anchor="middle" fill="#fca5a5" font-size="14">Недопустимая геометрия</text><text x="260" y="62" text-anchor="middle" fill="#e2e8f0" font-size="11">'+escapeHtml(reason)+'</text></svg>';
@@ -1404,6 +1452,7 @@
         // Each dimension endpoint is the intersection of the chosen face with
         // the adjoining face extended through the bend (not a tangent point).
         const side = fp.dimMode === 'outer' ? -1 : 1;
+        const hit=selfCollision(geom.pts,state.thickness);
         const refs = geom.straightPaths.map(seg => {
           const i=seg.index, ux=Math.cos(seg.dirRad), uy=Math.sin(seg.dirRad), nx=-uy, ny=ux;
           const left=i>0 ? fp.dirs[i-1] : fp.dirs[i] || 1;
@@ -1477,6 +1526,7 @@
           parts.push('<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="10" fill="' + (act ? '#f59e0b' : '#1e293b') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.5"/>');
           parts.push('<text x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="800" fill="' + (act ? '#0f131b' : '#fcd34d') + '">' + (arc.index + 1) + '</text>');
         });
+        if(hit)hit.forEach(cell=>parts.push('<polygon points="'+cell.v.map(p=>tx(p.x)+','+ty(p.y)).join(' ')+'" fill="rgba(239,68,68,.75)" stroke="#fca5a5" stroke-width="1.5"/>'));
         parts.push('<text x="260" y="18" text-anchor="middle" font-size="11" fill="#cbd5e1">'+(fp.dimMode==='outer'?'Наружные':'Внутренние')+' · t='+fmt(state.thickness)+' · Rвн='+fmt(state.radius)+' мм</text>');
         parts.push('<text x="260" y="280" text-anchor="middle" font-size="11" fill="#cbd5e1">'+fp.angles.map((a,i)=>(i+1)+': '+fmt(a,1)+'°').join(' · ')+'</text>');
         parts.push('</svg>');
@@ -1636,17 +1686,19 @@
         if (fp.kind === 'linear') {
           const frame=linear3DFrame(fp,ff,W,t), pts=frame.pts;
           fixedRadius=frame.bound;
+          const collision=selfCollision(pts,t), hitIndices=collision?collision.map(v=>v.i):[];
           const face=(p,side,z)=>({x:p.x-Math.sin(p.dir)*side*t/2,y:p.y+Math.cos(p.dir)*side*t/2,z});
           const quad=(v,fill,stroke)=>quads.push({v,fill,stroke});
           for(let i=0;i<pts.length-1;i++){
             const p=pts[i],q=pts[i+1];
             if(Math.hypot(p.x-q.x,p.y-q.y)<1e-8) continue;
             const active=q.bend===state.activeBend;
-            const tone=active?'#d99733':'#6399b3', dark=active?'#98611d':'#32657d';
+            const hit=hitIndices.includes(i);
+            const tone=hit?'#ef4444':active?'#d99733':'#6399b3', dark=hit?'#b91c1c':active?'#98611d':'#32657d';
             const apl=face(p,1,-W/2), apr=face(p,1,W/2), aml=face(p,-1,-W/2), amr=face(p,-1,W/2);
             const bpl=face(q,1,-W/2), bpr=face(q,1,W/2), bml=face(q,-1,-W/2), bmr=face(q,-1,W/2);
             quad([apl,bpl,bpr,apr],tone,'#9cbfd0');quad([aml,bml,bmr,amr],dark,'#76a3b8');
-            quad([apl,bpl,bml,aml],'#c9d8df','#90b3c7');quad([apr,bpr,bmr,amr],'#a4bbc7','#90b3c7');
+            quad([apl,bpl,bml,aml],hit?'#ef4444':'#c9d8df','#90b3c7');quad([apr,bpr,bmr,amr],hit?'#ef4444':'#a4bbc7','#90b3c7');
             if(i===0)quad([apl,apr,amr,aml],'#c9d8df','#a4bbc7');
             if(i===pts.length-2)quad([bpl,bpr,bmr,bml],'#c9d8df','#a4bbc7');
           }
@@ -2205,7 +2257,7 @@
         document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? 'Схема короба требует проверки угловых вырезов' : 'Без линий гиба (вальцовка)';
 
         const tEl = document.getElementById('tool-status');
-        tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · OK') : fp.tool.name;
+        tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · по R/полке') : fp.tool.name;
         tEl.className = 'chip ' + (fp.tool.ok ? 'chip-ok' : 'chip-err');
 
         document.getElementById('acc-shape-summary').textContent = pDef.label + ' ▾';
@@ -2229,6 +2281,17 @@
           document.getElementById('section-preview').innerHTML = renderSection2D(fp);
         } else {
           render3DCanvas(fp);
+        }
+        const collisionEl=document.getElementById('collision-status'), scanBtn=document.getElementById('check-trajectory-btn');
+        scanBtn.disabled=fp.kind!=='linear'||fp.valid===false;
+        if(scanBtn.disabled){collisionEl.textContent='Столкновения: профиль пока не поддерживается · станок не проверен';collisionEl.style.color='#fbbf24';}
+        else {
+          if(trajectoryResult&&trajectoryResult.signature!==collisionSignature(fp))trajectoryResult=null;
+          const ff=state.cadMode==='3d'?state.foldPct/100:1;
+          const g=fp.buildGeom(ff,foldFactors(fp,ff)),hit=selfCollision(g.pts,state.thickness);
+          const result=trajectoryResult;
+          collisionEl.textContent=hit?'Самопересечение детали · станок не проверен':result?(result.hit?'Столкновение полок на '+fmt(result.pct,1)+'% гибки':'При дискретной проверке полки не пересеклись ('+result.steps+' положений)')+' · станок не проверен':'В выбранном положении пересечение полок не выявлено · станок не проверен';
+          collisionEl.style.color=hit||(result&&result.hit)?'#f87171':'#fbbf24';
         }
         document.getElementById('flat-mark-controls').style.display=fp.kind==='linear'?'flex':'none';
         document.getElementById('flat-mark-mode').value=state.flatMarkMode;
@@ -2384,6 +2447,13 @@
         });
         c3d.addEventListener('pointerup', function () { drag = null; });
         c3d.addEventListener('pointercancel', function () { drag = null; });
+
+        document.getElementById('check-trajectory-btn').addEventListener('click',()=>{
+          const fp=computeCurrentProject();if(fp.kind!=='linear'||fp.valid===false)return;
+          trajectoryResult=Object.assign(scanTrajectory(fp,state.thickness),{signature:collisionSignature(fp)});
+          if(trajectoryResult.hit){state.cadMode='3d';state.foldPct=trajectoryResult.pct;}
+          renderAll();
+        });
 
         // Steps move the actual folding progression in 3D; 2D selects a bend.
         function changeBendStep(direction) {
