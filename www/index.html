@@ -428,6 +428,7 @@
               <div class="card-title" id="cad-profile-title">C-профиль (полки внутрь)</div>
               <div class="seg-tabs" role="tablist">
                 <button type="button" class="seg-tab active" data-cadmode="2d">2D Чертёж</button>
+                <button type="button" class="seg-tab" data-cadmode="2.5d">2.5D</button>
                 <button type="button" class="seg-tab" data-cadmode="3d">3D Вид</button>
               </div>
             </div>
@@ -850,7 +851,7 @@
         '     {"tool":"set_dimensions","args":{"segments":[12,30,60,30,12],"box":{"L":120,"W":80,"H":35},"cyl":{"D":100,"H":200,"angle":360,"dType":"inner"},"cone":{"D1":120,"D2":60,"H":90}}},',
         '     {"tool":"set_custom_bends","args":{"items":[{"len":40,"angle":90,"dir":1},{"len":60,"angle":90,"dir":-1},{"len":40,"angle":0,"dir":1}]}},',
         '     {"tool":"set_tolerance","args":{"nominal":25,"hole":"H7","shaft":"g6"}},',
-        '     {"tool":"switch_view","args":{"tab":"bending|tolerances|taps","cadMode":"2d|3d"}}',
+        '     {"tool":"switch_view","args":{"tab":"bending|tolerances|taps","cadMode":"2d|2.5d|3d"}}',
         '   ]}',
         '5. DELIVER: Отвечай кратко по-русски цеховым языком: что проверил, какие расчёты вышли и что именно изменят команды.'
       ].join('\n');
@@ -1387,19 +1388,21 @@
 
       /* ================= 7. OFFLINE INTERACTIVE 3D CANVAS ENGINE ================= */
       function project3D(p, cx, cy, scale) {
-        const cyaw = Math.cos(cam3d.yaw), syaw = Math.sin(cam3d.yaw);
-        const cpitch = Math.cos(cam3d.pitch), spitch = Math.sin(cam3d.pitch);
+        const yaw = state.cadMode === '2.5d' ? -Math.PI/4 : cam3d.yaw;
+        const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+        const pitch = state.cadMode === '2.5d' ? Math.atan(1/Math.sqrt(2)) : cam3d.pitch;
+        const cpitch = Math.cos(pitch), spitch = Math.sin(pitch);
         const x1 = p.x * cyaw - p.z * syaw;
         const z1 = p.x * syaw + p.z * cyaw;
         const y2 = p.y * cpitch - z1 * spitch;
         const z2 = p.y * spitch + z1 * cpitch;
-        const persp = 620 / (620 + z2 * scale * 0.35);
+        const persp = state.cadMode === '2.5d' ? 1 : 620 / (620 + z2 * scale * 0.35);
         return { x: cx + x1 * scale * persp, y: cy + y2 * scale * persp, z: z2 };
       }
 
       function render3DCanvas(fp) {
         const canvas = document.getElementById('canvas-3d');
-        if (!canvas || state.cadMode !== '3d') return;
+        if (!canvas || !['2.5d','3d'].includes(state.cadMode)) return;
         const rect = canvas.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const cw = Math.max(280, Math.floor(rect.width || 460));
@@ -1678,7 +1681,7 @@
             applied++;
           } else if (act.tool === 'switch_view') {
             if (a.tab === 'bending' || a.tab === 'tolerances' || a.tab === 'taps') state.activeTab = a.tab;
-            if (a.cadMode === '2d' || a.cadMode === '3d') state.cadMode = a.cadMode;
+            if (['2d','2.5d','3d'].includes(a.cadMode)) state.cadMode = a.cadMode;
             applied++;
           }
         });
@@ -1965,7 +1968,7 @@
           b.classList.toggle('active', b.getAttribute('data-cadmode') === state.cadMode);
         });
         document.getElementById('section-preview').hidden = state.cadMode !== '2d';
-        document.getElementById('view3d-wrap').hidden = state.cadMode !== '3d';
+        document.getElementById('view3d-wrap').hidden = state.cadMode === '2d';
         if (state.cadMode === '2d') {
           document.getElementById('section-preview').innerHTML = renderSection2D(fp);
         } else {
@@ -2113,7 +2116,7 @@
         let drag = null;
         c3d.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY }; c3d.setPointerCapture(e.pointerId); });
         c3d.addEventListener('pointermove', function (e) {
-          if (!drag) return;
+          if (!drag || state.cadMode !== '3d') return;
           cam3d.yaw += (e.clientX - drag.x) * 0.01;
           cam3d.pitch = Math.max(-1.4, Math.min(1.4, cam3d.pitch + (e.clientY - drag.y) * 0.01));
           drag = { x: e.clientX, y: e.clientY };
@@ -2472,7 +2475,7 @@
         });
 
         window.addEventListener('resize', function () {
-          if (state.cadMode === '3d') render3DCanvas(computeCurrentProject());
+          if (state.cadMode !== '2d') render3DCanvas(computeCurrentProject());
         });
       }
 
