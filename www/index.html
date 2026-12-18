@@ -1723,30 +1723,18 @@
         if (!state.aiEnabled) return;
         const requestSnapshot = snapshotForUndo();
         if (!q) return;
+        if (state.aiMessages.some(function(m){return m.pending;})) { showToast('Дождитесь ответа агента'); return; }
+        const history = state.aiMessages.filter(function(m){return !m.pending && ['user','assistant'].includes(m.role);}).slice(-12).map(function(m){return {role:m.role,content:String(m.text).slice(0,4000)};});
         state.aiMessages.push({ role: 'user', text: q });
         renderAiMessages();
 
         if (!aiConfig.apiKey) {
-          // Offline local helper demo when no API key is entered yet
-          const lower = q.toLowerCase();
-          let demoReply = 'API-ключ не указан — открой «⚙ API и Скилл» сверху и вставь ключ OpenRouter / Gemini / своего агрегатора.';
-          let demoActions = null;
-          if (lower.indexOf('короб') >= 0) {
-            demoReply = 'Офлайн-превью протокола агента (без ключа): подготовил команды создания короба 120×80×35 мм из листа 1.5 мм и переключения на 3D-вид.';
-            demoActions = [
-              { tool: 'set_profile', args: { profile: 'BOX' } },
-              { tool: 'set_sheet_params', args: { thickness: 1.5, radius: 2.5, kfactor: 0.4, dimMode: 'outer' } },
-              { tool: 'set_dimensions', args: { box: { L: 120, W: 80, H: 35 } } },
-              { tool: 'switch_view', args: { tab: 'bending', cadMode: '3d' } }
-            ];
-          }
-          state.aiMessages.push({ role: 'assistant', text: demoReply, actions: demoActions });
-          if (demoActions && aiConfig.applyMode === 'auto') applyAgentActions(demoActions);
+          state.aiMessages.push({role:'assistant',text:'API не настроен. Укажите URL, модель и ключ в настройках ИИ. Ручные расчёты доступны без интернета.'});
           renderAiMessages();
           return;
         }
 
-        const pendingIdx = state.aiMessages.push({ role: 'assistant', text: 'Агент анализирует проект…' }) - 1;
+        const pendingIdx = state.aiMessages.push({ role: 'assistant', text: 'Агент анализирует проект…', pending: true }) - 1;
         renderAiMessages();
 
         const snap = getProjectSnapshotForAi();
@@ -1786,7 +1774,7 @@
               headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiConfig.apiKey },
               body: JSON.stringify({
                 model: aiConfig.model || 'google/gemini-2.5-flash',
-                messages: [{ role: 'system', content: sysPrompt }, { role: 'user', content: userContent }]
+                messages: [{ role: 'system', content: sysPrompt }].concat(history, [{ role: 'user', content: userContent }])
               })
             });
             clearTimeout(timer);
@@ -1796,8 +1784,8 @@
           }
 
           const actions = extractActionsFromText(replyText);
-          state.aiMessages[pendingIdx] = { role: 'assistant', text: replyText.replace(/```json[\s\S]*?```/gi, '').trim() || 'Команды готовы к применению.', actions: actions };
-          if (actions && aiConfig.applyMode === 'auto' && state.aiEnabled && snapshotForUndo() === requestSnapshot) applyAgentActions(actions);
+          state.aiMessages[pendingIdx] = { role: 'assistant', text: replyText.replace(/```json[\s\S]*?```/gi, '').trim() || 'Команды готовы к применению.', actions: actions, base: requestSnapshot };
+          if (actions && aiConfig.applyMode === 'auto' && state.aiEnabled && snapshotForUndo() === requestSnapshot) { if(applyAgentActions(actions)) state.aiMessages[pendingIdx].actions = null; }
         } catch (err) {
           state.aiMessages[pendingIdx] = { role: 'assistant', text: 'Ошибка API: ' + (err && err.message ? err.message : String(err)) };
         }
@@ -1914,8 +1902,8 @@
             let toolsHtml = '';
             if (m.actions && m.actions.length) {
               toolsHtml = '<div class="msg-tools">' +
-                m.actions.map(function (a) { return '<div class="tool-call-badge">⚙ ' + escapeHtml(a.tool) + ' ' + escapeHtml(JSON.stringify(a.args || {})) + '</div>'; }).join('') +
-                '<button type="button" class="btn btn-primary" data-apply-msg="' + idx + '" style="min-height:32px;">Применить параметры в чертёж</button></div>';
+                m.actions.filter(function(a){return a && typeof a === 'object';}).map(function (a) { return '<div class="tool-call-badge">⚙ ' + escapeHtml(a.tool) + ' ' + escapeHtml(JSON.stringify(a.args || {})) + '</div>'; }).join('') +
+                '<button type="button" class="btn btn-primary" data-apply-msg="' + idx + '" style="min-height:32px;">Подтвердить и применить параметры</button></div>';
             }
             return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + escapeHtml(m.text) + toolsHtml + '</div>';
           }).join('');
@@ -2402,7 +2390,11 @@
           const btn = e.target.closest('[data-apply-msg]');
           if (!btn) return;
           const m = state.aiMessages[Number(btn.getAttribute('data-apply-msg'))];
-          if (m && m.actions) { applyAgentActions(m.actions); renderAiMessages(); }
+          if (m && m.actions) {
+            if (!state.aiEnabled || m.base !== snapshotForUndo()) { showToast('Проект изменился. Запросите новый расчёт агента.'); return; }
+            if (applyAgentActions(m.actions)) m.actions = null;
+            renderAiMessages();
+          }
         });
         document.getElementById('ai-undo-btn').addEventListener('click', function () {
           if (!state.undoSnapshot) return;
