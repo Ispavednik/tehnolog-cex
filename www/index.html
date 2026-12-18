@@ -561,8 +561,8 @@
               <div class="row-between" id="dim-mode-wrap">
                 <span class="muted" style="font-size:12px;">Размеры заданы как:</span>
                 <div class="seg-tabs">
-                  <button type="button" class="seg-tab active" data-dimmode="tangent">Прямые</button>
-                  <button type="button" class="seg-tab" data-dimmode="outer">Внешние</button>
+                  <button type="button" class="seg-tab active" data-dimmode="outer">Наружные</button>
+                  <button type="button" class="seg-tab" data-dimmode="inner">Внутренние</button>
                 </div>
               </div>
 
@@ -831,8 +831,8 @@
       const DEFAULT_AGENT_SKILL = [
         '# SKILL: Технолог ЦЕХ — Инженерный CAD-агент (адаптация agentcad-skill + FreeCAD_SheetMetal + WebMCP)',
         'Работай строго по циклу Inspect -> Specify -> Build -> Validate -> Deliver:',
-        '1. INSPECT: Изучи переданный JSON-снимок проекта (профиль, режим размеров outer/tangent, толщина t, радиус R, K-фактор, развёртка L, инструмент, фото чертежа).',
-        '2. SPECIFY: Если приложено фото, извлеки тип профиля, толщину t, внутренний радиус R и все размеры в мм. Уточняй, внешние это размеры или прямые участки.',
+        '1. INSPECT: Изучи переданный JSON-снимок проекта (профиль, режим размеров outer/inner, толщина t, радиус R, K-фактор, развёртка L, инструмент, фото чертежа).',
+        '2. SPECIFY: Если приложено фото, извлеки тип профиля, толщину t, внутренний радиус R и все размеры в мм. Уточняй, наружные или внутренние это размеры; смена режима переводит размеры без изменения детали.',
         '3. VALIDATE (FreeCAD_SheetMetal R/t правила):',
         '   - K-фактор зависит от материала, инструмента и технологии. Сохраняй пользовательский K; справочные значения являются оценкой, не нормативом.',
         '   - Используй результаты расчётного ядра из снимка проекта; не выдумывай размеры и не обещай технологическую пригодность без проверки оборудования.',
@@ -842,7 +842,7 @@
         '4. BUILD (WebMCP Tool API): Чтобы изменить проект, верни в ответе блок ```json со списком действий:',
         '   {"actions":[',
         '     {"tool":"set_profile","args":{"profile":"C|L|U|G|S|OMEGA|BOX|CYL|CONE|CUSTOM"}},',
-        '     {"tool":"set_sheet_params","args":{"thickness":2,"radius":2.5,"kfactor":0.4,"width":80,"dimMode":"outer|tangent"}},',
+        '     {"tool":"set_sheet_params","args":{"thickness":2,"radius":2.5,"kfactor":0.4,"width":80,"dimMode":"outer|inner"}},',
         '     {"tool":"set_dimensions","args":{"segments":[12,30,60,30,12],"box":{"L":120,"W":80,"H":35},"cyl":{"D":100,"H":200,"angle":360,"dType":"inner"},"cone":{"D1":120,"D2":60,"H":90}}},',
         '     {"tool":"set_custom_bends","args":{"items":[{"len":40,"angle":90,"dir":1},{"len":60,"angle":90,"dir":-1},{"len":40,"angle":0,"dir":1}]}},',
         '     {"tool":"set_tolerance","args":{"nominal":25,"hole":"H7","shaft":"g6"}},',
@@ -954,7 +954,7 @@
           projectId: null,
           projectName: 'Новый проект',
           profile: 'C',
-          dimMode: 'tangent',     // 'tangent' (default matches C control case 164.73) or 'outer'
+          dimMode: 'outer', // dimensions to virtual sharp corners on selected surfaces
           material: 'steel',
           thickness: 2,
           radius: 2.5,
@@ -1003,7 +1003,7 @@
       /* ================= 5. PURE BENDING & TOLERANCE CORE ================= */
       function fmt(n, d) {
         const v = Number(n);
-        return Number.isFinite(v) ? v.toFixed(d === undefined ? 2 : d) : '0.00';
+        return Number.isFinite(v) ? v.toFixed(d === undefined ? 2 : d) : '—';
       }
       function escapeHtml(str) {
         return String(str).replace(/[&<>"']/g, function (c) {
@@ -1031,29 +1031,67 @@
         return { ok: true, name: fit.name, reason: 'R=' + fit.radius + ' мм · мин. полка ' + fit.minFlange + ' мм', tool: fit };
       }
 
+      // Dimensions refer to theoretical sharp corners on the selected surfaces.
+      // The legacy tangent mode is used only to migrate earlier projects.
+      function dimensionSetback(angle, R, t, mode) {
+        if (mode === 'tangent') return 0;
+        const a = Math.max(0, Math.min(179, Number(angle) || 0)) * Math.PI / 180;
+        return (R + (mode === 'outer' ? t : 0)) * Math.tan(a / 2);
+      }
+      function panelSetback(angles, i, R, t, mode) {
+        return (i > 0 ? dimensionSetback(angles[i-1], R, t, mode) : 0) +
+          (i < angles.length ? dimensionSetback(angles[i], R, t, mode) : 0);
+      }
+      function setDimensionMode(project, next) {
+        if (!['outer','inner'].includes(next)) return;
+        const previous = ['outer','inner'].includes(project.dimMode) ? project.dimMode : 'tangent';
+        if (previous === next) return;
+        const R = Math.max(0, Number(project.radius) || 0), t = Math.max(0, Number(project.thickness) || 0);
+        const translate = (v, angles, i) => Number(v) + panelSetback(angles,i,R,t,next) - panelSetback(angles,i,R,t,previous);
+        PROFILES.filter(p => !p.mode).forEach(p => {
+          if (Array.isArray(project.segments[p.id])) project.segments[p.id] = project.segments[p.id].map((v,i) => translate(v,p.angles,i));
+        });
+        const angles = project.custom.slice(0,-1).map(it => it.angle);
+        project.custom.forEach((it,i) => { it.len = translate(it.len,angles,i); });
+        const delta = dimensionSetback(90,R,t,next) - dimensionSetback(90,R,t,previous);
+        project.box.L = Number(project.box.L) + 2*delta;
+        project.box.W = Number(project.box.W) + 2*delta;
+        project.box.H = Number(project.box.H) + delta;
+        project.dimMode = next;
+      }
+      function restoreProject(saved) {
+        const defaults = createDefaultState();
+        const project = Object.assign({},defaults, saved, {
+          segments: Object.assign({}, defaults.segments, saved.segments || {}),
+          box: Object.assign({}, defaults.box, saved.box || {}),
+          cyl: Object.assign({}, defaults.cyl, saved.cyl || {})
+        });
+        if (!['outer','inner'].includes(saved.dimMode)) {
+          project.dimMode = 'tangent';
+          setDimensionMode(project,'outer');
+        }
+        if (project.cyl.dType==='mid') { project.cyl.D=Number(project.cyl.D)+Number(project.thickness); project.cyl.dType='outer'; }
+        if (!['2d','3d'].includes(project.cadMode)) project.cadMode = '3d';
+        return project;
+      }
+      function invalidGeometrySvg(reason) {
+        return '<svg viewBox="0 0 520 105" xmlns="http://www.w3.org/2000/svg"><text x="260" y="34" text-anchor="middle" fill="#fca5a5" font-size="14">Недопустимая геометрия</text><text x="260" y="62" text-anchor="middle" fill="#e2e8f0" font-size="11">'+escapeHtml(reason)+'</text></svg>';
+      }
       function computeLinearBending(rawSegs, angles, dirs, t, R, K, dimMode) {
         const n = rawSegs.length;
         const rn = R + K * t;
-        const ossbList = angles.map(function (a) {
-          const rad = (Math.max(0, Math.min(179, a)) * Math.PI) / 180;
-          return (R + t) * Math.tan(rad / 2);
-        });
-        const baList = angles.map(function (a) {
-          return (Math.max(0, Math.min(180, a)) * Math.PI / 180) * rn;
-        });
-
-        // Straight tangent lengths
+        const baList = angles.map(a => (a * Math.PI / 180) * rn);
         const invalidFlanges = [];
         const tangents = rawSegs.map(function (val, i) {
-          let s = Math.max(0, Number(val) || 0);
-          if (dimMode === 'outer') {
-            if (i > 0) s -= ossbList[i - 1];
-            if (i < n - 1) s -= ossbList[i];
-          }
-          if (s < 0 || !Number.isFinite(Number(val)) || Number(val) <= 0) invalidFlanges.push(i + 1);
-          return Math.max(0, s);
+          const length = Number(val);
+          const straight = length - panelSetback(angles,i,R,t,dimMode);
+          if (!Number.isFinite(straight) || length <= 0 || straight < -1e-8) invalidFlanges.push(i+1);
+          return Math.max(0, Number.isFinite(straight) ? straight : 0);
         });
-
+        const valid = t > 0 && R >= 0 && !invalidFlanges.length && angles.length === n-1 &&
+          angles.every(a => Number.isFinite(a) && a >= 0 && a < 180);
+        const invalidReason = invalidFlanges.length ? 'Полки короче зоны гиба: '+invalidFlanges.join(', ') : 'Проверьте толщину, радиус и углы.';
+        
         const straightSum = tangents.reduce(function (a, b) { return a + b; }, 0);
         const baSum = baList.reduce(function (a, b) { return a + b; }, 0);
         const flatLength = straightSum + baSum;
@@ -1105,7 +1143,8 @@
                 x = ax2; y = ay2;
                 pts.push({ x: x, y: y });
               } else {
-                const rEff = baList[i] / alphaRad;
+                // Physical mid-thickness curve at 100%; neutral flat length at 0%.
+                const rEff = baList[i] / alphaRad + (0.5 - K) * t * ff;
                 const cx = x - Math.sin(dir) * sgn * rEff;
                 const cy = y + Math.cos(dir) * sgn * rEff;
                 const startA = Math.atan2(y - cy, x - cx);
@@ -1142,10 +1181,11 @@
           };
         }
 
-        const minFlange = rawSegs.reduce(function (m, v) { return Math.min(m, Number(v) || 0); }, Infinity);
+        const minFlange = tangents.reduce(function (m, v, i) { return Math.min(m, v + panelSetback(angles,i,R,t,'outer')); }, Infinity);
         return {
-          kind: 'linear',
-          flatLength: flatLength,
+          kind: 'linear', valid: valid, invalidReason: invalidReason,
+          angles: angles.slice(), dirs: dirs.slice(), dimMode: dimMode,
+          flatLength: valid ? flatLength : NaN,
           straightSum: straightSum,
           baSum: baSum,
           tangents: tangents,
@@ -1154,7 +1194,7 @@
           bendCount: baList.length,
           geom: buildGeom(1),
           buildGeom: buildGeom,
-          tool: invalidFlanges.length ? {ok:false, name:'Недопустимая геометрия', reason:'Проверьте длину полок: ' + invalidFlanges.join(', ') + '. Развёртка предварительная.'} : selectTool(R, t, minFlange)
+          tool: !valid ? {ok:false, name:'Недопустимая геометрия', reason:invalidReason} : selectTool(R, t, minFlange)
         };
       }
 
@@ -1165,37 +1205,40 @@
         const pDef = getProfileDef(state.profile);
 
         if (pDef.mode === 'box') {
-          const L = Math.max(10, Number(state.box.L) || 120);
-          const W = Math.max(10, Number(state.box.W) || 80);
-          const H = Math.max(5, Number(state.box.H) || 35);
+          const dimL = Number(state.box.L), dimW = Number(state.box.W), dimH = Number(state.box.H);
           const rn = R + K * t;
-          const ba = (Math.PI / 2) * rn;
-          const ossb = state.dimMode === 'outer' ? (R + t) : 0;
-          const flatX = (L - 2 * ossb) + 2 * Math.max(0, H - ossb) + 2 * ba;
-          const flatY = (W - 2 * ossb) + 2 * Math.max(0, H - ossb) + 2 * ba;
-          const cut = Math.max(0, H - ossb) + ba / 2;
+          const ba = Math.PI / 2 * rn;
+          const sb = dimensionSetback(90,R,t,state.dimMode);
+          const baseL = dimL - 2*sb, baseW = dimW - 2*sb, flange = dimH - sb;
+          const valid = t > 0 && [dimL,dimW,dimH].every(v=>Number.isFinite(v)&&v>0) && baseL>=-1e-8 && baseW>=-1e-8 && flange>=-1e-8;
+          const flatX = baseL + 2*flange + 2*ba, flatY = baseW + 2*flange + 2*ba;
+          const cut = flange + ba/2;
+          const outerSb = dimensionSetback(90,R,t,'outer');
+          const L = baseL+2*outerSb, W = baseW+2*outerSb, H = flange+outerSb;
           return {
-            kind: 'box', flatLength: flatX, flatY: flatY, cut: cut, L: L, W: W, H: H, ba: ba,
+            kind: 'box', valid: valid, invalidReason:'Дно или борт короче зоны гиба.',
+            flatLength: valid ? flatX : NaN, flatY: flatY, cut: cut, L: L, W: W, H: H, ba: ba, dimL:dimL, dimW:dimW, dimH:dimH,
             bendLines: [cut, flatX - cut], bendCount: 4,
             breakdown: 'Заготовка ' + fmt(flatX) + ' × ' + fmt(flatY) + ' мм · вырез угла ' + fmt(cut) + ' мм',
-            tool: selectTool(R, t, H)
+            tool: valid ? selectTool(R, t, H) : {ok:false,name:'Недопустимая геометрия',reason:'Дно или борт короче зоны гиба.'}
           };
         }
 
         if (pDef.mode === 'cyl') {
-          const D = Math.max(5, Number(state.cyl.D) || 100);
-          const H = Math.max(5, Number(state.cyl.H) || 200);
+          const D = Number(state.cyl.D);
+          const H = Number(state.cyl.H);
           const ang = Math.max(10, Math.min(360, Number(state.cyl.angle) || 360));
           let dIn = D;
-          if (state.cyl.dType === 'outer') dIn = Math.max(1, D - 2 * t);
-          if (state.cyl.dType === 'mid') dIn = Math.max(1, D - t);
+          if (state.cyl.dType === 'outer') dIn = D - 2 * t;
+          if (state.cyl.dType === 'mid') dIn = D - t;
+          const valid=t>0 && dIn>0 && H>0 && [D,H,dIn].every(Number.isFinite);
           const dNeutral = dIn + 2 * K * t;
           const L = (ang / 360) * Math.PI * dNeutral;
           return {
-            kind: 'cyl', flatLength: L, H: H, dIn: dIn, dOut: dIn + 2 * t, dNeutral: dNeutral, angle: ang,
+            kind: 'cyl', valid:valid, invalidReason:'Внутренний диаметр и высота должны быть больше 0.', flatLength: valid?L:NaN, H: H, dIn: dIn, dOut: dIn + 2 * t, dNeutral: dNeutral, angle: ang,
             bendLines: [], bendCount: 1,
             breakdown: 'Øнейтр ' + fmt(dNeutral) + ' мм · лист ' + fmt(L) + ' × ' + fmt(H) + ' мм',
-            tool: { ok: t > 0, name: t > 0 ? 'Вальцы' : 'Ошибка t', reason: 'Вальцовка обечайки' }
+            tool: valid ? { ok:true, name:'Вальцы',reason:'Вальцовка обечайки' } : {ok:false,name:'Недопустимая геометрия',reason:'Проверьте диаметр и высоту.'}
           };
         }
 
@@ -1227,7 +1270,7 @@
         if (pDef.mode === 'custom') {
           const items = state.custom.length ? state.custom : [{ len: 40, angle: 90, dir: 1 }, { len: 40, angle: 0, dir: 1 }];
           const segs = items.map(function (it) { return Number(it.len) || 0; });
-          const angs = items.slice(0, -1).map(function (it) { return Number.isFinite(Number(it.angle)) && it.angle !== '' ? Math.max(0, Math.min(179, Number(it.angle))) : 90; });
+          const angs = items.slice(0, -1).map(function (it) { return Number.isFinite(Number(it.angle)) && it.angle !== '' ? Number(it.angle) : 90; });
           const dirs = items.slice(0, -1).map(function (it) { return it.dir >= 0 ? 1 : -1; });
           return computeLinearBending(segs, angs, dirs, t, R, K, state.dimMode);
         }
@@ -1238,6 +1281,7 @@
 
       /* ================= 6. SVG 2D & FLAT RENDERERS ================= */
       function renderSection2D(fp) {
+        if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         const vbW = 520, vbH = 290;
         if (fp.kind === 'box') {
           const scale = Math.min(200 / fp.L, 140 / fp.W);
@@ -1249,7 +1293,7 @@
             '<rect x="' + x0 + '" y="' + (y0 - fH) + '" width="' + bw + '" height="' + fH + '" fill="rgba(56,189,248,.16)" stroke="#38bdf8" stroke-width="1.8"/>' +
             '<rect x="' + x0 + '" y="' + (y0 + bh) + '" width="' + bw + '" height="' + fH + '" fill="rgba(56,189,248,.16)" stroke="#38bdf8" stroke-width="1.8"/>' +
             '<rect x="' + x0 + '" y="' + y0 + '" width="' + bw + '" height="' + bh + '" fill="rgba(15,23,42,.75)" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3"/>' +
-            '<text x="' + (vbW / 2) + '" y="' + (vbH / 2 + 4) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="13" font-weight="700" fill="#e2e8f0">Дно ' + fmt(fp.L, 0) + ' × ' + fmt(fp.W, 0) + ' · H=' + fmt(fp.H, 0) + '</text>' +
+            '<text x="' + (vbW / 2) + '" y="' + (vbH / 2 + 4) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="13" font-weight="700" fill="#e2e8f0">Дно ' + fmt(fp.dimL) + ' × ' + fmt(fp.dimW) + ' · H=' + fmt(fp.dimH) + '</text>' +
             '<text x="' + (vbW / 2) + '" y="24" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#38bdf8">Раскрой креста: ' + fmt(fp.flatLength) + ' × ' + fmt(fp.flatY) + ' мм (вырез ' + fmt(fp.cut) + ' мм)</text></svg>';
         }
         if (fp.kind === 'cyl') {
@@ -1258,7 +1302,7 @@
             '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#38bdf8" stroke-width="9"/>' +
             '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="5 3"/>' +
             '<line x1="' + (cx - r) + '" y1="' + cy + '" x2="' + (cx + r) + '" y2="' + cy + '" stroke="#94a3b8" stroke-dasharray="3 3"/>' +
-            '<text x="' + cx + '" y="' + (cy - 6) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#e2e8f0">Øвн ' + fmt(fp.dIn, 1) + '</text>' +
+            '<text x="' + cx + '" y="' + (cy - 6) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#e2e8f0">Ø' + (state.cyl.dType==='outer'?'нар '+fmt(fp.dOut,1):'вн '+fmt(fp.dIn,1)) + '</text>' +
             '<rect x="305" y="76" width="165" height="148" rx="4" fill="rgba(56,189,248,.12)" stroke="#38bdf8" stroke-width="2"/>' +
             '<text x="387" y="145" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700" fill="#38bdf8">L = ' + fmt(fp.flatLength) + ' мм</text>' +
             '<text x="387" y="166" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#cbd5e1">H = ' + fmt(fp.H, 1) + ' мм · ' + fmt(fp.angle, 0) + '°</text></svg>';
@@ -1282,13 +1326,30 @@
         }
 
         // Linear profile 2D
-        const geom = fp.geom, b = geom.bounds, padX = 86, padTop = 44, padBottom = 38;
+        const geom = fp.geom, padX = 72, padTop = 54, padBottom = 48;
+        // Each dimension endpoint is the intersection of the chosen face with
+        // the adjoining face extended through the bend (not a tangent point).
+        const side = fp.dimMode === 'outer' ? -1 : 1;
+        const refs = geom.straightPaths.map(seg => {
+          const i=seg.index, ux=Math.cos(seg.dirRad), uy=Math.sin(seg.dirRad), nx=-uy, ny=ux;
+          const left=i>0 ? fp.dirs[i-1] : fp.dirs[i] || 1;
+          const right=i<fp.angles.length ? fp.dirs[i] : fp.dirs[i-1] || 1;
+          const startSetback=i>0 ? dimensionSetback(fp.angles[i-1],state.radius,state.thickness,fp.dimMode) : 0;
+          const endSetback=i<fp.angles.length ? dimensionSetback(fp.angles[i],state.radius,state.thickness,fp.dimMode) : 0;
+          const l=left*side*state.thickness/2, r=right*side*state.thickness/2;
+          return {x1:seg.x1-ux*startSetback+nx*l,y1:seg.y1-uy*startSetback+ny*l,
+            x2:seg.x2+ux*endSetback+nx*r,y2:seg.y2+uy*endSetback+ny*r,side:left*side};
+        });
+        const all = geom.pts.concat(refs.flatMap(p=>[{x:p.x1,y:p.y1},{x:p.x2,y:p.y2}]));
+        const h=state.thickness/2, minX=Math.min(...all.map(p=>p.x))-h, maxX=Math.max(...all.map(p=>p.x))+h;
+        const minY=Math.min(...all.map(p=>p.y))-h, maxY=Math.max(...all.map(p=>p.y))+h;
+        const b={minX,maxX,minY,maxY,width:Math.max(1,maxX-minX),height:Math.max(1,maxY-minY)};
         const scale = Math.min((vbW - padX * 2) / b.width, (vbH - padTop - padBottom) / b.height);
         const ox = (vbW - b.width * scale) / 2 - b.minX * scale;
         const oy = padTop + (vbH - padTop - padBottom - b.height * scale) / 2 - b.minY * scale;
         const tx = function (x) { return (x * scale + ox).toFixed(2); };
         const ty = function (y) { return (y * scale + oy).toFixed(2); };
-        const sw = Math.max(4, Math.min(11, state.thickness * scale));
+        const sw = state.thickness * scale;
         const parts = ['<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">'];
 
         geom.straightPaths.forEach(function (seg) {
@@ -1303,24 +1364,25 @@
             ? ('M ' + tx(arc.startX) + ' ' + ty(arc.startY) + ' L ' + tx(arc.endX) + ' ' + ty(arc.endY))
             : ('M ' + tx(arc.startX) + ' ' + ty(arc.startY) + ' A ' + rS + ' ' + rS + ' 0 ' + arc.largeArcFlag + ' ' + arc.sweepFlag + ' ' + tx(arc.endX) + ' ' + ty(arc.endY));
           if (act) parts.push('<path d="' + d + '" fill="none" stroke="rgba(245,158,11,.35)" stroke-width="' + (sw + 11).toFixed(2) + '" stroke-linecap="round"/>');
-          parts.push('<path d="' + d + '" fill="none" stroke="' + (act ? '#f59e0b' : '#22d3ee') + '" stroke-width="' + (act ? sw + 1.5 : sw).toFixed(2) + '" stroke-linecap="round"/>');
+          parts.push('<path d="' + d + '" fill="none" stroke="' + (act ? '#f59e0b' : '#22d3ee') + '" stroke-width="' + sw.toFixed(2) + '" stroke-linecap="round"/>');
         });
 
-        const cxM = (b.minX + b.maxX) / 2, cyM = (b.minY + b.maxY) / 2;
         // Dimension and extension lines parallel to each straight segment.
         geom.straightPaths.forEach(function (seg) {
           const nx = -Math.sin(seg.dirRad), ny = Math.cos(seg.dirRad);
-          const sign = nx * (seg.midX - cxM) + ny * (seg.midY - cyM) >= 0 ? 1 : -1;
+          const ref=refs[seg.index], sign=ref.side;
           const dx = nx * sign, dy = ny * sign, offset = 24 + sw / 2;
-          const x1 = Number(tx(seg.x1)), y1 = Number(ty(seg.y1));
-          const x2 = Number(tx(seg.x2)), y2 = Number(ty(seg.y2));
+          const x1 = Number(tx(ref.x1)), y1 = Number(ty(ref.y1));
+          const x2 = Number(tx(ref.x2)), y2 = Number(ty(ref.y2));
           const ax = x1 + dx * offset, ay = y1 + dy * offset;
-          const bx = x2 + dx * offset, by = y2 + dy * offset;
+          // Parallel dimension line even when the two adjacent bends have opposite directions.
+          const normalDelta=(x2-x1)*dx+(y2-y1)*dy;
+          const bx = x2 + dx * (offset-normalDelta), by = y2 + dy * (offset-normalDelta);
           const line = function(x,y,u,v) {
             parts.push('<line x1="'+x.toFixed(2)+'" y1="'+y.toFixed(2)+'" x2="'+u.toFixed(2)+'" y2="'+v.toFixed(2)+'" stroke="#94a3b8" stroke-width="0.9"/>');
           };
-          line(x1+dx*(sw/2+3),y1+dy*(sw/2+3),ax+dx*5,ay+dy*5);
-          line(x2+dx*(sw/2+3),y2+dy*(sw/2+3),bx+dx*5,by+dy*5);
+          line(x1,y1,ax+dx*5,ay+dy*5);
+          line(x2,y2,bx+dx*5,by+dy*5);
           line(ax,ay,bx,by);
           const len = Math.hypot(bx-ax,by-ay);
           if(len>0.1){
@@ -1341,11 +1403,14 @@
           parts.push('<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="10" fill="' + (act ? '#f59e0b' : '#1e293b') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.5"/>');
           parts.push('<text x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="800" fill="' + (act ? '#0f131b' : '#fcd34d') + '">' + (arc.index + 1) + '</text>');
         });
+        parts.push('<text x="260" y="18" text-anchor="middle" font-size="11" fill="#cbd5e1">'+(fp.dimMode==='outer'?'Наружные':'Внутренние')+' · t='+fmt(state.thickness)+' · Rвн='+fmt(state.radius)+' мм</text>');
+        parts.push('<text x="260" y="280" text-anchor="middle" font-size="11" fill="#cbd5e1">'+fp.angles.map((a,i)=>(i+1)+': '+fmt(a,1)+'°').join(' · ')+'</text>');
         parts.push('</svg>');
         return parts.join('');
       }
 
       function renderFlatSvg(fp) {
+        if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         const vbW = 560, vbH = 104, x0 = 24, w = vbW - 48, yBar = 34, hBar = 32;
         if (fp.kind !== 'linear') {
           return '<svg viewBox="0 0 ' + vbW + ' 76" xmlns="http://www.w3.org/2000/svg">' +
@@ -1408,6 +1473,11 @@
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, cw, ch);
+        if (fp.valid === false) {
+          ctx.fillStyle='#fca5a5'; ctx.font='14px sans-serif'; ctx.textAlign='center';
+          ctx.fillText('Недопустимая геометрия',cw/2,ch/2);
+          return;
+        }
 
         const quads = [];
         const ff = (Number(state.foldPct) || 0) / 100;
@@ -1631,9 +1701,9 @@
         const one=values=>v=>values.includes(v);
         switch(act.tool) {
           case 'set_profile': return fields(a,{profile:v=>PROFILES.some(p=>p.id===v)});
-          case 'set_sheet_params': return fields(a,{thickness:positive,radius:v=>num(v,0,100000),kfactor:v=>num(v,0.051,0.799),width:v=>num(v,10,100000),dimMode:one(['outer','tangent'])});
+          case 'set_sheet_params': return fields(a,{thickness:positive,radius:v=>num(v,0,100000),kfactor:v=>num(v,0.051,0.799),width:v=>num(v,10,100000),dimMode:one(['outer','inner'])});
           case 'set_dimensions': return fields(a,{segments:v=>Array.isArray(v)&&v.length>0&&v.length<=12&&v.every(positive),box:v=>fields(v,{L:positive,W:positive,H:positive}),cyl:v=>fields(v,{D:positive,H:positive,angle:v=>num(v,0.001,360),dType:one(['inner','outer'])}),cone:v=>fields(v,{D1:positive,D2:positive,H:positive})});
-          case 'set_custom_bends': return fields(a,{items:v=>Array.isArray(v)&&v.length>=2&&v.length<=12&&v.every(it=>fields(it,{len:positive,angle:v=>num(v,0,179.99),dir:one([-1,1])})&&positive(it.len))});
+          case 'set_custom_bends': return fields(a,{items:v=>Array.isArray(v)&&v.length>=2&&v.length<=12&&v.every(it=>fields(it,{len:positive,angle:v=>num(v,0,179),dir:one([-1,1])})&&positive(it.len))});
           case 'set_tolerance': return fields(a,{nominal:v=>num(v,1,500),hole:v=>Object.hasOwn(HOLE_FUNDS,v),shaft:v=>Object.hasOwn(SHAFT_FUNDS,v)});
           case 'switch_view': return fields(a,{tab:one(['bending','tolerances','taps']),cadMode:one(['2d','3d'])});
           default:return false;
@@ -1656,11 +1726,11 @@
           if (act.tool === 'set_profile' && a.profile && PROFILES.some(function (p) { return p.id === a.profile; })) {
             state.profile = a.profile; state.activeBend = 0; applied++;
           } else if (act.tool === 'set_sheet_params') {
+            if (a.dimMode) setDimensionMode(state, a.dimMode);
             if (Number.isFinite(Number(a.thickness)) && Number(a.thickness) > 0) state.thickness = Number(a.thickness);
             if (Number.isFinite(Number(a.radius)) && Number(a.radius) >= 0) state.radius = Number(a.radius);
             if (Number.isFinite(Number(a.kfactor)) && Number(a.kfactor) > 0.05 && Number(a.kfactor) < 0.8) state.kfactor = Number(a.kfactor);
             if (Number.isFinite(Number(a.width)) && Number(a.width) >= 10) state.partWidth = Number(a.width);
-            if (a.dimMode === 'outer' || a.dimMode === 'tangent') state.dimMode = a.dimMode;
             applied++;
           } else if (act.tool === 'set_dimensions') {
             if (Array.isArray(a.segments) && state.segments[state.profile]) {
@@ -1677,7 +1747,7 @@
               if (Number(a.cyl.D) > 0) state.cyl.D = Number(a.cyl.D);
               if (Number(a.cyl.H) > 0) state.cyl.H = Number(a.cyl.H);
               if (Number(a.cyl.angle) > 0) state.cyl.angle = Math.min(360, Number(a.cyl.angle));
-              if (a.cyl.dType) state.cyl.dType = a.cyl.dType;
+              if (a.cyl.dType) { if (!('D' in a.cyl) && a.cyl.dType!==state.cyl.dType) state.cyl.D=Number(state.cyl.D)+(a.cyl.dType==='outer'?2:-2)*state.thickness; state.cyl.dType=a.cyl.dType; }
             }
             if (a.cone) {
               if (Number(a.cone.D1) > 0) state.cone.D1 = Number(a.cone.D1);
@@ -1688,7 +1758,7 @@
           } else if (act.tool === 'set_custom_bends' && Array.isArray(a.items) && a.items.length >= 2) {
             state.profile = 'CUSTOM';
             state.custom = a.items.slice(0, 12).map(function (it) {
-              return { len: Math.max(1, Number(it.len) || 30), angle: Math.max(0, Math.min(180, Number(it.angle) || 0)), dir: Number(it.dir) < 0 ? -1 : 1 };
+              return { len: Math.max(1, Number(it.len) || 30), angle: Math.max(0, Math.min(179, Number(it.angle) || 0)), dir: Number(it.dir) < 0 ? -1 : 1 };
             });
             applied++;
           } else if (act.tool === 'set_tolerance') {
@@ -1840,7 +1910,7 @@
         function stepperHtml(id, label, letter, val, step) {
           return '<div class="field"><div class="field-label"><span>' + label + '</span><span class="field-letter">' + letter + '</span></div>' +
             '<div class="stepper"><button type="button" class="step-btn" data-seg-step="' + id + '" data-delta="' + (-step) + '">−</button>' +
-            '<input type="number" id="' + id + '" data-seg-id="' + id + '" step="' + step + '" value="' + val + '" />' +
+            '<input type="number" id="' + id + '" data-seg-id="' + id + '" step="' + step + '" value="' + Number(Number(val).toFixed(6)) + '" />' +
             '<button type="button" class="step-btn" data-seg-step="' + id + '" data-delta="' + step + '">+</button></div></div>';
         }
 
@@ -1855,8 +1925,7 @@
           segWrap.innerHTML =
             '<div class="field" style="grid-column:span 2;"><label class="field-label" for="cyl-dtype">Диаметр задан как</label>' +
             '<select id="cyl-dtype" class="input-plain"><option value="inner"' + (state.cyl.dType === 'inner' ? ' selected' : '') + '>Внутренний (Dвн)</option>' +
-            '<option value="outer"' + (state.cyl.dType === 'outer' ? ' selected' : '') + '>Наружный (Dнар)</option>' +
-            '<option value="mid"' + (state.cyl.dType === 'mid' ? ' selected' : '') + '>Средний (Dср)</option></select></div>' +
+            '<option value="outer"' + (state.cyl.dType === 'outer' ? ' selected' : '') + '>Наружный (Dнар)</option></select></div>' +
             stepperHtml('cyl-D', 'Диаметр D, мм', 'D', state.cyl.D, 5) +
             stepperHtml('cyl-H', 'Высота H, мм', 'H', state.cyl.H, 10) +
             stepperHtml('cyl-angle', 'Угол сектора °', 'α', state.cyl.angle, 15);
@@ -1886,7 +1955,7 @@
           const isLast = idx === state.custom.length - 1;
           return '<div class="custom-row">' +
             '<span class="field-letter" style="text-align:center;">' + (letters[idx] || (idx + 1)) + '</span>' +
-            '<input type="number" data-cidx="' + idx + '" data-cfield="len" value="' + it.len + '" title="Длина, мм" />' +
+            '<input type="number" data-cidx="' + idx + '" data-cfield="len" value="' + Number(Number(it.len).toFixed(6)) + '" title="Длина, мм" />' +
             (isLast ? '<span class="muted" style="font-size:11px;text-align:center;">конец</span>' : '<input type="number" data-cidx="' + idx + '" data-cfield="angle" value="' + it.angle + '" title="Угол, °" />') +
             (isLast ? '<span></span>' : '<button type="button" class="btn" data-cdir="' + idx + '" style="min-height:30px;padding:0;">' + (it.dir >= 0 ? '↻' : '↺') + '</button>') +
             (state.custom.length > 2 ? '<button type="button" class="btn btn-danger" data-cdel="' + idx + '" style="min-height:30px;padding:0;">✕</button>' : '<span></span>') +
@@ -1970,10 +2039,10 @@
         document.getElementById('cad-params-meta').textContent = 't=' + fmt(state.thickness) + ' · R=' + fmt(state.radius) + ' · K=' + fmt(state.kfactor);
         document.getElementById('active-bend').textContent = fp.kind === 'linear' ? ('Гиб ' + (state.activeBend + 1) + ' из ' + Math.max(1, fp.bendCount)) : pDef.label;
         document.getElementById('flat-length').textContent = fmt(fp.flatLength);
-        document.getElementById('flat-breakdown').textContent = fp.kind === 'linear'
+        document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
           ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
           : fp.breakdown;
-        document.getElementById('bend-lines').textContent = fp.bendLines && fp.bendLines.length
+        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.bendLines && fp.bendLines.length
           ? fp.bendLines.map(function (v) { return fmt(v); }).join(' · ') + ' мм'
           : 'Без линий гиба (вальцовка)';
 
@@ -2177,7 +2246,8 @@
         // Dim mode toggle
         document.querySelectorAll('[data-dimmode]').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            state.dimMode = btn.getAttribute('data-dimmode');
+            setDimensionMode(state, btn.getAttribute('data-dimmode'));
+            syncInputsFromState();
             renderAll();
           });
         });
@@ -2207,7 +2277,9 @@
           if (id) applySegInput(id, e.target.value);
         });
         segCont.addEventListener('change', function (e) {
-          if (e.target.id === 'cyl-dtype') { state.cyl.dType = e.target.value; renderAll(); }
+          if (e.target.id === 'cyl-dtype') { const D=Number(state.cyl.D), t=Number(state.thickness), old=state.cyl.dType;
+            const inner=D-(old==='outer'?2*t:old==='mid'?t:0);
+            state.cyl.dType=e.target.value; state.cyl.D=inner+(e.target.value==='outer'?2*t:0); syncInputsFromState(); renderAll(); }
         });
         segCont.addEventListener('click', function (e) {
           const btn = e.target.closest('[data-seg-step]');
@@ -2415,6 +2487,7 @@
           if (!state.undoSnapshot) return;
           try {
             Object.assign(state, JSON.parse(state.undoSnapshot));
+            if (!['outer','inner'].includes(state.dimMode)) setDimensionMode(state, 'outer');
             state.undoSnapshot = null;
             syncInputsFromState();
             renderAll();
@@ -2460,7 +2533,7 @@
           if (lb) {
             const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
             if (found) {
-              state = Object.assign(createDefaultState(), found.state);
+              state = restoreProject(found.state);
               syncInputsFromState();
               renderAll();
               renderAiMessages();
