@@ -1,0 +1,17 @@
+{
+  "name": "tehnolog-ceh",
+  "version": "2.0.0",
+  "description": "Технолог ЦЕХ — гибка, 3D, допуски ISO 286, метчики и ИИ-агент",
+  "private": true,
+  "scripts": {
+    "cap:add": "npx cap add android",
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/android": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

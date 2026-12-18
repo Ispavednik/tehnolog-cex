@@ -1,0 +1,9 @@
+{
+  "appId": "ru.tehnolog.ceh",
+  "appName": "Технолог ЦЕХ",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0f131b",
+    "allowMixedContent": true
+  }
+}
