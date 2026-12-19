@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
+let s=html.match(/<script>([\s\S]*?)<\/script>/)[1],p=s.lastIndexOf('})();');
+s=s.slice(0,p)+`globalThis.test={get state(){return state},aiConfig,computeCurrentProject,normalizeAgentAction,validateAgentArgs,evaluateAgentActions,applyAgentActions,agentBase,extractActionsFromText,machineCapable,boxMachineSection,machinePose,machineMark,machineFrame,scanMachineOperation,scanMachineOrder,compareMachineVariants,machineSignature,bendOrderFor,renderMachinePanel,renderAiMessages,fillAiModelList,toggleModelPicker,renderModelList};syncInputsFromState=()=>{};renderAll=()=>{};showToast=()=>{};`+s.slice(p);
+const nodes=new Map();function newEl(){return {value:'',hidden:false,disabled:false,dataset:{},style:{},children:[],setAttribute(k,v){this[k]=v},replaceChildren(...v){this.children=v},appendChild(v){this.children.push(v)}}}
+const el=id=>{if(!nodes.has(id))nodes.set(id,newEl());return nodes.get(id)};
+const ctx={console,document:{readyState:'loading',addEventListener(){},getElementById:el,createElement:newEl},window:{addEventListener(){},TechnoDrawing:require('../www/project-drawing.js'),localStorage:{getItem(){return null;}}}};
+vm.createContext(ctx);vm.runInContext(s,ctx);const a=ctx.test,j=x=>JSON.parse(JSON.stringify(x)),t=(tool,args={})=>({tool,args});
+a.fillAiModelList(['ag/gemini-2.5-flash','am/free','gpt-model']);
+el('ai-model').value='ag/gemini-2.5-flash';
+a.toggleModelPicker(true);assert.equal(el('ai-model-list').children.length,3);assert.equal(el('ai-model-list').children[0]['aria-selected'],'true');
+el('ai-model-search').value='free';a.renderModelList();assert.equal(el('ai-model-list').children.length,1);
+a.toggleModelPicker(false);a.toggleModelPicker(true);assert.equal(el('ai-model-search').value,'');assert.equal(el('ai-model-list').children.length,3);
+assert.equal(el('ai-model').value,'ag/gemini-2.5-flash');
+a.state.aiEnabled=true;
+const dims=t('set_dimensions',{segments:null,box:{L:155,W:142,H:35},cyl:null,cone:null});
+assert.deepEqual(j(a.normalizeAgentAction(dims)),t('set_dimensions',{box:{L:155,W:142,H:35}}));
+assert(a.validateAgentArgs(dims));assert(!a.validateAgentArgs(t('set_dimensions',{box:{L:155},evil:null})));assert(!a.validateAgentArgs(t('set_dimensions',{box:null,segments:null})));assert(!a.validateAgentArgs(t('set_dimensions',{box:{L:155},cyl:{D:20},segments:null})));assert(!a.validateAgentArgs(t('set_dimensions',{box:{L:null}})));
+const packet=[t('set_profile',{profile:'BOX'}),t('set_material',{material:'steel',kMode:'manual'}),t('set_sheet_params',{thickness:2,radius:2.5,kfactor:.4,width:142,dimMode:'inner'}),dims,t('switch_view',{tab:'bending',cadMode:'3d'})];
+const preview=a.evaluateAgentActions(packet);assert.ifError(preview.error);assert.equal(a.state.profile,'CUSTOM');
+assert.equal(a.applyAgentActions(packet,false,a.agentBase()).changed,true);assert.deepEqual(j(a.state.box),{L:155,W:142,H:35});assert.equal(a.state.dimMode,'inner');
+const fp=a.computeCurrentProject(),m=a.state.machine;assert(a.machineCapable(fp));assert.deepEqual(j(a.bendOrderFor(fp)),[0,1,2,3]);
+for(let i=0;i<4;i++){const b=a.boxMachineSection(fp,2,i);assert(b.section.valid);assert(Math.abs(b.section.flatLength-(i<2?fp.flatY:fp.flatLength))<1e-8);const pose=a.machinePose(fp,2,m,[0,1,2,3].filter(x=>x!==i),i,.5,142);assert(pose);assert.equal(pose.idx,i);assert.equal(pose.sectionAxis,i<2?'Y':'X');const r=a.scanMachineOperation(fp,2,m,[],i,142);assert(r.hit||r.unknown);assert(Number.isFinite(a.machineMark(fp,i)));}
+const order=[3,0,2,1],res=a.applyAgentActions([t('set_bend_order',{order:[4,1,3,2]}),t('set_machine_pose',{stage:2,percent:35}),t('scan_machine'),t('get_operation_card')],false,a.agentBase());assert(res);assert.deepEqual(j(a.bendOrderFor(fp)),order);assert.equal(a.state.activeTab,'simulation');assert.equal(a.state.machineStage,1);assert.equal(a.state.machineProgress,35);
+el('machine-panel').open=true;el('machine-deform-angle').value=15;a.renderMachinePanel(fp);assert.match(el('machine-stage').innerHTML,/Борт X\+/);assert.match(el('machine-svg').innerHTML,/<svg/);assert.match(el('machine-status').textContent,/углы не проверены/);
+const variants=a.compareMachineVariants(fp,2,m,142);assert(variants.length>=2);assert(variants.every(v=>v.result.hit||v.result.unknown));
+const sig=a.machineSignature(fp);a.state.box.L+=1;assert.notEqual(sig,a.machineSignature(a.computeCurrentProject()));
+assert.ifError(a.evaluateAgentActions([t('scan_trajectory')]).error);
+a.aiConfig.applyMode='analysis';assert(a.evaluateAgentActions(packet).error);a.aiConfig.applyMode='confirm';
+assert(html.includes('id="ai-build-drawing"'));assert(html.includes('id="machine-settings-jump"'));
+console.log('PASS: mobile feedback — repeat model catalog, screenshot null normalization, atomic construction, four box sides and partial simulation, agent controls and safety limits');
