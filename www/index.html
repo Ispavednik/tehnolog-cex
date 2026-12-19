@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f131b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>Технолог ЦЕХ — Гибка, 3D, Допуски, Метчики, ИИ-агент</title>
+  <title>ТехноЦех — Гибка, 3D, Допуски, Метчики, ИИ-технолог</title>
   <style>
     :root {
       --bg: #0f131b;
@@ -362,6 +362,23 @@
       display: flex; gap: 6px; align-items: center;
     }
 
+    .ai-drawer{max-height:none}
+    .ai-config-panel{max-height:none}
+    .ai-messages{min-height:100px;max-height:36dvh}
+    .ai-input-row{flex-direction:column;align-items:stretch}
+    .ai-composer-tools{display:flex;gap:6px;align-items:center}
+    .ai-composer-tools input{flex:1;min-width:0}
+    #ai-input{resize:vertical;min-height:48px}
+    .ai-credentials{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+    .ai-credentials .field{min-width:0}
+    .ai-registration{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    @media(max-width:919px){
+      .bend-layout{gap:8px}
+      .bend-layout .cad-col,.bend-layout .settings-col{display:contents}
+      .cad-primary{order:1}.shape-card{order:2}.sheet-card{order:3}.flat-card{order:4}.tool-card{order:5}.machine-card{order:6}.bend-layout .ai-drawer{order:7}
+      .topbar{gap:4px;padding-left:8px;padding-right:8px}
+      .top-actions{gap:4px}.top-actions .btn{padding:0 7px}
+    }
     /* Modals & Toast */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 60;
@@ -395,7 +412,7 @@
     <div class="brand">
       <div class="brand-icon">Т</div>
       <div>
-        <div class="brand-title">Технолог <span class="badge-ceh">ЦЕХ</span></div>
+        <div class="brand-title">ТехноЦех</div>
         <div class="proj-meta" id="project-meta">Новый проект · Ручной режим</div>
       </div>
     </div>
@@ -415,7 +432,7 @@
       <div class="bend-layout" id="bend-layout">
         <!-- Left / Top: CAD Blueprint + 3D + Flat Pattern -->
         <div class="cad-col">
-          <div class="card">
+          <div class="card cad-primary">
             <div class="card-head">
               <div class="card-title" id="cad-profile-title">C-профиль (полки внутрь)</div>
               <div class="seg-tabs" role="tablist">
@@ -450,90 +467,37 @@
               </div>
               <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-end;"><button type="button" class="btn" id="check-trajectory-btn">Проверить столкновения</button><div id="collision-status" class="collision-badge" role="status">Станок и оснастка не проверены</div></div>
             </div>
-            <details id="machine-panel" style="padding:10px;border-top:1px solid #334155;">
-              <summary style="font-weight:700;cursor:pointer">Симуляция листогиба</summary>
-              <div style="font-size:12px;color:#fbbf24;margin:8px 0;">Расчётная 2D-модель, не разрешение на работу станка. Укажите реальные размеры; исходные шаблоны условные.</div>
-              <div id="machine-config" class="form-grid">
-                <div class="field"><label class="field-label" for="machine-preset">Шаблон оснастки</label><select id="machine-preset" class="input-plain"><option value="straight">Прямой пуансон</option><option value="goose">Гусеобразный пуансон</option></select></div>
-                <div class="field"><label class="field-label" for="machine-v">Раскрытие V, мм</label><input class="input-plain" id="machine-v" type="number" min="1" step="0.5"></div>
-                <div class="field"><label class="field-label" for="machine-dieAngle">Угол V, °</label><input class="input-plain" id="machine-dieAngle" type="number" step="1"></div>
-                <div class="field"><label class="field-label" for="machine-dieWidth">Ширина матрицы, мм</label><input class="input-plain" id="machine-dieWidth" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-dieHeight">Высота матрицы, мм</label><input class="input-plain" id="machine-dieHeight" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-punchRadius">Радиус носика, мм</label><input class="input-plain" id="machine-punchRadius" type="number" step="0.1"></div>
-                <div class="field"><label class="field-label" for="machine-punchAngle">Угол пуансона, °</label><input class="input-plain" id="machine-punchAngle" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-punchWidth">Ширина корпуса, мм</label><input class="input-plain" id="machine-punchWidth" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-punchHeight">Высота пуансона, мм</label><input class="input-plain" id="machine-punchHeight" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-relief">Смещение шейки, мм</label><input class="input-plain" id="machine-relief" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-throat">Зев до задней стенки, мм</label><input class="input-plain" id="machine-throat" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-length">Рабочая длина инструмента, мм</label><input class="input-plain" id="machine-length" type="number"></div>
-              </div>
-              <div class="field" style="margin-top:8px"><label class="field-label" for="machine-order">Порядок гибов (через запятую)</label><input id="machine-order" class="input-plain" type="text" inputmode="text" placeholder="1, 2, 3"></div>
-              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn" id="machine-order-apply">Применить порядок</button><button type="button" class="btn" id="machine-auto-order">Подобрать порядок</button><button type="button" class="btn btn-primary" id="machine-scan">Проверить оснастку</button></div>
-              <div class="field"><label class="field-label" for="machine-stage">Операция</label><select id="machine-stage" class="input-plain"></select></div>
-              <label for="machine-progress" class="mono" style="font-size:12px;">Ход гиба: <strong id="machine-progress-label">0%</strong></label>
-              <input id="machine-progress" type="range" min="0" max="100" value="0" style="width:100%">
-              <div id="machine-svg"></div><div id="machine-status" role="status" style="font-size:12px;line-height:1.5;color:#fbbf24"></div>
-              <div id="machine-result" role="status" style="font-size:12px;line-height:1.5;margin-top:6px"></div>
-            </details>
+            
           </div>
 
   <!-- FLOATING AI AGENT OVERLAY DRAWER (Visible only when AI Agent is ON & Drawer open) -->
   <aside id="ai-drawer" class="ai-drawer" hidden>
     <div class="ai-head">
       <div class="row-gap">
-        <strong style="font-size:13.5px;color:var(--cyan-hi);">ИИ-агент · видит проект</strong>
+        <strong style="font-size:13.5px;color:var(--cyan-hi);">ИИ-технолог · видит проект</strong>
         <button type="button" class="btn" id="ai-undo-btn" hidden style="min-height:28px;padding:0 8px;">↩ Откатить ИИ</button>
       </div>
       <div class="row-gap">
-        <button type="button" class="btn" id="ai-settings-toggle" style="min-height:28px;padding:0 8px;">⚙ API и Скилл</button>
+        <button type="button" class="btn" id="ai-settings-toggle" style="min-height:28px;padding:0 8px;">⚙ Настройки</button>
         <button type="button" class="btn" id="ai-close-btn" style="min-height:28px;padding:0 8px;">✕</button>
       </div>
     </div>
     <div class="ai-context-strip" id="ai-context-strip">C-профиль · t=2 · R=2.5 · L=164.73 мм</div>
 
     <div class="ai-config-panel" id="ai-config-panel" hidden>
-      <div class="form-grid">
-        <div class="field">
-          <label class="field-label" for="ai-provider">Провайдер / Агрегатор</label>
-          <select id="ai-provider" class="input-plain">
-            <option value="anymodel">AnyModel</option>
-            <option value="openrouter">OpenRouter</option>
-            <option value="openai">Свой OpenAI-совм. URL</option>
-            <option value="gemini">Google Gemini API</option>
-          </select>
-        </div>
-        <div class="field">
-          <label class="field-label" for="ai-apply-mode">Применение правок</label>
-          <select id="ai-apply-mode" class="input-plain">
-            <option value="confirm">С подтверждением</option>
-            <option value="auto">Авто-правка (+Откат)</option>
-          </select>
-        </div>
+      <div class="field"><label class="field-label" for="ai-provider">Провайдер / агрегатор</label>
+        <select id="ai-provider" class="input-plain"><option value="anymodel">AnyModel</option><option value="openrouter">OpenRouter</option><option value="openai">Свой OpenAI-совместимый API</option><option value="gemini">Google Gemini API</option></select>
       </div>
-      <div class="field" id="ai-endpoint-wrap" hidden>
-        <label class="field-label" for="ai-endpoint">Endpoint URL</label>
-        <input type="url" id="ai-endpoint" class="input-plain" placeholder="https://api.example.com/v1/chat/completions" />
+      <div class="ai-credentials">
+        <div class="field" id="ai-endpoint-wrap"><label class="field-label" for="ai-endpoint">URL API</label><input type="url" id="ai-endpoint" class="input-plain" placeholder="https://…/v1"></div>
+        <div class="field"><label class="field-label" for="ai-key">API-ключ</label><input type="password" id="ai-key" class="input-plain" autocomplete="off"></div>
       </div>
-      <div class="form-grid">
-        <div class="field">
-          <label class="field-label" for="ai-model">Модель</label>
-          <input type="text" id="ai-model" class="input-plain" value="google/gemini-2.5-flash" />
-        </div>
-        <div class="field">
-          <label class="field-label" for="ai-key">API-ключ (локально)</label>
-          <input type="password" id="ai-key" class="input-plain" placeholder="sk-or-... или AIza..." />
-        </div>
-      </div>
-      <div class="field">
-        <div class="row-between">
-          <label class="field-label" for="ai-skill-text">Вшитый скилл агента (адаптация agentcad + FreeCAD + WebMCP)</label>
-          <button type="button" class="btn" id="ai-skill-reset" style="min-height:24px;padding:0 7px;font-size:11px;">Сбросить скилл</button>
-        </div>
-        <textarea id="ai-skill-text" class="input-plain mono" rows="4" style="font-size:11px;"></textarea>
-      </div>
-      <button type="button" class="btn btn-primary" id="ai-save-cfg-btn">Сохранить настройки ИИ</button>
+      <div class="row-gap" style="flex-wrap:wrap"><button type="button" class="btn" id="ai-load-models">Загрузить модели</button><button type="button" class="btn btn-primary" id="ai-save-cfg-btn">Сохранить</button></div>
+      <div id="ai-model-status" class="muted" role="status" aria-live="polite"></div>
+      <div class="ai-registration" id="ai-registration"><span class="muted">Нет аккаунта AnyModel?</span><a class="btn" href="https://anymodel.org/?ref=X2WPTDT" target="_blank" rel="noopener noreferrer">Регистрация</a></div>
+      <div class="field"><label class="field-label" for="ai-apply-mode">Применение правок</label><select id="ai-apply-mode" class="input-plain"><option value="confirm">С подтверждением</option><option value="auto">Авто-правка (+Откат)</option></select></div>
+      <details><summary class="muted">Инженерный скилл</summary><div class="row-between"><label class="field-label" for="ai-skill-text">Инструкции агента</label><button type="button" class="btn" id="ai-skill-reset">Сбросить</button></div><textarea id="ai-skill-text" class="input-plain mono" rows="4" style="font-size:11px;"></textarea></details>
     </div>
-
     <div class="ai-messages" id="ai-messages"></div>
 
     <div class="ai-quick-row">
@@ -542,12 +506,12 @@
       <button type="button" class="btn" data-aiprompt="Сделай короб 120x80 с бортом 35 мм из стали 1.5 мм и покажи в 3D." style="min-height:28px;font-size:11.5px;">Тест: Короб 3D</button>
     </div>
     <div class="ai-input-row">
-      <input type="text" id="ai-input" class="input-plain" placeholder="Команда агенту (напр. поставь полку 25 мм и 3D)..." />
-      <button type="button" class="btn btn-primary" id="ai-send-btn">Отправить</button>
+      <textarea id="ai-input" class="input-plain" rows="2" placeholder="Команда агенту…"></textarea>
+      <div class="ai-composer-tools"><button type="button" class="btn" id="ai-photo-attach" aria-label="Прикрепить фото">📎</button><input type="text" id="ai-model" class="input-plain" list="ai-model-list" placeholder="Модель / ID" aria-label="Модель агента" autocomplete="off"><datalist id="ai-model-list"></datalist><button type="button" class="btn btn-primary" id="ai-send-btn" aria-label="Отправить">↑</button></div>
     </div>
   </aside>
 
-          <div class="card">
+          <div class="card flat-card">
             <div class="card-head">
               <div class="flat-head-kpi">
                 <span class="card-title">Развёртка</span>
@@ -573,12 +537,37 @@
               <span id="tool-status" class="chip chip-ok" style="margin-left:auto;">P12/V12 · по R/полке</span>
             </div>
           </div>
+          <div class="card machine-card"><details id="machine-panel" style="padding:10px;border-top:1px solid #334155;">
+              <summary style="font-weight:700;cursor:pointer">Симуляция листогиба</summary>
+              <div style="font-size:12px;color:#fbbf24;margin:8px 0;">Расчётная 2D-модель, не разрешение на работу станка. Укажите реальные размеры; исходные шаблоны условные.</div>
+              <div id="machine-config" class="form-grid">
+                <div class="field"><label class="field-label" for="machine-preset">Шаблон оснастки</label><select id="machine-preset" class="input-plain"><option value="straight">Прямой пуансон</option><option value="goose">Гусеобразный пуансон</option></select></div>
+                <div class="field"><label class="field-label" for="machine-v">Раскрытие V, мм</label><input class="input-plain" id="machine-v" type="number" min="1" step="0.5"></div>
+                <div class="field"><label class="field-label" for="machine-dieAngle">Угол V, °</label><input class="input-plain" id="machine-dieAngle" type="number" step="1"></div>
+                <div class="field"><label class="field-label" for="machine-dieWidth">Ширина матрицы, мм</label><input class="input-plain" id="machine-dieWidth" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-dieHeight">Высота матрицы, мм</label><input class="input-plain" id="machine-dieHeight" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-punchRadius">Радиус носика, мм</label><input class="input-plain" id="machine-punchRadius" type="number" step="0.1"></div>
+                <div class="field"><label class="field-label" for="machine-punchAngle">Угол пуансона, °</label><input class="input-plain" id="machine-punchAngle" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-punchWidth">Ширина корпуса, мм</label><input class="input-plain" id="machine-punchWidth" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-punchHeight">Высота пуансона, мм</label><input class="input-plain" id="machine-punchHeight" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-relief">Смещение шейки, мм</label><input class="input-plain" id="machine-relief" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-throat">Зев до задней стенки, мм</label><input class="input-plain" id="machine-throat" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-length">Рабочая длина инструмента, мм</label><input class="input-plain" id="machine-length" type="number"></div>
+              </div>
+              <div class="field" style="margin-top:8px"><label class="field-label" for="machine-order">Порядок гибов (через запятую)</label><input id="machine-order" class="input-plain" type="text" inputmode="text" placeholder="1, 2, 3"></div>
+              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn" id="machine-order-apply">Применить порядок</button><button type="button" class="btn" id="machine-auto-order">Подобрать порядок</button><button type="button" class="btn btn-primary" id="machine-scan">Проверить оснастку</button></div>
+              <div class="field"><label class="field-label" for="machine-stage">Операция</label><select id="machine-stage" class="input-plain"></select></div>
+              <label for="machine-progress" class="mono" style="font-size:12px;">Ход гиба: <strong id="machine-progress-label">0%</strong></label>
+              <input id="machine-progress" type="range" min="0" max="100" value="0" style="width:100%">
+              <div id="machine-svg"></div><div id="machine-status" role="status" style="font-size:12px;line-height:1.5;color:#fbbf24"></div>
+              <div id="machine-result" role="status" style="font-size:12px;line-height:1.5;margin-top:6px"></div>
+            </details></div>
         </div>
 
         <!-- Right / Bottom: Collapsible Accordions -->
         <div class="settings-col">
           <!-- Accordion 1: Shape & Dimensions -->
-          <div class="card">
+          <div class="card shape-card">
             <button type="button" class="acc-btn" data-acc="acc-shape">
               <span>1. Форма и размеры</span>
               <span class="acc-summary" id="acc-shape-summary">C-профиль ▾</span>
@@ -615,7 +604,7 @@
           </div>
 
           <!-- Accordion 2: Sheet, Radius, Width -->
-          <div class="card">
+          <div class="card sheet-card">
             <button type="button" class="acc-btn" data-acc="acc-sheet">
               <span>2. Лист, радиус и ширина</span>
               <span class="acc-summary" id="acc-sheet-summary">t=2 · R=2.5 · K=0.4 ▾</span>
@@ -685,7 +674,7 @@
           </div>
 
           <!-- Accordion 3: Tooling & Blueprint Photo -->
-          <div class="card">
+          <div class="card tool-card">
             <button type="button" class="acc-btn" data-acc="acc-tool">
               <span>3. Инструмент и фото чертежа</span>
               <span class="acc-summary" id="acc-tool-summary">P12/V12 ▾</span>
@@ -1086,7 +1075,7 @@
       let state = createDefaultState();
       let aiConfig = {
         provider: 'anymodel',
-        endpoint: '',
+        endpoint: 'https://anymodel.org/v1',
         model: '',
         apiKey: '',
         applyMode: 'confirm',
@@ -2189,7 +2178,7 @@
         state.aiMessages.push({ role: 'user', text: q });
         renderAiMessages();
 
-        if (!aiConfig.apiKey) {
+        if (!aiConfig.apiKey || !aiConfig.model) {
           state.aiMessages.push({role:'assistant',text:'API не настроен. Укажите URL, модель и ключ в настройках ИИ. Ручные расчёты доступны без интернета.'});
           renderAiMessages();
           return;
@@ -2224,9 +2213,7 @@
               ? data.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('\n')
               : 'Пустой ответ модели.';
           } else {
-            const url = aiConfig.provider === 'openrouter'
-              ? 'https://openrouter.ai/api/v1/chat/completions'
-              : (aiConfig.endpoint || 'https://api.openai.com/v1/chat/completions');
+            const url = aiApiUrl(aiConfig.endpoint, 'chat/completions');
             const userContent = state.photoDataUrl
               ? [{ type: 'text', text: q }, { type: 'image_url', image_url: { url: state.photoDataUrl } }]
               : q;
@@ -2234,7 +2221,7 @@
               method: 'POST', signal: ctrl.signal,
               headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiConfig.apiKey },
               body: JSON.stringify({
-                model: aiConfig.model || 'google/gemini-2.5-flash',
+                model: aiConfig.model,
                 messages: [{ role: 'system', content: sysPrompt }].concat(history, [{ role: 'user', content: userContent }])
               })
             });
@@ -2528,10 +2515,29 @@
         }).join('');
       }
 
+      function aiProviderDefault(provider) {
+        return ({anymodel:'https://anymodel.org/v1',openrouter:'https://openrouter.ai/api/v1',gemini:'https://generativelanguage.googleapis.com/v1beta'})[provider] || '';
+      }
+      function aiApiUrl(endpoint,suffix) {
+        const u=new URL(String(endpoint).trim());
+        if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw new Error('Некорректный HTTPS URL');
+        u.pathname=u.pathname.replace(/\/+$/,'').replace(/\/(chat\/completions|models)$/,'')+'/'+suffix;
+        return u.href;
+      }
+      function updateAiProviderUI(provider){
+        document.getElementById('ai-endpoint-wrap').hidden=provider==='gemini';
+        document.getElementById('ai-registration').hidden=provider!=='anymodel';
+        document.getElementById('ai-load-models').disabled=provider==='gemini';
+      }
+      function fillAiModelList(ids){
+        const list=document.getElementById('ai-model-list');list.replaceChildren();
+        ids.forEach(id=>{const o=document.createElement('option');o.value=id;list.appendChild(o);});
+      }
       function loadAiConfig() {
         try {
           const raw = StorageSafe.get(AI_KEY);
           if (raw) aiConfig = Object.assign(aiConfig, JSON.parse(raw));
+          if (!aiConfig.endpoint) aiConfig.endpoint = aiProviderDefault(aiConfig.provider);
         } catch (e) {}
         document.getElementById('ai-provider').value = aiConfig.provider;
         document.getElementById('ai-endpoint').value = aiConfig.endpoint;
@@ -2539,7 +2545,7 @@
         document.getElementById('ai-key').value = aiConfig.apiKey;
         document.getElementById('ai-apply-mode').value = aiConfig.applyMode;
         document.getElementById('ai-skill-text').value = aiConfig.skill || DEFAULT_AGENT_SKILL;
-        document.getElementById('ai-endpoint-wrap').hidden = !['openai', 'anymodel'].includes(aiConfig.provider);
+        updateAiProviderUI(aiConfig.provider);
       }
 
       /* ================= 12. EVENTS & SAFE INIT ================= */
@@ -2926,42 +2932,52 @@
           const p = document.getElementById('ai-config-panel');
           p.hidden = !p.hidden;
         });
-        document.getElementById('ai-provider').addEventListener('change', function (e) {
-          document.getElementById('ai-endpoint-wrap').hidden = !['openai', 'anymodel'].includes(e.target.value);
-          if (e.target.value === 'anymodel') { document.getElementById('ai-model').value = ''; document.getElementById('ai-endpoint').value = ''; }
-          if (e.target.value === 'gemini') document.getElementById('ai-model').value = 'gemini-2.5-flash';
-          if (e.target.value === 'openrouter') document.getElementById('ai-model').value = 'google/gemini-2.5-flash';
+        document.getElementById('ai-provider').addEventListener('change',function(e){
+          const p=e.target.value;updateAiProviderUI(p);
+          document.getElementById('ai-endpoint').value=p===aiConfig.provider?aiConfig.endpoint:aiProviderDefault(p);
+          document.getElementById('ai-key').value=p===aiConfig.provider?aiConfig.apiKey:'';
+          document.getElementById('ai-model').value=p===aiConfig.provider?aiConfig.model:'';
+          fillAiModelList([]);document.getElementById('ai-model-status').textContent='';
         });
-        document.getElementById('ai-skill-reset').addEventListener('click', function () {
-          document.getElementById('ai-skill-text').value = DEFAULT_AGENT_SKILL;
+        document.getElementById('ai-load-models').addEventListener('click',async function(){
+          const status=document.getElementById('ai-model-status'), p=document.getElementById('ai-provider').value, url=document.getElementById('ai-endpoint').value.trim(),key=document.getElementById('ai-key').value.trim();
+          if(!key){status.textContent='Введите API-ключ';return;}
+          this.disabled=true;status.textContent='Загрузка…';
+          const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),15000);
+          try{
+            const resp=await fetch(aiApiUrl(url,'models'),{headers:{Authorization:'Bearer '+key},signal:ctrl.signal,redirect:'error'});
+            if(!resp.ok)throw new Error('HTTP '+resp.status);
+            const d=await resp.json();
+            const ids=Array.from(new Set((Array.isArray(d.data)?d.data:[]).map(m=>m&&m.id).filter(id=>typeof id==='string'&&id.length<256))).sort();
+            if(p!==document.getElementById('ai-provider').value || url!==document.getElementById('ai-endpoint').value.trim() || key!==document.getElementById('ai-key').value.trim())return;
+            fillAiModelList(ids);if(!document.getElementById('ai-model').value&&ids.length)document.getElementById('ai-model').value=ids[0];
+            status.textContent=ids.length?'Моделей: '+ids.length+' · выберите в строке команды':'Список пуст. Введите ID вручную.';
+          }catch(e){status.textContent='Список недоступен. Проверьте URL и ключ или введите ID вручную.';}
+          finally{clearTimeout(timer);updateAiProviderUI(document.getElementById('ai-provider').value);}
         });
-        document.getElementById('ai-save-cfg-btn').addEventListener('click', function () {
-          const provider = document.getElementById('ai-provider').value;
-          const endpoint = document.getElementById('ai-endpoint').value.trim();
-          if (['anymodel','openai'].includes(provider)) {
-            try { if (new URL(endpoint).protocol !== 'https:') throw Error(); } catch (_) { showToast('Укажите полный HTTPS URL API'); return; }
-          }
-          if (!document.getElementById('ai-model').value.trim()) { showToast('Укажите ID модели'); return; }
-          aiConfig = {
-            provider: provider,
-            endpoint: document.getElementById('ai-endpoint').value.trim(),
-            model: document.getElementById('ai-model').value.trim(),
-            apiKey: document.getElementById('ai-key').value.trim(),
-            applyMode: document.getElementById('ai-apply-mode').value,
-            skill: document.getElementById('ai-skill-text').value.trim() || DEFAULT_AGENT_SKILL
-          };
-          StorageSafe.set(AI_KEY, JSON.stringify(aiConfig));
-          document.getElementById('ai-config-panel').hidden = true;
-          showToast('Настройки ИИ и скилл сохранены');
+        document.getElementById('ai-skill-reset').addEventListener('click',()=>document.getElementById('ai-skill-text').value=DEFAULT_AGENT_SKILL);
+        document.getElementById('ai-save-cfg-btn').addEventListener('click',function(){
+          const provider=document.getElementById('ai-provider').value,endpoint=document.getElementById('ai-endpoint').value.trim();
+          if(provider!=='gemini'){try{aiApiUrl(endpoint,'chat/completions');}catch(e){showToast('Укажите HTTPS URL API');return;}}
+          aiConfig={provider,endpoint,model:document.getElementById('ai-model').value.trim(),apiKey:document.getElementById('ai-key').value.trim(),applyMode:document.getElementById('ai-apply-mode').value,skill:document.getElementById('ai-skill-text').value.trim()||DEFAULT_AGENT_SKILL};
+          StorageSafe.set(AI_KEY,JSON.stringify(aiConfig));
+          document.getElementById('ai-config-panel').hidden=true;showToast('Настройки ИИ сохранены');
         });
-        document.getElementById('ai-send-btn').addEventListener('click', function () {
-          const inp = document.getElementById('ai-input');
-          const v = inp.value; inp.value = '';
-          sendAiMessage(v);
+        document.getElementById('ai-model').addEventListener('change',function(){
+          if(!document.getElementById('ai-config-panel').hidden)return;
+          aiConfig.model=this.value.trim();StorageSafe.set(AI_KEY,JSON.stringify(aiConfig));
         });
-        document.getElementById('ai-input').addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') { const v = e.target.value; e.target.value = ''; sendAiMessage(v); }
-        });
+        document.getElementById('ai-photo-attach').addEventListener('click',()=>document.getElementById('photo-file-input').click());
+        function sendComposer(){
+          const inp=document.getElementById('ai-input'),v=inp.value.trim();if(!v)return;
+          if(!document.getElementById('ai-config-panel').hidden){showToast('Сначала сохраните настройки ИИ');return;}
+          if(state.aiMessages.some(m=>m.pending)){showToast('Дождитесь ответа агента');return;}
+          aiConfig.model=document.getElementById('ai-model').value.trim();
+          if(!aiConfig.model){showToast('Выберите модель');return;}
+          StorageSafe.set(AI_KEY,JSON.stringify(aiConfig));inp.value='';sendAiMessage(v);
+        }
+        document.getElementById('ai-send-btn').addEventListener('click',sendComposer);
+        document.getElementById('ai-input').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendComposer();}});
         document.querySelectorAll('[data-aiprompt]').forEach(function (b) {
           b.addEventListener('click', function () { sendAiMessage(b.getAttribute('data-aiprompt')); });
         });
