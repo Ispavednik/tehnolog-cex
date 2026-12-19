@@ -69,10 +69,16 @@
     if(!text)return;
     if(attached.some(a=>a.kind==='image')&&!el('ai-vision-confirm').checked){status('Подтвердите, что выбранная модель поддерживает распознавание изображений');return;}
     busy=true;status('');refresh();
+    const gen=generation;let accepted=false;
+    const accept=()=>{if(gen!==generation||accepted)return;accepted=true;if(input.value===raw)changeDraft('');};
+    const restore=()=>{if(gen===generation&&accepted&&!input.value)changeDraft(raw);};
     try{
-      const ok=await options.send(text,attached);
-      if(ok){if(input.value===raw)changeDraft('');files=files.filter(f=>!attached.includes(f));}
-    }catch(e){status('Не удалось отправить: '+(e.message||'ошибка'));}
+      const ok=await options.send(text,attached,accept);
+      if(gen===generation){
+        if(ok){accept();files=files.filter(f=>!attached.includes(f));}
+        else restore();
+      }
+    }catch(e){if(gen===generation){restore();status('Не удалось отправить: '+(e.message||'ошибка'));}}
     finally{busy=false;refresh();}
   }
   function dispatch(e){
