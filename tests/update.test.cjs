@@ -38,7 +38,7 @@ function manifest(r){
    assert.equal(meta.sha256,crypto.createHash('sha256').update('test bytes').digest('hex'));
    assert.equal(meta.versionCode,v.versionCode);assert.equal(meta.size,10);
    // Android generation fixture based on the Capacitor Gradle/manifest layout.
-   const files=['scripts/prepare-android.cjs','www/update-core.js','version.json','native/android/TechnoUpdater.java','native/android/TechnoSpeech.java'];
+   const files=['scripts/prepare-android.cjs','www/update-core.js','version.json','native/android/TechnoUpdater.java','native/android/TechnoSpeech.java','native/android/TechnoSecrets.java'];
    for(const f of files){const dest=path.join(temp,f);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(__dirname,'..',f),dest);}
    const grad=path.join(temp,'android/app/build.gradle'),mf=path.join(temp,'android/app/src/main/AndroidManifest.xml');
    fs.mkdirSync(path.dirname(mf),{recursive:true});fs.writeFileSync(grad,'android { defaultConfig { versionCode 1\n versionName "1.0" } }');
@@ -52,6 +52,7 @@ function manifest(r){
    assert.equal((xml.match(/android:roundIcon="@mipmap\/technocekh_launcher"/g)||[]).length,1);
    for(const file of ['drawable/technocekh_launcher_foreground.xml','mipmap-anydpi/technocekh_launcher.xml','mipmap-anydpi-v26/technocekh_launcher.xml','values/technocekh_launcher.xml'])assert.ok(fs.readFileSync(path.join(temp,'android/app/src/main/res',file),'utf8').includes('http://schemas.android.com/apk/res/android')||file.startsWith('values/'));
    assert(fs.readFileSync(path.join(temp,'android/app/src/main/java/ru/tehnolog/ceh/MainActivity.java'),'utf8').includes('registerPlugin(TechnoUpdater.class)'));
+   assert(fs.readFileSync(path.join(temp,'android/app/src/main/java/ru/tehnolog/ceh/MainActivity.java'),'utf8').includes('registerPlugin(TechnoSecrets.class)'));
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
  const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
  for(const id of ['main-menu','update-menu-btn','update-indicator','update-modal','update-check','update-install','update-permission','update-progress'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
