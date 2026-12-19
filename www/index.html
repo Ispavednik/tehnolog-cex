@@ -380,6 +380,10 @@
     .ai-composer-tools .btn svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8}
     .ai-attach-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
     #ai-vision-confirm-wrap{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+    .ai-attachment button.ai-attachment-name{border:0;background:none;color:inherit;min-width:0;padding:4px;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;text-align:left}
+    #ai-attachment-preview{z-index:70}
+    #ai-preview-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55dvh;overflow:auto}
+    #ai-preview-image{max-width:100%;max-height:65dvh;object-fit:contain}
     #ai-compose-status{font-size:11px;color:var(--cyan-hi);overflow-wrap:anywhere}
     .ai-credentials{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
     .ai-credentials .field{min-width:0}
@@ -894,6 +898,10 @@
     </div>
   </div>
 
+  <div id="ai-attachment-preview" class="modal-backdrop" hidden><div class="modal-card" role="dialog" aria-label="Предпросмотр вложения" aria-modal="true">
+      <div class="card-head"><strong id="ai-preview-name">Вложение</strong><button type="button" class="btn" id="ai-preview-close" aria-label="Закрыть предпросмотр">✕</button></div>
+      <div class="modal-body"><img id="ai-preview-image" alt="Вложение" hidden><pre id="ai-preview-text" hidden></pre></div>
+    </div></div>
   <!-- PHOTO MODAL -->
   <div id="photo-modal" class="modal-backdrop" hidden>
     <div class="modal-card" style="max-width:720px;">
@@ -2602,12 +2610,13 @@
             const nav = btn.getAttribute('data-nav');
             if(composer)composer.cancelVoice();
             if (nav === 'ai') {
+              const wasBending=state.activeTab==='bending';state.activeTab='bending';
               if (!state.aiEnabled) {
                 state.aiEnabled = true;
                 state.aiDrawerOpen = true;
                 showToast('ИИ-агент включён поверх проекта');
               } else {
-                state.aiDrawerOpen = !state.aiDrawerOpen;
+                state.aiDrawerOpen = !wasBending || !state.aiDrawerOpen;
               }
             } else {
               state.activeTab = nav;
@@ -2621,6 +2630,7 @@
           if(state.aiEnabled&&composer)composer.cancelVoice();
           state.aiEnabled = !state.aiEnabled;
           state.aiDrawerOpen = state.aiEnabled;
+          if(state.aiEnabled)state.activeTab='bending';
           showToast(state.aiEnabled ? 'ИИ-агент включён' : 'Ручной режим (ИИ выключен)');
           renderAll();
         });
