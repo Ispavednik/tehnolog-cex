@@ -117,7 +117,7 @@
   el('ai-model').addEventListener('input',()=>{el('ai-vision-confirm').checked=false;});
   if(!plugin)el('ai-mic-btn').title='Голосовой ввод доступен в Android-сборке';
   refresh();
-  const api={stagePrompt(text){if(!voice&&!busy){changeDraft(text);input.focus();}},cancelVoice(){if(voice){const id=voice.id;dispatch({type:'error',id,error:'Запись остановлена'});if(plugin)void plugin.cancel({sessionId:id}).catch(()=>{});}},resetProject(draft){api.cancelVoice();closePreview();generation++;files=[];changeDraft(typeof draft==='string'?draft:'');el('ai-vision-confirm').checked=false;el('ai-attach-options').hidden=true;status('');refresh();}};
+  const api={async runPrompt(text){if(voice||busy||reading)return false;busy=true;status('');refresh();try{return await options.send(text,[]);}catch(e){status('Не удалось отправить: '+(e.message||'ошибка'));return false;}finally{busy=false;refresh();}},stagePrompt(text){if(!voice&&!busy){changeDraft(text);input.focus();}},cancelVoice(){if(voice){const id=voice.id;dispatch({type:'error',id,error:'Запись остановлена'});if(plugin)void plugin.cancel({sessionId:id}).catch(()=>{});}},resetProject(draft){api.cancelVoice();closePreview();generation++;files=[];changeDraft(typeof draft==='string'?draft:'');el('ai-vision-confirm').checked=false;el('ai-attach-options').hidden=true;status('');refresh();}};
   return api;
  };
 })(window);
