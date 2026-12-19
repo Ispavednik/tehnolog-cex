@@ -620,7 +620,7 @@
               </select>
             </div>
             <div id="flat-preview" style="padding:8px 10px 4px;overflow-x:auto;"></div>
-            <div id="flat-mark-values" style="padding:0 10px 8px;"></div>
+            <div id="flat-mark-values" style="padding:0 10px 8px;"></div><div id="plate-export-wrap" hidden style="padding:0 10px 8px"><button type="button" class="btn" id="plate-export-dxf">DXF · контур пластины</button><div class="muted" style="font-size:11px">1:1, мм, без компенсации реза. Проверить перед производством.</div></div>
             <div class="card-head">
               <div class="flat-head-kpi">
                 <span class="card-title">Развёртка</span>
@@ -1897,6 +1897,30 @@
         }
         return {...face,outline,outerRing:outline.ring,netArea:outline.area-(L*W-face.netArea)};
       }
+      // Exact planar export only: no box corner-relief or press-tool claims.
+      // App coordinates: X right, Y down. CAD: X right, Y up from lower left.
+      function plateDxf(fp){
+        if(fp.kind!=='plate'||fp.valid!==true||!fp.face?.outline)throw Error('Экспорт доступен для допустимой плоской пластины');
+        const {L,W,outline:g,features}=fp.face,rows=[];
+        const put=(...values)=>rows.push(...values.map(v=>typeof v==='number'?String(Object.is(v,-0)?0:v):String(v)));
+        let handle=32;const entity=(type,layer)=>put(0,type,5,(handle++).toString(16).toUpperCase(),100,'AcDbEntity',8,layer);
+        const circle=(x,y,r,layer)=>{entity('CIRCLE',layer);put(100,'AcDbCircle',10,x,20,y,30,0,40,r);};
+        const poly=(pts,layer)=>{entity('LWPOLYLINE',layer);put(100,'AcDbPolyline',90,pts.length,70,1);for(const p of pts){put(10,p.x,20,p.y);if(p.bulge)put(42,p.bulge);}};
+        put(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,9,'$MEASUREMENT',70,1,0,'ENDSEC');
+        put(0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',5,'10',100,'AcDbSymbolTable',70,3);
+        for(const [name,c,h] of [['0',7,'11'],['OUTLINE',7,'12'],['CUTOUT',3,'13']])put(0,'LAYER',5,h,330,'10',100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,c,6,'CONTINUOUS');
+        put(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
+        if(g.kind==='circle')circle(L/2,W/2,L/2,'OUTLINE');
+        else poly((g.ring||[{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}]).map(p=>({x:p.x,y:W-p.y})),'OUTLINE');
+        for(const f of features){
+          const x=f.x,y=W-f.y,r=f.d/2;
+          if(f.kind==='hole'||f.length===f.d){circle(x,y,r,'CUTOUT');continue;}
+          const a=(f.length-f.d)/2;
+          const pts=[{u:-a,v:-r},{u:a,v:-r,bulge:1},{u:a,v:r},{u:-a,v:r,bulge:1}].map(p=>({x:x+(f.axis==='x'?p.u:-p.v),y:y+(f.axis==='x'?p.v:p.u),bulge:p.bulge}));
+          poly(pts,'CUTOUT');
+        }
+        put(0,'ENDSEC',0,'EOF');return rows.join('\n')+'\n';
+      }
       function plateVertexText(outline){
         return outline?.kind==='polygon'?outline.edges.map((e,i)=>(i+1)+': X '+fmt(e.a.x)+' Y '+fmt(e.a.y)+' · сторона '+fmt(e.length)).join('; '):'';
       }
@@ -1988,6 +2012,13 @@
 
       /* ================= 6. SVG 2D & FLAT RENDERERS ================= */
       function faceSvgContours(face,ox,oy,sc){
+        // Analytic SVG, rather than using the sampled polygons of the Canvas mesh.
+        if(face.features)return face.features.map((f,i)=>{
+          const x=ox+f.x*sc,y=oy+f.y*sc,r=f.d*sc/2,style=' data-face-cut="'+i+'" fill="#0b1520" stroke="#8ce1f5" stroke-width="1.2"/>';
+          if(f.kind==='hole'||f.length===f.d)return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'"'+style;
+          const w=(f.axis==='x'?f.length:f.d)*sc,h=(f.axis==='y'?f.length:f.d)*sc;
+          return '<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" rx="'+r+'" ry="'+r+'"'+style;
+        }).join('');
         return face.contours.map((ring,i)=>'<path data-face-cut="'+i+'" d="'+ring.map((p,j)=>(j?'L':'M')+(ox+p.x*sc).toFixed(3)+' '+(oy+p.y*sc).toFixed(3)).join(' ')+' Z" fill="#0b1520" stroke="#8ce1f5" stroke-width="1.2"/>').join('');
       }
       function renderPlanarBlueprint(fp){
@@ -2187,7 +2218,7 @@
         const cross=[[l,0],[r,0],[r,t],[X,t],[X,b],[r,b],[r,Y],[l,Y],[l,b],[0,b],[0,t],[l,t]];
         const line=(x,y,X,Y)=>'<line x1="'+px(x)+'" y1="'+py(y)+'" x2="'+px(X)+'" y2="'+py(Y)+'" stroke="#f59e0b" stroke-dasharray="5 3" stroke-width="1.3"/>';
         return '<svg viewBox="0 0 560 340" xmlns="http://www.w3.org/2000/svg"><polygon points="'+cross.map(p=>px(p[0])+','+py(p[1])).join(' ')+'" fill="rgba(56,189,248,.15)" stroke="#38bdf8" stroke-width="1.6"/>'+
-          line(cl,t,cl,b)+line(X-cr,t,X-cr,b)+line(l,ct,r,ct)+line(l,Y-cb,r,Y-cb)+faceSvgContours({contours:flatFeatureMarks(fp).map(f=>featureContour(f))},ox,oy,sc)+
+          line(cl,t,cl,b)+line(X-cr,t,X-cr,b)+line(l,ct,r,ct)+line(l,Y-cb,r,Y-cb)+faceSvgContours({features:flatFeatureMarks(fp)},ox,oy,sc)+
           '<g fill="#e2e8f0" text-anchor="middle" font-size="12"><text x="280" y="18">'+fmt(X)+' × '+fmt(Y)+' мм · габарит листа</text><text x="'+px(cl)+'" y="'+py((t+b)/2)+'">3</text><text x="'+px(X-cr)+'" y="'+py((t+b)/2)+'">4</text><text x="'+px((l+r)/2)+'" y="'+py(ct)+'">1</text><text x="'+px((l+r)/2)+'" y="'+py(Y-cb)+'">2</text><text x="280" y="282">X: '+fmt(cl)+' / '+fmt(X-cr)+' · Y: '+fmt(ct)+' / '+fmt(Y-cb)+' мм</text><text x="280" y="323" fill="#fbbf24">Условный контур: угловой зазор и вырезы проверить отдельно</text></g></svg>';
 
       }
@@ -2303,6 +2334,34 @@
         const reach=Math.max(left,fp.flatLength-left)+t/2+t*fp.angles.reduce((sum,v)=>sum+v*Math.PI/360,0);
         return {pts,anchorIndex:i,anchorDir:reference.dirRad,bound:Math.hypot(reach,width/2)};
       }
+      // The reference curve is the neutral layer, not the mid-thickness.
+      // At every displayed fold fraction, its arc length stays bendAllowance.
+      function boxBendSection(ba,t,K,fraction,samples=24){
+        const a=Math.PI/2*Math.max(0,Math.min(1,fraction)),rn=a?ba/a:Infinity;
+        const points=Array.from({length:samples+1},(_,i)=>{
+          const u=i/samples,q=a*u,sin=Math.sin(q),cos=Math.cos(q);
+          // Stable as the angle approaches zero.
+          const nd=a?ba*u*(q===0?1:sin/q):ba*u;
+          const ny=a?-2*rn*Math.sin(q/2)**2:0;
+          const point=h=>({d:nd+h*sin,y:ny+h*cos});
+          return {q,neutral:point(0),mid:point((.5-K)*t),inner:point(-K*t),outer:point((1-K)*t)};
+        });
+        // Shift so the mid-thickness of the fixed bottom is y=0.
+        for(const p of points)for(const key of ['neutral','mid','inner','outer'])p[key].y-=(.5-K)*t;
+        return {angle:a,neutralRadius:rn,innerRadius:rn-K*t,outerRadius:rn+(1-K)*t,points};
+      }
+      function boxBendMesh(section,wall,active){
+        const mesh=[],p=(q,u)=>({x:wall.x+wall.nx*q.d+wall.ux*u,y:q.y,z:wall.z+wall.nz*q.d+wall.uz*u}),w=wall.half;
+        const outer=active?'#d99733':'#6399b3',inner=active?'#98611d':'#32657d',edge='#9cbfd0';
+        const quad=(v,fill)=>mesh.push({v,fill,stroke:edge});
+        for(let j=0;j<section.points.length-1;j++){
+          const a=section.points[j],b=section.points[j+1];
+          quad([p(a.outer,-w),p(a.outer,w),p(b.outer,w),p(b.outer,-w)],outer);
+          quad([p(a.inner,-w),p(b.inner,-w),p(b.inner,w),p(a.inner,w)],inner);
+          for(const u of [-w,w])quad([p(a.inner,u),p(a.outer,u),p(b.outer,u),p(b.inner,u)],'#78929e');
+        }
+        return mesh;
+      }
       function faceMesh(face,t){
         const L=face.L,W=face.W,ring=face.outerRing||[{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}],quads=[];
         const p=(v,y)=>({x:v.x-L/2,y,z:v.y-W/2}),top=-t/2,bottom=t/2;
@@ -2367,16 +2426,8 @@
             {x:L,z:0,nx:1,nz:0,ux:0,uz:1,half:Wb}
           ];
           walls.forEach((wall,i)=>{
-            const f=factors[i], a=Math.PI/2*f, samples=18;
-            const r=a>1e-6?fp.ba/a+(0.5-K)*t*f:0;
-            const path=[{d:0,y:0}];
-            for(let j=1;j<=samples;j++){
-              const q=a*j/samples;
-              path.push({d:a>1e-6?r*Math.sin(q):fp.ba*j/samples,y:a>1e-6?-r*(1-Math.cos(q)):0});
-            }
-            const end=path.at(-1),flange=fp.flanges[i];
-            const p=(q,u)=>({x:wall.x+wall.nx*q.d+wall.ux*u,y:q.y,z:wall.z+wall.nz*q.d+wall.uz*u});
-            for(let j=0;j<path.length-1;j++)quads.push({v:[p(path[j],-wall.half),p(path[j],wall.half),p(path[j+1],wall.half),p(path[j+1],-wall.half)],fill:i===state.activeBend?'#d99733':'#6399b3',stroke:'#9cbfd0'});
+            const section=boxBendSection(fp.ba,t,K,factors[i]),a=section.angle,end=section.points.at(-1).mid,flange=fp.flanges[i];
+            quads.push(...boxBendMesh(section,wall,i===state.activeBend));
             if(flange>0){
               const transform=v=>{const h=v.z+flange/2,d=end.d+h*Math.cos(a)+v.y*Math.sin(a);return {x:wall.x+wall.nx*d+wall.ux*v.x,y:end.y-h*Math.sin(a)+v.y*Math.cos(a),z:wall.z+wall.nz*d+wall.uz*v.x};};
               for(const q of faceMesh(fp.faces[BOX_FACES[i]],t))quads.push({...q,v:q.v.map(transform),holes:(q.holes||[]).map(r=>r.map(transform)),fill:i===state.activeBend?'#d99733':q.fill});
@@ -2530,6 +2581,7 @@
           sketchPrimitive:state.sketchPrimitive,
           calculated: {
             valid:fp.valid!==false&&Number.isFinite(fp.flatLength),flatLength:Number.isFinite(fp.flatLength)?Number(fmt(fp.flatLength)):null,
+            flatWidth:Number.isFinite(fp.flatY)?Number(fmt(fp.flatY)):null,netArea:fp.kind==='plate'&&fp.valid?fp.face.netArea:null,perimeter:fp.kind==='plate'&&fp.valid?fp.face.outline.perimeter:null,
             bendLines: (fp.bendLines || []).map(function (v) { return Number(fmt(v)); }),
             toolStatus: fp.tool ? (fp.tool.name + ' (' + fp.tool.reason + ')') : ''
           },
@@ -3350,7 +3402,7 @@
         document.getElementById('fold-slider').disabled=foldDisabled;
         document.getElementById('fold-slider').value=state.foldPct;
         document.getElementById('fold-pct').textContent=foldDisabled?'—':fmt(state.foldPct,0)+'%';
-        document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Расчётная развёртка нейтральной поверхности':fp.kind==='box'?'Короб: угловые вырезы и влияние отверстий не проверены':fp.kind==='plate'?'Пластина: вращение объёма':'Тяни пальцем для вращения';
+        document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Расчётная развёртка нейтральной поверхности':fp.kind==='box'?'Короб: толщина и радиусы показаны; углы и столкновения требуют проверки':fp.kind==='plate'?'Пластина: вращение объёма':'Тяни пальцем для вращения';
         document.getElementById('prev-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
         document.getElementById('next-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
         document.getElementById('cad-toolbar').hidden=state.cadMode!=='2d';
@@ -3379,6 +3431,7 @@
         document.getElementById('flat-mark-edge').value=state.flatMarkEdge;
         document.getElementById('flat-preview').innerHTML = renderFlatSvg(fp);
         document.getElementById('flat-mark-values').innerHTML=renderFlatValues(fp);
+        document.getElementById('plate-export-wrap').hidden=!(fp.kind==='plate'&&fp.valid);
 
         // Dim mode buttons
         document.querySelectorAll('[data-dimmode]').forEach(function (b) {
@@ -3758,6 +3811,12 @@
           const fp=computeCurrentProject(),ids=bendOrderFor(fp),idx=ids[state.machineStage];if(!machineCapable(fp)||idx===undefined||machineConfigError(state.machine))return;
           stopMachinePlayback();const was=isMachineFlipped(idx);state.machineFlips=state.machineFlips.filter(i=>i!==idx);if(!was)state.machineFlips.push(idx);state.machineFlips.sort((a,b)=>a-b);
           state.machineProgress=0;machineResult=null;machineVariants=null;renderMachinePanel(fp);
+        });
+        document.getElementById('plate-export-dxf').addEventListener('click',()=>{
+          try{
+            const content=plateDxf(computeCurrentProject()),url=URL.createObjectURL(new Blob([content],{type:'application/dxf'}));
+            const a=document.createElement('a');a.href=url;a.download='technocekh-plate.dxf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+          }catch(e){showToast(e.message);}
         });
         document.getElementById('machine-export-card').addEventListener('click',()=>{
           const fp=computeCurrentProject(),ids=bendOrderFor(fp);if(!machineCapable(fp)||!ids.length)return;
