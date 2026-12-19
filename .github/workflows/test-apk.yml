@@ -58,3 +58,5 @@ jobs:
 # Manual development trigger: mobile feedback fixes (model catalog, commands and box sections).
 
 # Manual development trigger: conversational agent and timeout.
+
+# Manual development trigger: 2.1.1 versioned test APK.
