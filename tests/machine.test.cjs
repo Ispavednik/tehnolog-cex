@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
+let s=html.match(/<script>([\s\S]*?)<\/script>/)[1];const pos=s.lastIndexOf('})();');
+s=s.slice(0,pos)+'globalThis.test={state,computeCurrentProject,defaultMachine,machineConfigError,scanMachineOrder,scanMachineOperation,machinePose,machineReportRows,machinePlaybackTarget,machineFrame,renderMachineSvg,machineLibrary,bendOrderFor};'+s.slice(pos);
+const storage=new Map(),ctx={document:{readyState:'loading',addEventListener(){}},window:{addEventListener(){},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}},console};
+vm.createContext(ctx);vm.runInContext(s,ctx);const a=ctx.test;
+a.state.profile='L';const fp=a.computeCurrentProject(),m=a.defaultMachine(),ids=a.bendOrderFor(fp);
+assert.equal(fp.kind,'linear');assert.equal(ids.length,1);assert.equal(a.machineConfigError(m),'');assert.ok(a.machineConfigError({...m,v:0}));
+const r=a.scanMachineOrder(fp,2,m,ids,80);assert.equal(r.operations.length,1);assert.ok(r.steps>0);
+const fail=a.scanMachineOrder(fp,2,{...m,length:10},ids,80);assert.equal(fail.hit,true);assert.equal(fail.f,0);assert.equal(a.machinePlaybackTarget(fail),0);
+assert.equal(a.machinePlaybackTarget({hit:true,f:.35}),35);assert.equal(a.machinePlaybackTarget({unknown:true,f:.5}),50);assert.equal(a.machinePlaybackTarget({unknown:false,f:1}),100);
+const bounds=a.machineFrame(fp,m,ids,0);assert.ok(bounds.maxX>bounds.minX);assert.equal(a.machineFrame(fp,m,ids,0),bounds);
+for(const f of [0,.5,1]){const p=a.machinePose(fp,2,m,[],ids[0],f,80);assert.ok(p);assert.match(a.renderMachineSvg(p,m,bounds),/<svg/);}
+a.state.profile='U';const u=a.computeCurrentProject(),uIds=a.bendOrderFor(u);assert.equal(uIds.length,2);
+const stopped=a.scanMachineOrder(u,2,{...m,length:10},uIds,80);assert.equal(stopped.operations.length,1);assert.match(a.machineReportRows(u,uIds,stopped),/Не проверено/);
+assert.match(a.machineReportRows(u,uIds,null),/Линия от левого края/);
+storage.set('ceh_machine_library',JSON.stringify([{name:'valid',config:m},{name:'invalid',config:{...m,v:0}}]));assert.equal(a.machineLibrary().length,1);
+const idsInHtml=[...html.replace(/<script\b[\s\S]*?<\/script>/g,"").matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(idsInHtml.length,new Set(idsInHtml).size);
+for(const id of ['machine-play','machine-prev','machine-next','machine-reset','machine-report','machine-library','machine-save','machine-load','machine-delete'])assert.ok(idsInHtml.includes(id),id);
+console.log('Machine simulation: geometry, report, playback target, stable frame, saved profiles, UI IDs OK');
