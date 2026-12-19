@@ -20,11 +20,14 @@
     files.forEach(f=>{
       const item=document.createElement('div');item.className='ai-attachment';
       if(f.kind==='image'){const img=document.createElement('img');img.src=f.dataUrl;img.alt='Фото';item.append(img);}
-      const desc=document.createElement('span');desc.textContent=f.name;desc.title=f.name;item.append(desc);
+      const desc=document.createElement('button');desc.type='button';desc.className='ai-attachment-name';desc.textContent=f.name;desc.title='Просмотр '+f.name;desc.addEventListener('click',()=>preview(f));item.append(desc);
       const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='✕';remove.setAttribute('aria-label','Удалить '+f.name);remove.disabled=busy||reading||!!voice;
       remove.addEventListener('click',()=>{files=files.filter(x=>x!==f);refresh();});item.append(remove);list.append(item);
     });
   }
+  function preview(f){el('ai-preview-name').textContent=f.name;el('ai-preview-image').hidden=f.kind!=='image';el('ai-preview-text').hidden=f.kind!=='text';if(f.kind==='image')el('ai-preview-image').src=f.dataUrl;else el('ai-preview-text').textContent=f.text;el('ai-attachment-preview').hidden=false;}
+  function closePreview(){el('ai-attachment-preview').hidden=true;el('ai-preview-image').removeAttribute('src');el('ai-preview-text').textContent='';}
+  el('ai-preview-close').addEventListener('click',closePreview);
   const nameOf=f=>String(f.name||'Вложение').slice(0,180);
   async function imageFrom(file){
     const url=URL.createObjectURL(file);
@@ -122,7 +125,7 @@
   el('ai-model').addEventListener('input',()=>{el('ai-vision-confirm').checked=false;});
   if(!plugin)el('ai-mic-btn').title='Голосовой ввод доступен в Android-сборке';
   refresh();
-  const api={addProjectPhoto,stagePrompt(text){if(!voice&&!busy){changeDraft(text);input.focus();}},cancelVoice(){if(voice){const id=voice.id;dispatch({type:'error',id,error:'Запись остановлена'});if(plugin)void plugin.cancel({sessionId:id}).catch(()=>{});}},resetProject(draft){api.cancelVoice();generation++;files=[];changeDraft(typeof draft==='string'?draft:'');el('ai-vision-confirm').checked=false;el('ai-attach-options').hidden=true;status('');refresh();}};
+  const api={addProjectPhoto,stagePrompt(text){if(!voice&&!busy){changeDraft(text);input.focus();}},cancelVoice(){if(voice){const id=voice.id;dispatch({type:'error',id,error:'Запись остановлена'});if(plugin)void plugin.cancel({sessionId:id}).catch(()=>{});}},resetProject(draft){api.cancelVoice();closePreview();generation++;files=[];changeDraft(typeof draft==='string'?draft:'');el('ai-vision-confirm').checked=false;el('ai-attach-options').hidden=true;status('');refresh();}};
   return api;
  };
 })(window);
