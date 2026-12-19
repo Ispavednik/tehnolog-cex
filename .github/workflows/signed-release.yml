@@ -54,6 +54,7 @@ jobs:
         run: |
           node tests/compact-ui.test.cjs
           node tests/update.test.cjs
+          node tests/composer.test.cjs
       - name: Build unsigned release
         run: |
           set -euo pipefail
