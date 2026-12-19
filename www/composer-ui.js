@@ -2,7 +2,8 @@
  'use strict';
  root.bindTechnoComposer=function(options){
   const C=root.TechnoComposer,el=id=>document.getElementById(id),input=el('ai-input');
-  let files=[],busy=false,reading=false,voice=null,listener=null,seq=0;
+  let files=[],busy=false,reading=false,voice=null,listener=null,seq=0,generation=0;
+  function changeDraft(text){input.value=text;options.onDraft(text);}
   const cap=root.Capacitor,native=!!(cap&&cap.isNativePlatform&&cap.isNativePlatform());
   let plugin=null;try{if(native)plugin=cap.registerPlugin?cap.registerPlugin('TechnoSpeech'):cap.Plugins.TechnoSpeech;}catch(_){}
   const status=msg=>el('ai-compose-status').textContent=msg||'';
@@ -39,9 +40,10 @@
   }
   async function addFiles(selected){
     if(busy||reading||voice)return;
-    reading=true;refresh();
+    reading=true;const gen=generation;refresh();
     try{
       for(const file of selected){
+        if(gen!==generation)break;
         try{
           if(files.length>=C.MAX_COUNT)throw Error('Можно прикрепить до 4 файлов');
           const kind=C.classify(file.name,file.type,file.size);
@@ -52,7 +54,7 @@
             const t=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
             item={name:nameOf(file),kind:'text',text:t};
           }
-          C.check([...files,item]);files.push(item);if(kind==='image')el('ai-vision-confirm').checked=false;
+          if(gen!==generation)break;C.check([...files,item]);files.push(item);if(kind==='image')el('ai-vision-confirm').checked=false;
         }catch(e){status(nameOf(file)+': '+(e.message||'Не удалось открыть файл'));}
       }
     }finally{reading=false;refresh();}
@@ -73,13 +75,13 @@
     busy=true;status('');refresh();
     try{
       const ok=await options.send(text,attached);
-      if(ok){if(input.value===raw)input.value='';files=files.filter(f=>!attached.includes(f));}
+      if(ok){if(input.value===raw)changeDraft('');files=files.filter(f=>!attached.includes(f));}
     }catch(e){status('Не удалось отправить: '+(e.message||'ошибка'));}
     finally{busy=false;refresh();}
   }
   function dispatch(e){
     const result=C.voiceReducer(voice,e);voice=result.state;
-    if(result.draft!==undefined)input.value=result.draft;
+    if(result.draft!==undefined)changeDraft(result.draft);
     if(result.error)status(result.error+' · черновик сохранён');
     else if(e.type==='final'&&!result.send)status('Черновик готов');
     refresh();
@@ -96,7 +98,7 @@
         dispatch({id:e.sessionId,type:e.type,text:e.text,error:e.error});
       });
       await plugin.start({sessionId:id});
-      if(voice&&voice.id===id){dispatch({type:'ready',id});status('Запись…');}
+      if(voice&&voice.id===id){dispatch({type:'ready',id});status('Запись…');}else await plugin.cancel({sessionId:id});
     }catch(e){if(voice&&voice.id===id)dispatch({type:'error',id,error:e.message||'Микрофон недоступен'});}
   }
   async function stopVoice(mode){
@@ -108,6 +110,7 @@
   el('ai-mic-btn').addEventListener('click',startVoice);
   el('ai-voice-stop').addEventListener('click',()=>stopVoice('keep'));
   el('ai-send-btn').addEventListener('click',()=>voice?stopVoice('send'):send());
+  input.addEventListener('input',()=>options.onDraft(input.value));
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!voice)void send();}});
   el('ai-photo-attach').addEventListener('click',()=>{const p=el('ai-attach-options');p.hidden=!p.hidden;});
   el('ai-attach-gallery').addEventListener('click',()=>el('ai-gallery-input').click());
@@ -119,6 +122,7 @@
   el('ai-model').addEventListener('input',()=>{el('ai-vision-confirm').checked=false;});
   if(!plugin)el('ai-mic-btn').title='Голосовой ввод доступен в Android-сборке';
   refresh();
-  return {addProjectPhoto,stagePrompt(text){if(!voice&&!busy){input.value=text;input.focus();}},cancelVoice(){if(voice){const id=voice.id;dispatch({type:'error',id,error:'Запись остановлена'});if(plugin)void plugin.cancel({sessionId:id}).catch(()=>{});}}};
+  const api={addProjectPhoto,stagePrompt(text){if(!voice&&!busy){changeDraft(text);input.focus();}},cancelVoice(){if(voice){const id=voice.id;dispatch({type:'error',id,error:'Запись остановлена'});if(plugin)void plugin.cancel({sessionId:id}).catch(()=>{});}},resetProject(draft){api.cancelVoice();generation++;files=[];changeDraft(typeof draft==='string'?draft:'');el('ai-vision-confirm').checked=false;el('ai-attach-options').hidden=true;status('');refresh();}};
+  return api;
  };
 })(window);
