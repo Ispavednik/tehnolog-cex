@@ -62,13 +62,6 @@
       }
     }finally{reading=false;refresh();}
   }
-  function addProjectPhoto(){
-    if(busy||reading||voice)return;
-    const photo=options.getPhoto();
-    if(!photo){status('Сначала загрузите фото проекта');return;}
-    try{const item={name:'Фото проекта.jpg',kind:'image',dataUrl:photo};C.check([...files,item]);files.push(item);el('ai-vision-confirm').checked=false;refresh();}
-    catch(e){status(e.message);}
-  }
   async function send(){
     if(busy||reading||voice)return;
     const raw=input.value,attached=files.slice();
@@ -120,12 +113,11 @@
   el('ai-attach-camera').addEventListener('click',()=>el('ai-camera-input').click());
   el('ai-attach-files').addEventListener('click',()=>el('ai-files-input').click());
   el('ai-attach-text').addEventListener('click',()=>{if(!busy&&!voice){input.focus();status('Вставьте текст в командную строку');el('ai-attach-options').hidden=true;}});
-  el('ai-attach-project-photo').addEventListener('click',addProjectPhoto);
   for(const id of ['ai-gallery-input','ai-camera-input','ai-files-input'])el(id).addEventListener('change',e=>{const chosen=Array.from(e.target.files||[]);e.target.value='';el('ai-attach-options').hidden=true;void addFiles(chosen);});
   el('ai-model').addEventListener('input',()=>{el('ai-vision-confirm').checked=false;});
   if(!plugin)el('ai-mic-btn').title='Голосовой ввод доступен в Android-сборке';
   refresh();
-  const api={addProjectPhoto,stagePrompt(text){if(!voice&&!busy){changeDraft(text);input.focus();}},cancelVoice(){if(voice){const id=voice.id;dispatch({type:'error',id,error:'Запись остановлена'});if(plugin)void plugin.cancel({sessionId:id}).catch(()=>{});}},resetProject(draft){api.cancelVoice();closePreview();generation++;files=[];changeDraft(typeof draft==='string'?draft:'');el('ai-vision-confirm').checked=false;el('ai-attach-options').hidden=true;status('');refresh();}};
+  const api={stagePrompt(text){if(!voice&&!busy){changeDraft(text);input.focus();}},cancelVoice(){if(voice){const id=voice.id;dispatch({type:'error',id,error:'Запись остановлена'});if(plugin)void plugin.cancel({sessionId:id}).catch(()=>{});}},resetProject(draft){api.cancelVoice();closePreview();generation++;files=[];changeDraft(typeof draft==='string'?draft:'');el('ai-vision-confirm').checked=false;el('ai-attach-options').hidden=true;status('');refresh();}};
   return api;
  };
 })(window);
