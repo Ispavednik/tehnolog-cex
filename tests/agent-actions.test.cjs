@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
 let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],end=script.lastIndexOf('})();');
-script=script.slice(0,end)+`globalThis.test={get state(){return state},aiConfig,AGENT_ACTIONS,validateAgentArgs,evaluateAgentActions,applyAgentActions,agentBase,agentPreview,agentReadOnly,snapshotForUndo,computeCurrentProject};syncInputsFromState=()=>{};renderAll=()=>{};renderProjectsModal=()=>{};showToast=()=>{};`+script.slice(end);
-const objects=new Map(),storage=new Map(),ctx={console,document:{readyState:'loading',addEventListener(){},getElementById(id){if(!objects.has(id))objects.set(id,{});return objects.get(id);}},window:{addEventListener(){},TechnoDrawing:{key:s=>'key:'+s},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}}};
+script=script.slice(0,end)+`globalThis.test={get state(){return state},aiConfig,AGENT_ACTIONS,validateAgentArgs,evaluateAgentActions,applyAgentActions,agentBase,agentPreview,agentReadOnly,snapshotForUndo,computeCurrentProject,sendAiMessage,cancelAiRequest};renderAiMessages=()=>{};syncInputsFromState=()=>{};renderAll=()=>{};renderProjectsModal=()=>{};showToast=()=>{};`+script.slice(end);
+const objects=new Map(),storage=new Map(),ctx={console,URL,AbortController,setTimeout,clearTimeout,document:{readyState:'loading',addEventListener(){},getElementById(id){if(!objects.has(id))objects.set(id,{});return objects.get(id);}},window:{addEventListener(){},TechnoDrawing:{key:s=>'key:'+s},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}}};
 vm.createContext(ctx);vm.runInContext(script,ctx);const a=ctx.test,t=(tool,args={})=>({tool,args});
 assert.ok(Object.keys(a.AGENT_ACTIONS).length>=20);
 assert.equal(a.evaluateAgentActions([t('inspect_project')]).error,'Недопустимый пакет команд');
@@ -21,3 +21,14 @@ assert.equal(a.applyAgentActions([t('get_marking')],false,a.agentBase()).changed
 a.aiConfig.applyMode='confirm';const msg={base:a.agentBase(),actions:[t('set_fold',{percent:60})]};assert.ifError(a.agentPreview(msg).error);a.state.photoDataUrl='new-photo';assert.ok(a.agentPreview(msg).error);assert.notEqual(a.state.undoBase,a.agentBase());
 const prep=a.evaluateAgentActions([t('prepare_save')]);assert.ifError(prep.error);assert.equal(objects.has('projects-modal'),false);assert.equal(a.applyAgentActions([t('prepare_save')],false,a.agentBase()).changed,false);assert.equal(objects.get('projects-modal').hidden,false);
 console.log('PASS: agent registry, atomic preview, commit/undo snapshot, permission modes, stale drawing and project, scan results, invalid and injected commands, explicit save dialog');
+
+(async()=>{
+  ctx.window.TechnoDrawing=require('../www/project-drawing.js');
+  ctx.window.TechnoComposer=require('../www/composer-core.js');
+  a.state.photoDataUrl='';a.state.aiMessages=[];a.aiConfig.apiKey='test-key';a.aiConfig.model='test-model';a.aiConfig.applyMode='auto';
+  let calls=0;ctx.fetch=(_url,{signal})=>{calls++;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'})),{once:true}));};
+  const before=a.snapshotForUndo(),pending=a.sendAiMessage('Смени профиль',[]);
+  assert.equal(calls,1);a.cancelAiRequest();assert.equal(await pending,false);assert.equal(a.snapshotForUndo(),before);
+  assert.equal(a.state.aiMessages.some(m=>m.pending),false);assert.match(a.state.aiMessages.at(-1).text,/запрос остановлен/);
+  console.log('PASS: cancellation aborts mock HTTP and leaves project intact');
+})().catch(e=>{console.error(e);process.exitCode=1;});
