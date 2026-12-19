@@ -1,0 +1,33 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
+let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],pos=script.lastIndexOf('})();');
+script=script.slice(0,pos)+`globalThis.test={get state(){return state},set state(v){state=v},createDefaultState,aiConfig,sendAiMessage,computeCurrentProject,validateAgentArgs,normalizeAgentAction,extractActionsFromText,agentBase,applyAgentActions,agentPreview,agentHistoryMessage,agentContract};renderAiMessages=()=>{};renderAll=()=>{};syncInputsFromState=()=>{};showToast=()=>{};persistDrawingMemory=()=>{};`+script.slice(pos);
+const elements=new Map(),ctx={console,URL,AbortController,setTimeout,clearTimeout,document:{readyState:'loading',addEventListener(){},getElementById(id){if(!elements.has(id))elements.set(id,{});return elements.get(id)}},window:{addEventListener(){},localStorage:{getItem(){return null;}},TechnoDrawing:require('../www/project-drawing.js'),TechnoComposer:require('../www/composer-core.js')}};
+vm.createContext(ctx);vm.runInContext(script,ctx);
+const a=ctx.test,t=(tool,args={})=>({tool,args}),fence=String.fromCharCode(96,96,96),packet=[t('set_profile',{profile:'box'}),t('set_dimensions',{box:{L:153,W:150,H:10}}),t('inspect_project')];
+const j=x=>JSON.parse(JSON.stringify(x));
+assert.equal(a.normalizeAgentAction(packet[0]).args.profile,'BOX');assert.equal(a.normalizeAgentAction(t('set_profile',{profile:' Короб '})).args.profile,'BOX');assert(!a.validateAgentArgs(t('set_profile',{profile:'not-a-profile'})));assert(!a.validateAgentArgs(t('set_profile',{profile:'box',other:1})));
+assert.equal(a.extractActionsFromText(JSON.stringify({actions:packet}))[0].args.profile,'BOX');
+assert.equal(a.extractActionsFromText(fence+'\n'+JSON.stringify({actions:packet})+'\n'+fence)[0].args.profile,'BOX');
+assert.equal(a.extractActionsFromText(fence+'json\n'+JSON.stringify({actions:packet})+'\n'+fence+'\n'+fence+'json\n'+JSON.stringify({actions:packet})+'\n'+fence),null);
+assert(a.agentContract().includes('BOX'));
+assert.deepEqual(j(a.normalizeAgentAction(t('set_dimensions',{box:{l:153,w:150,h:10}}))),t('set_dimensions',{box:{L:153,W:150,H:10}}));
+assert(!a.validateAgentArgs(t('set_dimensions',{box:{L:153,l:150,W:150,H:10}})));
+assert(!a.validateAgentArgs(t('set_dimensions',{box:{l:'153',w:150,h:10}})));
+function reset(mode){a.state=a.createDefaultState();a.state.aiEnabled=true;a.state.thickness=1.5;Object.assign(a.aiConfig,{apiKey:'mock',model:'mock',applyMode:mode,contextMode:'project',followUp:false});}
+let calls=0,body;const reply=x=>({ok:true,status:200,json:async()=>({choices:[{message:{content:x}}]})});
+const modelText='Делаю короб.\n'+fence+'json\n'+JSON.stringify({actions:packet})+'\n'+fence;
+(async()=>{
+ reset('auto');ctx.fetch=async(_u,o)=>{calls++;body=JSON.parse(o.body);return reply(modelText);};
+ assert(await a.sendAiMessage('Построй короб 153 на 150, четыре борта 10 мм',[]));
+ assert.equal(calls,1);assert.equal(a.state.profile,'BOX');assert.deepEqual(j(a.state.box),{L:153,W:150,H:10});assert.equal(a.state.thickness,1.5);assert.equal(a.state.radius,2.5);assert.equal(a.state.dimMode,'outer');assert.equal(a.state.cadMode,'3d');
+ const fp=a.computeCurrentProject();assert.equal(fp.bendCount,4);assert(fp.valid);assert(Math.abs(fp.flatLength-166.738937226)<1e-6);assert(Math.abs(fp.flatY-163.738937226)<1e-6);assert.match(a.state.aiMessages.at(-1).executionStatus,/Применено приложением: BOX/);assert.equal(a.state.aiMessages.at(-1).actions,null);
+ assert(body.messages[0].content.includes('высота борта'));
+ reset('confirm');assert(await a.sendAiMessage('Построй короб',[]));let m=a.state.aiMessages.at(-1);assert.equal(a.state.profile,'CUSTOM');assert.match(m.executionStatus,/ожидает подтверждения/);assert.ifError(a.agentPreview(m).error);assert.match(a.agentHistoryMessage(m).content,/НЕ применён/);assert(a.applyAgentActions(m.actions,false,m.base));assert.equal(a.state.profile,'BOX');
+ reset('auto');ctx.fetch=async()=>reply('Делаю. Всё готово.');assert(await a.sendAiMessage('Построй короб',[]));m=a.state.aiMessages.at(-1);assert.equal(a.state.profile,'CUSTOM');assert.match(m.executionStatus,/не передала исполнимых команд/);assert(m.retryPrompt);
+ ctx.fetch=async()=>reply(JSON.stringify({actions:[t('set_profile',{profile:'BOX'}),t('set_dimensions',{box:{L:153,W:150}})]}));assert(await a.sendAiMessage('Построй короб',[]));assert.equal(a.state.profile,'CUSTOM');assert.match(a.state.aiMessages.at(-1).executionStatus,/явно заданные L, W и H/);
+ ctx.fetch=async()=>reply(JSON.stringify({actions:[t('set_profile',{profile:'BOX'}),t('set_dimensions',{box:{L:153,W:150,H:1}})]}));assert(await a.sendAiMessage('Построй короб',[]));assert.equal(a.state.profile,'CUSTOM');assert.match(a.state.aiMessages.at(-1).executionStatus,/Недопустимая геометрия/);
+ reset('analysis');ctx.fetch=async()=>reply(modelText);assert(await a.sendAiMessage('Построй короб',[]));assert.equal(a.state.profile,'CUSTOM');assert.match(a.state.aiMessages.at(-1).executionStatus,/изменения запрещены/);
+ reset('auto');a.aiConfig.contextMode='chat';assert(await a.sendAiMessage('Построй короб',[]));assert.equal(a.state.profile,'CUSTOM');
+ console.log('PASS: exact screenshot BOX packet, actual four-bend build and two-axis flat calculation, confirmation, missing/invalid commands, enum normalization, no accidental defaults, analysis/chat restrictions');
+})().catch(e=>{console.error(e);process.exitCode=1});
