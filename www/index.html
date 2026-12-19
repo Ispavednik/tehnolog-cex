@@ -620,7 +620,7 @@
               </select>
             </div>
             <div id="flat-preview" style="padding:8px 10px 4px;overflow-x:auto;"></div>
-            <div id="flat-mark-values" style="padding:0 10px 8px;"></div><div id="plate-export-wrap" hidden style="padding:0 10px 8px"><button type="button" class="btn" id="plate-export-dxf">DXF · контур пластины</button><div class="muted" style="font-size:11px">1:1, мм, без компенсации реза. Проверить перед производством.</div></div>
+            <div id="flat-mark-values" style="padding:0 10px 8px;"></div><div id="plate-export-wrap" hidden style="padding:0 10px 8px"><button type="button" class="btn" id="plate-export-dxf">DXF · развёртка</button><div class="muted" style="font-size:11px">1:1, мм, рез и гибы отдельными слоями. Без компенсации реза; проверить перед производством.</div></div>
             <div class="card-head">
               <div class="flat-head-kpi">
                 <span class="card-title">Развёртка</span>
@@ -1314,6 +1314,7 @@
         project.box.L = Number(project.box.L) + 2*delta;
         project.box.W = Number(project.box.W) + 2*delta;
         project.box.H = Number(project.box.H) + delta;
+        if(Array.isArray(project.plate?.flanges))project.plate.flanges=project.plate.flanges.map(v=>({...v,height:Number(v.height)+dimensionSetback(v.angle,R,t,next)-dimensionSetback(v.angle,R,t,previous)}));
         if(Array.isArray(project.box.heights))project.box.heights=project.box.heights.map(v=>Number(v)+delta);
         project.dimMode = next;
       }
@@ -1776,6 +1777,8 @@
       const FACE_FEATURE_LIMIT=32;
       const BOX_FACES=['yNeg','yPos','xNeg','xPos'];
       const FACE_NAMES={bottom:'Дно / пластина',yNeg:'Борт Y−',yPos:'Борт Y+',xNeg:'Борт X−',xPos:'Борт X+'};
+      const edgeFaceName=i=>'edge'+i;
+      const faceLabel=name=>FACE_NAMES[name]||('Полка ребра '+String(name).slice(4));
       function boxHeights(box){return box.heights===undefined?Array(4).fill(Number(box.H)):Array.isArray(box.heights)?box.heights.map(Number):[];}
       function faceCollection(dimensions,items){
         const faces={};
@@ -1790,7 +1793,7 @@
       function featureShape(f){
         if(!f||typeof f!=='object'||Array.isArray(f))return false;
         const keys=f.kind==='hole'?['kind','x','y','d']:f.kind==='slot'?['kind','x','y','d','length','axis']:null;
-        if(!keys||Object.keys(f).length!==keys.length+(Object.hasOwn(f,'face')?1:0)||!keys.every(k=>Object.hasOwn(f,k))||(Object.hasOwn(f,'face')&&!Object.hasOwn(FACE_NAMES,f.face)))return false;
+        if(!keys||Object.keys(f).length!==keys.length+(Object.hasOwn(f,'face')?1:0)||!keys.every(k=>Object.hasOwn(f,k))||(Object.hasOwn(f,'face')&&(!Object.hasOwn(FACE_NAMES,f.face)&&!(typeof f.face==='string'&&/^edge(?:[1-9]|[1-5][0-9]|6[0-4])$/.test(f.face)))))return false;
         const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=100000;
         return [f.x,f.y,f.d].every(num)&&(f.kind==='hole'||num(f.length)&&f.length>=f.d&&['x','y'].includes(f.axis));
       }
@@ -1900,23 +1903,26 @@
       // Exact planar export only: no box corner-relief or press-tool claims.
       // App coordinates: X right, Y down. CAD: X right, Y up from lower left.
       function plateDxf(fp){
-        if(fp.kind!=='plate'||fp.valid!==true||!fp.face?.outline)throw Error('Экспорт доступен для допустимой плоской пластины');
-        const {L,W,outline:g,features}=fp.face,rows=[];
+        if(!['plate','panel'].includes(fp.kind)||fp.valid!==true||!fp.face?.outline)throw Error('Экспорт доступен для проверенного плоского контура или развёртки полок');
+        const panel=fp.kind==='panel',{L,W,outline:g}=fp.face,features=panel?flatFeatureMarks(fp):fp.face.features,rows=[],height=panel?fp.flatY:W;
         const put=(...values)=>rows.push(...values.map(v=>typeof v==='number'?String(Object.is(v,-0)?0:v):String(v)));
         let handle=32;const entity=(type,layer)=>put(0,type,5,(handle++).toString(16).toUpperCase(),100,'AcDbEntity',8,layer);
         const circle=(x,y,r,layer)=>{entity('CIRCLE',layer);put(100,'AcDbCircle',10,x,20,y,30,0,40,r);};
         const poly=(pts,layer)=>{entity('LWPOLYLINE',layer);put(100,'AcDbPolyline',90,pts.length,70,1);for(const p of pts){put(10,p.x,20,p.y);if(p.bulge)put(42,p.bulge);}};
         put(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,9,'$MEASUREMENT',70,1,0,'ENDSEC');
-        put(0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',5,'10',100,'AcDbSymbolTable',70,3);
-        for(const [name,c,h] of [['0',7,'11'],['OUTLINE',7,'12'],['CUTOUT',3,'13']])put(0,'LAYER',5,h,330,'10',100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,c,6,'CONTINUOUS');
+        put(0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',5,'10',100,'AcDbSymbolTable',70,5);
+        for(const [name,c,h] of [['0',7,'11'],['OUTLINE',7,'12'],['CUTOUT',3,'13'],['BEND_UP',2,'14'],['BEND_DOWN',4,'15']])put(0,'LAYER',5,h,330,'10',100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,c,6,'CONTINUOUS');
         put(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
-        if(g.kind==='circle')circle(L/2,W/2,L/2,'OUTLINE');
+        if(panel){
+          poly(fp.boundary.map(p=>({x:p.x-fp.bounds.minX,y:height-(p.y-fp.bounds.minY)})),'OUTLINE');
+          fp.axes.forEach((a,i)=>{entity('LINE',fp.flanges[i].dir===1?'BEND_UP':'BEND_DOWN');put(100,'AcDbLine',10,a[0].x,20,height-a[0].y,30,0,11,a[1].x,21,height-a[1].y,31,0);});
+        }else if(g.kind==='circle')circle(L/2,W/2,L/2,'OUTLINE');
         else poly((g.ring||[{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}]).map(p=>({x:p.x,y:W-p.y})),'OUTLINE');
         for(const f of features){
-          const x=f.x,y=W-f.y,r=f.d/2;
+          const x=f.x,y=height-f.y,r=f.d/2;
           if(f.kind==='hole'||f.length===f.d){circle(x,y,r,'CUTOUT');continue;}
-          const a=(f.length-f.d)/2;
-          const pts=[{u:-a,v:-r},{u:a,v:-r,bulge:1},{u:a,v:r},{u:-a,v:r,bulge:1}].map(p=>({x:x+(f.axis==='x'?p.u:-p.v),y:y+(f.axis==='x'?p.v:p.u),bulge:p.bulge}));
+          const a=(f.length-f.d)/2,angle=Number.isFinite(f.rotation)?-f.rotation*Math.PI/180:(f.axis==='x'?0:Math.PI/2),c=Math.cos(angle),sn=Math.sin(angle);
+          const pts=[{u:-a,v:-r},{u:a,v:-r,bulge:1},{u:a,v:r},{u:-a,v:r,bulge:1}].map(p=>({x:x+p.u*c-p.v*sn,y:y+p.u*sn+p.v*c,bulge:p.bulge}));
           poly(pts,'CUTOUT');
         }
         put(0,'ENDSEC',0,'EOF');return rows.join('\n')+'\n';
@@ -1932,6 +1938,73 @@
         const g=plateOutlineGeometry({outline});if(g.error)throw Error(g.error);
         return {L:g.L,W:g.W,outline:JSON.parse(JSON.stringify(outline))};
       }
+      const PANEL_LIMIT=12;
+      function flangeShape(f){
+        return !!f&&typeof f==='object'&&!Array.isArray(f)&&Object.keys(f).length===6&&Number.isInteger(f.edge)&&f.edge>=1&&f.edge<=64&&outlineNumber(f.height)&&f.height>0&&typeof f.angle==='number'&&f.angle>=1&&f.angle<=165&&[1,-1].includes(f.dir)&&outlineNumber(f.insetStart)&&outlineNumber(f.insetEnd);
+      }
+      function panelBaseRing(g){return g.kind==='rect'?[{x:0,y:0},{x:g.L,y:0},{x:g.L,y:g.W},{x:0,y:g.W}]:g.ring;}
+      function polygonCell(v){return {v,minX:Math.min(...v.map(p=>p.x)),maxX:Math.max(...v.map(p=>p.x)),minY:Math.min(...v.map(p=>p.y)),maxY:Math.max(...v.map(p=>p.y))};}
+      function triangulateOutline(ring){
+        // Ear clipping of a simple polygon. Remove collinear forward points for triangulation only.
+        const pts=ring.slice(),sign=Math.sign(pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.y-q.x*p.y;},0)),out=[];
+        let repeat=true;while(repeat&&pts.length>3){repeat=false;for(let i=0;i<pts.length;i++){const a=pts[(i+pts.length-1)%pts.length],b=pts[i],c=pts[(i+1)%pts.length];if(Math.abs(edgeCross(a,b,c))<OUTLINE_EPS){pts.splice(i,1);repeat=true;break;}}}
+        while(pts.length>3){
+          let found=false;
+          for(let i=0;i<pts.length;i++){
+            const a=pts[(i+pts.length-1)%pts.length],b=pts[i],c=pts[(i+1)%pts.length];
+            if(sign*edgeCross(a,b,c)<=OUTLINE_EPS)continue;
+            if(pts.some(q=>q!==a&&q!==b&&q!==c&&[edgeCross(a,b,q),edgeCross(b,c,q),edgeCross(c,a,q)].every(v=>v*sign>=-OUTLINE_EPS)))continue;
+            out.push(polygonCell([a,b,c]));pts.splice(i,1);found=true;break;
+          }
+          if(!found)return null;
+        }
+        out.push(polygonCell(pts));return out;
+      }
+      function computePanel(plate,items,t,R,K,mode){
+        const fail=error=>({kind:'panel',valid:false,invalidReason:error,flatLength:NaN,bendLines:[],bendCount:0,tool:{ok:false,name:'Недопустимая геометрия',reason:error}});
+        const g=plateOutlineGeometry(plate),specs=plate.flanges;
+        if(g.error||g.kind==='circle')return fail(g.error||'Гибы по прямым рёбрам доступны для прямоугольника и многоугольника');
+        if(!Array.isArray(specs)||!specs.length||specs.length>PANEL_LIMIT||!specs.every(flangeShape)||new Set(specs.map(f=>f.edge)).size!==specs.length)return fail('Укажите уникальные рёбра и параметры полок (до 12 гибов)');
+        if(!(t>0&&Number.isFinite(t)&&Number.isFinite(R)&&R>=0))return fail('Проверьте толщину и радиус');
+        const ring=panelBaseRing(g),tris=triangulateOutline(ring);
+        if(!tris)return fail('Не удалось разбить контур на грани');
+        if(!Array.isArray(items)||items.length>FACE_FEATURE_LIMIT||items.some(f=>!featureShape(f)||!['bottom',...specs.map(v=>edgeFaceName(v.edge))].includes(f.face||'bottom')))return fail('Некорректная грань или параметры выреза');
+        const face=plateFace(plate,items.filter(f=>!f.face||f.face==='bottom'));
+        if(face.error)return fail(face.error);
+        const orientation=Math.sign(ring.reduce((sum,p,i)=>{const q=ring[(i+1)%ring.length];return sum+p.x*q.y-q.x*p.y;},0));
+        const faces={bottom:face},flanges=[],cells=[];
+        for(const spec of specs){
+          const a=ring[spec.edge-1],b=ring[spec.edge%ring.length];if(!a||!b)return fail('Нет ребра '+spec.edge);
+          const len=Math.hypot(b.x-a.x,b.y-a.y),ux=(b.x-a.x)/len,uy=(b.y-a.y)/len,nx=orientation*uy,ny=-orientation*ux;
+          const width=len-spec.insetStart-spec.insetEnd,straight=spec.height-dimensionSetback(spec.angle,R,t,mode),ba=spec.angle*Math.PI/180*(R+K*t),arm=straight+ba;
+          if(width<.001||straight<=0||!Number.isFinite(arm)||arm>100000)return fail('Ребро '+spec.edge+': полка короче зоны гиба или отступы превышают длину ребра');
+          const origin={x:a.x+ux*spec.insetStart,y:a.y+uy*spec.insetStart},point=(u,v)=>({x:origin.x+u*ux+v*nx,y:origin.y+u*uy+v*ny});
+          const rect=[point(0,0),point(width,0),point(width,arm),point(0,arm)],cell=polygonCell(rect);
+          if(tris.some(tri=>positivePolygonOverlap(cell,tri))||cells.some(prev=>positivePolygonOverlap(cell,prev)))return fail('Ребро '+spec.edge+': полка пересекает основание или другую полку в развёртке; увеличьте угловые отступы');
+          // Disallow contacts between flange areas other than shared attachment vertices.
+          if(cells.some(prev=>rect.some((p,i)=>prev.v.some((q,j)=>edgeDistance(p,rect[(i+1)%4],q,prev.v[(j+1)%4])<=OUTLINE_EPS))))return fail('Ребро '+spec.edge+': полки касаются в раскрое; задайте угловой зазор');
+          cells.push(cell);
+          const name=edgeFaceName(spec.edge),f=faceGeometry(width,straight,items.filter(item=>item.face===name));
+          if(f.error)return fail(faceLabel(name)+': '+f.error);
+          faces[name]=f;flanges.push({...spec,name,width,straight,ba,arm,origin,ux,uy,nx,ny,point,rect,face:f,axis:[point(0,ba/2),point(width,ba/2)]});
+        }
+        const outline=[];
+        ring.forEach((p,i)=>{
+          outline.push(p);const f=flanges.find(v=>v.edge===i+1);if(f)outline.push(f.rect[0],f.rect[3],f.rect[2],f.rect[1]);
+        });
+        const boundary=outline.filter((p,i)=>i===0||Math.hypot(p.x-outline[i-1].x,p.y-outline[i-1].y)>OUTLINE_EPS);
+        if(boundary.length>1&&Math.hypot(boundary.at(-1).x-boundary[0].x,boundary.at(-1).y-boundary[0].y)<=OUTLINE_EPS)boundary.pop();
+        // Reject any non-neighbour contact in the finished outline.
+        for(let i=0;i<boundary.length;i++)for(let j=i+2;j<boundary.length;j++){
+          if(i===0&&j===boundary.length-1)continue;
+          if(edgeDistance(boundary[i],boundary[(i+1)%boundary.length],boundary[j],boundary[(j+1)%boundary.length])<=OUTLINE_EPS)return fail('Контур развёртки касается сам себя; уточните угловые отступы');
+        }
+        const bounds=polygonCell(boundary),flatLength=bounds.maxX-bounds.minX,flatY=bounds.maxY-bounds.minY;
+        const axes=flanges.map(f=>f.axis.map(p=>({x:p.x-bounds.minX,y:p.y-bounds.minY})));
+        return {kind:'panel',valid:true,face,faces,flanges,ring,boundary,bounds,axes,L:g.L,W:g.W,flatLength,flatY,angles:flanges.map(f=>f.angle),dirs:flanges.map(f=>f.dir),bendLines:[],bendCount:flanges.length,
+          netArea:face.netArea+flanges.reduce((sum,f)=>sum+f.face.netArea+f.width*f.ba,0),breakdown:'Габарит развёртки '+fmt(flatLength)+' × '+fmt(flatY)+' мм · гибов '+flanges.length,
+          tool:selectTool(R,t,Math.min(...flanges.map(f=>f.straight+dimensionSetback(f.angle,R,t,'outer'))))};
+      }
       function computeCurrentProject() {
         const t = Number(state.thickness) || 0;
         const R = Math.max(0, Number(state.radius) || 0);
@@ -1939,6 +2012,7 @@
         const pDef = getProfileDef(state.profile);
         if(!['BOX','PLATE'].includes(state.profile)&&(!Array.isArray(state.faceFeatures)||state.faceFeatures.length))return {kind:'empty',valid:false,invalidReason:'Вырезы разрешены только на пластине или гранях короба',flatLength:NaN,bendLines:[],bendCount:0,tool:{ok:false,name:'Недопустимая геометрия',reason:'Несовместимые вырезы'}};
         if(pDef.mode==='plate'){
+          if(state.plate.flanges!==undefined&&(!Array.isArray(state.plate.flanges)||state.plate.flanges.length))return computePanel(state.plate,state.faceFeatures,t,R,K,state.dimMode);
           const face=plateFace(state.plate,state.faceFeatures),L=face.L,W=face.W,g=face.outline;
           const valid=t>0&&Number.isFinite(t)&&!face.error;
           return {kind:'plate',valid,invalidReason:face.error||'Проверьте толщину',face,faces:{bottom:face},L,W,flatLength:valid?L:NaN,flatY:W,bendLines:[],bendCount:0,breakdown:valid?(g.kind==='circle'?'Круг Ø '+fmt(L):'Габарит '+fmt(L)+' × '+fmt(W))+' мм · без гибов':'',tool:{ok:valid,name:valid?'Без гибки':'Недопустимая геометрия',reason:'Плоская деталь'}};
@@ -2038,10 +2112,24 @@
           (box?'<rect x="'+ox+'" y="'+oy+'" width="'+face.L*sc+'" height="'+face.W*sc+'" fill="#1b3040" stroke="#f59e0b" stroke-dasharray="5 3"/>':'')+
           faceSvgContours(face,ox,oy,sc)+'<g fill="#e2e8f0" font-size="12" text-anchor="middle"><text x="260" y="20">'+(box?'Вид сверху ('+(state.dimMode==='inner'?'внутр.':'нар.')+') · '+fmt(fp.dimL)+' × '+fmt(fp.dimW)+' · H='+fp.heights.map(v=>fmt(v,1)).join('/'):'Пластина '+fmt(L)+' × '+fmt(W))+' мм</text><text x="260" y="270">X/Y от угла '+(box?'прямой зоны дна':'пластины')+' · вырезов '+flatFeatureMarks(fp).length+'</text></g><g stroke="#f59e0b" fill="none"><path d="M'+ox+' '+oy+' h16 m-5 -3 l5 3 -5 3 M'+ox+' '+oy+' v16 m-3 -5 l3 5 3 -5"/></g><g fill="#fbbf24" font-size="10"><text x="'+(ox+18)+'" y="'+(oy-3)+'">X</text><text x="'+(ox-9)+'" y="'+(oy+19)+'">Y</text></g>'+elevations+'</svg>';
       }
+      function renderPanelBlueprint(fp,flat=false){
+        const ring=flat?fp.boundary:fp.ring,b=flat?fp.bounds:polygonCell(ring),L=b.maxX-b.minX,W=b.maxY-b.minY,sc=Math.min(410/L,195/W),ox=(520-L*sc)/2-b.minX*sc,oy=40-b.minY*sc;
+        const pt=p=>(ox+p.x*sc)+','+(oy+p.y*sc);
+        const path=(points)=>points.map(pt).join(' ');
+        const line=(a,b)=>'<line x1="'+(ox+a.x*sc)+'" y1="'+(oy+a.y*sc)+'" x2="'+(ox+b.x*sc)+'" y2="'+(oy+b.y*sc)+'" stroke="#f59e0b" stroke-dasharray="5 3"/>';
+        const label=(p,v)=>'<text x="'+(ox+p.x*sc+4)+'" y="'+(oy+p.y*sc-5)+'" fill="#fbbf24" font-size="11">'+v+'</text>';
+        const outline='<polygon points="'+path(ring)+'" fill="#274353" stroke="#38bdf8" stroke-width="1.5"/>';
+        const marks=flat?fp.flanges.map((f,i)=>line(...f.axis)+label(f.axis[0],i+1)).join(''):fp.ring.map((p,i)=>{const q=fp.ring[(i+1)%fp.ring.length];return label({x:(p.x+q.x)/2,y:(p.y+q.y)/2},i+1);}).join('');
+        // Rotated analytic SVG cutouts on arbitrary edges.
+        const cuts=fp.flanges.map(f=>'<g transform="matrix('+[f.ux,f.uy,f.nx,f.ny,ox+f.origin.x*sc+f.nx*f.ba*sc,oy+f.origin.y*sc+f.ny*f.ba*sc].join(' ')+')">'+faceSvgContours(f.face,0,0,sc)+'</g>').join('');
+        const elevations=flat?'':fp.flanges.map((f,i)=>{const cx=130+i%2*260,cy=294+Math.floor(i/2)*78,k=Math.min(210/f.width,45/f.straight),x=cx-f.width*k/2;return '<g><text x="'+cx+'" y="'+(cy-6)+'" text-anchor="middle" fill="#e2e8f0" font-size="11">Ребро '+f.edge+' · H '+fmt(f.height)+' · '+f.angle+'° '+(f.dir===1?'↑':'↓')+'</text><rect x="'+x+'" y="'+cy+'" width="'+f.width*k+'" height="'+f.straight*k+'" fill="#274353" stroke="#38bdf8"/>'+faceSvgContours(f.face,x,cy,k)+'</g>';}).join('');
+        return '<svg data-panel="'+(flat?'flat':'base')+'" viewBox="0 0 520 '+(flat?270:280+Math.ceil(fp.flanges.length/2)*78)+'" xmlns="http://www.w3.org/2000/svg"><text x="260" y="20" text-anchor="middle" fill="#e2e8f0" font-size="12">'+(flat?'Развёртка '+fmt(L)+' × '+fmt(W):'Основание по касательным '+fmt(L)+' × '+fmt(W))+' мм</text>'+outline+faceSvgContours(fp.face,ox,oy,sc)+marks+(flat?cuts:'')+elevations+'</svg>';
+      }
       function renderSection2D(fp) {
         if(fp.kind==='empty')return '<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><path d="M160 0V180 M0 90H320" stroke="#405361" stroke-dasharray="4 4"/><circle cx="160" cy="90" r="2" fill="#38bdf8"/><text x="160" y="73" text-anchor="middle" fill="#94a3b8" font-size="11">Постройте чертёж</text></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         const vbW = 520, vbH = 290;
+        if(fp.kind==='panel')return renderPanelBlueprint(fp);
         if(fp.kind==='box'||fp.kind==='plate')return renderPlanarBlueprint(fp);
         if (fp.kind === 'cyl') {
           const r = 74, cx = 175, cy = 150;
@@ -2161,6 +2249,10 @@
       function flatFeatureMarks(fp){
         if(!fp.face||fp.face.error)return [];
         if(fp.valid===false)return [];
+        if(fp.kind==='panel'){
+          const shift=p=>({x:p.x-fp.bounds.minX,y:p.y-fp.bounds.minY});
+          return [...fp.face.features.map(f=>({...f,...shift(f)})),...fp.flanges.flatMap(v=>v.face.features.map(f=>({...f,...shift(v.point(f.x,v.ba+f.y)),rotation:Math.atan2(v.uy,v.ux)*180/Math.PI+(f.axis==='y'?Math.atan2(v.ny,v.nx)*180/Math.PI-Math.atan2(v.uy,v.ux)*180/Math.PI:0)})))];
+        }
         if(fp.kind!=='box')return fp.face.features.map(f=>({...f}));
         const [top,,left]=fp.arms;
         return Object.entries(fp.faces).flatMap(([name,face])=>face.features.map(f=>{
@@ -2177,9 +2269,13 @@
 
       }
       function flatFeatureText(fp){
-        return flatFeatureMarks(fp).map((f,i)=>(i+1)+'. '+(f.kind==='hole'?'Ø'+fmt(f.d):'Паз '+fmt(f.length)+'×'+fmt(f.d)+' '+f.axis.toUpperCase())+' · X '+fmt(f.x)+' Y '+fmt(f.y)).join('; ');
+        return flatFeatureMarks(fp).map((f,i)=>(i+1)+'. '+(f.kind==='hole'?'Ø'+fmt(f.d):'Паз '+fmt(f.length)+'×'+fmt(f.d)+' '+(Number.isFinite(f.rotation)?fmt(f.rotation,1)+'°':f.axis.toUpperCase()))+' · X '+fmt(f.x)+' Y '+fmt(f.y)).join('; ');
       }
       function renderFlatValues(fp) {
+        if(fp.kind==='panel'&&fp.valid){
+          const edge=state.flatMarkMode!=='chain',chain=state.flatMarkMode!=='edge';
+          return '<div class="muted">Площадь '+fmt(fp.netArea)+' мм²'+(edge?' · оси гибов от рамки X/Y: '+fp.axes.map((a,i)=>(i+1)+' (ребро '+fp.flanges[i].edge+'): '+a.map(p=>fmt(p.x)+' / '+fmt(p.y)).join(' → ')).join('; '):'')+(chain?' · Цепочка по каждой полке от свободного края до оси и касательной основания: '+fp.flanges.map(f=>'ребро '+f.edge+': '+fmt(f.straight+f.ba/2)+' + '+fmt(f.ba/2)+' мм').join('; '):'')+(flatFeatureMarks(fp).length?' · Вырезы X/Y: '+escapeHtml(flatFeatureText(fp)):'')+'</div>';
+        }
         if(fp.kind==='plate'&&fp.valid!==false)return '<div class="muted">Без гибов · чистая площадь '+fmt(fp.face.netArea)+' мм² · отверстий/пазов '+fp.face.features.length+(fp.face.features.length?' · Координаты от края листа: '+escapeHtml(flatFeatureText(fp)):'')+' · периметр '+fmt(fp.face.outline.perimeter)+' мм'+(fp.face.outline.kind==='polygon'?' · Вершины от рамки: '+escapeHtml(plateVertexText(fp.face.outline)):'')+'</div>';
         if(fp.kind==='box'&&fp.valid!==false){const [n,p,l,r]=fp.cuts,X=fp.flatLength,Y=fp.flatY;return '<div class="muted" style="font-size:12px;padding:6px;">Разметка от края: X '+fmt(l)+' / '+fmt(X-r)+'; Y '+fmt(n)+' / '+fmt(Y-p)+' мм. Цепочка X: '+fmt(l)+' + '+fmt(X-l-r)+' + '+fmt(r)+'; Y: '+fmt(n)+' + '+fmt(Y-n-p)+' + '+fmt(p)+' мм.'+(flatFeatureMarks(fp).length?' · Вырезы от края листа: '+escapeHtml(flatFeatureText(fp)):'')+'</div>';}
 
@@ -2226,6 +2322,7 @@
         if(fp.kind==='empty')return '<svg viewBox="0 0 320 42" xmlns="http://www.w3.org/2000/svg"><rect x="12" y="7" width="296" height="28" fill="#17313e" stroke="#507686" stroke-dasharray="4 4"/></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         if(fp.kind==='box')return renderBoxFlat(fp);
+        if(fp.kind==='panel')return renderPanelBlueprint(fp,true);
         if(fp.kind==='plate')return renderPlanarBlueprint(fp);
         if(fp.kind==='cone')return renderConeFlat(fp);
         if(fp.kind==='cyl')return renderCylinderFlat(fp);
@@ -2310,7 +2407,7 @@
 
       function bendOrderFor(fp, preferred=state.bendOrder) {
         const ids=fp.angles ? fp.angles.map((a,i)=>a>0?i:-1).filter(i=>i>=0) : Array.from({length:fp.bendCount},(_,i)=>i);
-        return (fp.kind==='linear'||fp.kind==='box') && Array.isArray(preferred)&&preferred.length===ids.length&&new Set(preferred).size===ids.length&&preferred.every(i=>ids.includes(i))?preferred.slice():ids;
+        return (fp.kind==='linear'||fp.kind==='box'||fp.kind==='panel') && Array.isArray(preferred)&&preferred.length===ids.length&&new Set(preferred).size===ids.length&&preferred.every(i=>ids.includes(i))?preferred.slice():ids;
       }
       function foldFactors(fp, ff) {
         const active=bendOrderFor(fp);
@@ -2336,8 +2433,8 @@
       }
       // The reference curve is the neutral layer, not the mid-thickness.
       // At every displayed fold fraction, its arc length stays bendAllowance.
-      function boxBendSection(ba,t,K,fraction,samples=24){
-        const a=Math.PI/2*Math.max(0,Math.min(1,fraction)),rn=a?ba/a:Infinity;
+      function boxBendSection(ba,t,K,fraction,samples=24,angle=90){
+        const a=angle*Math.PI/180*Math.max(0,Math.min(1,fraction)),rn=a?ba/a:Infinity;
         const points=Array.from({length:samples+1},(_,i)=>{
           const u=i/samples,q=a*u,sin=Math.sin(q),cos=Math.cos(q);
           // Stable as the angle approaches zero.
@@ -2432,6 +2529,17 @@
               const transform=v=>{const h=v.z+flange/2,d=end.d+h*Math.cos(a)+v.y*Math.sin(a);return {x:wall.x+wall.nx*d+wall.ux*v.x,y:end.y-h*Math.sin(a)+v.y*Math.cos(a),z:wall.z+wall.nz*d+wall.uz*v.x};};
               for(const q of faceMesh(fp.faces[BOX_FACES[i]],t))quads.push({...q,v:q.v.map(transform),holes:(q.holes||[]).map(r=>r.map(transform)),fill:i===state.activeBend?'#d99733':q.fill});
             }
+          });
+        } else if(fp.kind==='panel'){
+          quads.push(...faceMesh(fp.face,t));const factors=foldFactors(fp,ff);
+          fixedRadius=Math.hypot(Math.max(Math.abs(fp.bounds.minX-fp.L/2),Math.abs(fp.bounds.maxX-fp.L/2))+t,Math.max(Math.abs(fp.bounds.minY-fp.W/2),Math.abs(fp.bounds.maxY-fp.W/2))+t,t);
+          fp.flanges.forEach((f,i)=>{
+            const section=boxBendSection(f.ba,t,K,factors[i],24,f.angle),a=section.angle,end=section.points.at(-1).mid;
+            const wall={x:f.origin.x+f.ux*f.width/2-fp.L/2,z:f.origin.y+f.uy*f.width/2-fp.W/2,nx:f.nx,nz:f.ny,ux:f.ux,uz:f.uy,half:f.width/2};
+            const bend=boxBendMesh(section,wall,i===state.activeBend);
+            quads.push(...bend.map(q=>({...q,v:q.v.map(p=>({...p,y:p.y*f.dir}))})));
+            const transform=v=>{const h=v.z+f.straight/2,d=end.d+h*Math.cos(a)+v.y*Math.sin(a);return {x:wall.x+wall.nx*d+wall.ux*v.x,y:f.dir*(end.y-h*Math.sin(a)+v.y*Math.cos(a)),z:wall.z+wall.nz*d+wall.uz*v.x};};
+            for(const q of faceMesh(f.face,t))quads.push({...q,v:q.v.map(transform),holes:(q.holes||[]).map(r=>r.map(transform))});
           });
         } else if(fp.kind==='plate'){
           quads.push(...faceMesh(fp.face,t));fixedRadius=Math.hypot(fp.L/2,fp.W/2,t/2);
@@ -2574,6 +2682,7 @@
           plate:state.profile==='PLATE'?state.plate:undefined,
           faceFeatures:state.faceFeatures,
           face:fp.face?{L:fp.face.L,W:fp.face.W,error:fp.face.error,netArea:fp.face.netArea}:undefined,
+          panelAxes:fp.axes,
           faces:fp.faces?Object.fromEntries(Object.entries(fp.faces).map(([name,f])=>[name,{L:f.L,W:f.W,error:f.error}])):undefined,
           cyl: state.profile === 'CYL' ? state.cyl : undefined,
           cone: state.profile === 'CONE' ? state.cone : undefined,
@@ -2612,12 +2721,12 @@
       }
       function agentMachine(){const fp=computeCurrentProject();agentRequire(machineCapable(fp),'Требуется допустимый линейный профиль или короб с гибами');return fp;}
       function agentOrder(order){
-        const fp=agentMachine(),ids=bendOrderFor(fp,[]),normalized=order.map(i=>i-1);
+        const fp=computeCurrentProject();agentRequire(fp.valid!==false&&(machineCapable(fp)||fp.kind==='panel'),'Требуется допустимая деталь с гибами');const ids=bendOrderFor(fp,[]),normalized=order.map(i=>i-1);
         agentRequire(normalized.length===ids.length&&new Set(normalized).size===ids.length&&normalized.every(i=>ids.includes(i)),'Укажите каждый действующий гиб ровно один раз');
         state.bendOrder=normalized;state.machineStage=0;state.machineProgress=0;state.foldPct=0;state.activeBend=normalized[0];
       }
       const AGENT_ACTIONS={
-        set_profile:{rules:{profile:v=>PROFILES.some(p=>p.id===v)},run:a=>{if(state.profile!==a.profile)state.faceFeatures=[];state.profile=a.profile;state.sketchPrimitive=null;state.activeBend=0;state.bendOrder=[];state.machineFlips=[];state.machineStage=0;state.machineProgress=0;}},
+        set_profile:{rules:{profile:v=>PROFILES.some(p=>p.id===v)},run:a=>{if(state.profile!==a.profile){state.faceFeatures=[];if(a.profile==='PLATE')delete state.plate.flanges;}state.profile=a.profile;state.sketchPrimitive=null;state.activeBend=0;state.bendOrder=[];state.machineFlips=[];state.machineStage=0;state.machineProgress=0;}},
         set_sheet_params:{rules:{thickness:agentPositive,radius:agentNum(0,100000),kfactor:agentNum(.05,.8),width:agentNum(10,100000),dimMode:agentOne(['outer','inner'])},run:a=>{
           if(a.dimMode)setDimensionMode(state,a.dimMode);
           if('thickness'in a)state.thickness=a.thickness;
@@ -2642,8 +2751,9 @@
           }else if(key==='cone'){
             if(a.cone.dType&&a.cone.dType!==state.cone.dType)agentRequire(Object.hasOwn(a.cone,'D1')&&Object.hasOwn(a.cone,'D2'),'При смене типа диаметра конуса задайте оба диаметра');
             Object.assign(state.cone,a.cone);
-          }else if(key==='plate'){if(a.plate.outline)state.plate=plateWithOutline(a.plate.outline);else {agentRequire(!state.plate.outline||Object.hasOwn(a.plate,'L')&&Object.hasOwn(a.plate,'W'),'Для прямоугольной пластины задайте L и W');if(Object.hasOwn(a.plate,'L')&&Object.hasOwn(a.plate,'W'))delete state.plate.outline;Object.assign(state.plate,a.plate);}}else {if(Object.hasOwn(a.box,'H'))delete state.box.heights;Object.assign(state.box,a.box);}
+          }else if(key==='plate'){if(a.plate.outline)state.plate=plateWithOutline(a.plate.outline);else {agentRequire(!state.plate.outline||Object.hasOwn(a.plate,'L')&&Object.hasOwn(a.plate,'W'),'Для прямоугольной пластины задайте L и W');if(Object.hasOwn(a.plate,'L')&&Object.hasOwn(a.plate,'W')&&state.plate.outline){delete state.plate.outline;delete state.plate.flanges;}Object.assign(state.plate,a.plate);}}else {if(Object.hasOwn(a.box,'H'))delete state.box.heights;Object.assign(state.box,a.box);}
         }},
+        set_panel_flanges:{rules:{items:v=>Array.isArray(v)&&v.length<=PANEL_LIMIT&&v.every(flangeShape)},run:a=>{agentRequire(state.profile==='PLATE','Требуется пластина');state.plate={...state.plate,flanges:a.items.map(f=>({...f}))};state.bendOrder=[];state.activeBend=0;state.foldPct=100;}},
         set_face_features:{rules:{items:v=>Array.isArray(v)&&v.length<=FACE_FEATURE_LIMIT&&v.every(featureShape)},run:a=>{agentRequire(['BOX','PLATE'].includes(state.profile),'Вырезы поддерживаются на пластине или гранях короба');state.faceFeatures=a.items.map(f=>({...f}));}},
         set_custom_bends:{rules:{items:v=>Array.isArray(v)&&v.length>=1&&v.length<=12&&v.every((it,i)=>agentFields(it,{len:agentPositive,angle:agentNum(0,179),dir:agentOne([-1,1])})&&Object.keys(it).length===3&&(i!==v.length-1||it.angle===0))},run:a=>{state.profile='CUSTOM';state.faceFeatures=[];state.sketchPrimitive=null;state.custom=a.items.map(it=>({...it}));state.bendOrder=[];state.machineFlips=[];state.activeBend=0;state.machineStage=0;state.machineProgress=0;}},
         set_tolerance:{rules:{nominal:agentNum(1,500),hole:v=>Object.hasOwn(HOLE_FUNDS,v),shaft:v=>Object.hasOwn(SHAFT_FUNDS,v)},run:a=>{if('nominal'in a)state.tol.nom=a.nominal;if(a.hole)state.tol.hole=a.hole;if(a.shaft)state.tol.shaft=a.shaft;}},
@@ -2670,8 +2780,8 @@
         prepare_export:{rules:{},empty:true,run:(_a,context)=>{context.projectDialog='export';return 'Подготовка окна проектов. Экспорт сохранённых проектов JSON запускается пользователем.';}},
         get_operation_card:{rules:{},empty:true,read:true,run:(_a,context)=>{const fp=agentMachine(),ops=context.machine?.operations||[];return bendOrderFor(fp).map((i,k)=>{const r=ops[k];return (k+1)+'. Гиб '+(i+1)+': '+fmt(machineAngle(fp,i))+'°, '+(machineDirection(fp,i)>=0?'↑':'↓')+', линия от края '+fmt(machineMark(fp,i))+' мм; '+(!r?'не проверено':r.hit?r.reason:r.unknown?'проверка неполная':'без перекрытий в отсчётах');}).join('\n')+(fp.kind==='box'?'\nКороб: гибы 1–2 по Y, 3–4 по X. Пространственная проверка не выполнена.':'');}},
         inspect_project:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();return 'Развёртка: '+fmt(fp.flatLength)+' мм; '+fp.tool.name+'; '+(fp.breakdown||'')+(fp.flatY?' · вторая сторона '+fmt(fp.flatY)+' мм':'')+(flatFeatureMarks(fp).length?' · Вырезы от края заготовки: '+flatFeatureText(fp):'');}},
-        get_marking:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();if(fp.kind==='box'&&fp.valid!==false)return 'Короб: X '+fmt(fp.cuts[2])+' / '+fmt(fp.flatLength-fp.cuts[3])+' мм; Y '+fmt(fp.cuts[0])+' / '+fmt(fp.flatY-fp.cuts[1])+' мм. Угловые вырезы уточнить. '+flatFeatureText(fp);if(fp.kind==='plate'&&fp.valid!==false)return 'Без гибов. Контур: '+plateVertexText(fp.face.outline)+'; вырезы от рамки габарита: '+flatFeatureText(fp);agentLinear();return flatMarkData(fp,state.flatMarkEdge).map(v=>(v.number?'Гиб '+v.number:'Конец')+': от края '+fmt(v.distance)+' мм, цепочка '+fmt(v.chain)+' мм').join('; ');}},
-        scan_trajectory:{rules:{},empty:true,read:true,scan:true,run:(_a,context)=>{const candidate=computeCurrentProject();if(candidate.kind==='box'&&candidate.valid!==false)return 'Пространственная проверка пересечений стенок короба не реализована. Используйте scan_machine для расчётных сечений.';const fp=agentLinear(),r=scanTrajectory(fp,state.thickness);context.trajectory={...r,signature:collisionSignature(fp)};return r.hit?'Самопересечение на '+fmt(r.pct,1)+'%':'В '+r.steps+' дискретных положениях самопересечения не найдены. Станок не проверен.';}},
+        get_marking:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();if(fp.kind==='box'&&fp.valid!==false)return 'Короб: X '+fmt(fp.cuts[2])+' / '+fmt(fp.flatLength-fp.cuts[3])+' мм; Y '+fmt(fp.cuts[0])+' / '+fmt(fp.flatY-fp.cuts[1])+' мм. Угловые вырезы уточнить. '+flatFeatureText(fp);if(fp.kind==='panel'&&fp.valid)return 'Оси гиба X/Y от рамки: '+JSON.stringify(fp.axes)+'; вырезы: '+flatFeatureText(fp);if(fp.kind==='plate'&&fp.valid!==false)return 'Без гибов. Контур: '+plateVertexText(fp.face.outline)+'; вырезы от рамки габарита: '+flatFeatureText(fp);agentLinear();return flatMarkData(fp,state.flatMarkEdge).map(v=>(v.number?'Гиб '+v.number:'Конец')+': от края '+fmt(v.distance)+' мм, цепочка '+fmt(v.chain)+' мм').join('; ');}},
+        scan_trajectory:{rules:{},empty:true,read:true,scan:true,run:(_a,context)=>{const candidate=computeCurrentProject();if(candidate.kind==='panel'&&candidate.valid!==false)return 'Контур развёртки проверен. Пространственная траектория полок и оснастки ещё не проверяется.';if(candidate.kind==='box'&&candidate.valid!==false)return 'Пространственная проверка пересечений стенок короба не реализована. Используйте scan_machine для расчётных сечений.';const fp=agentLinear(),r=scanTrajectory(fp,state.thickness);context.trajectory={...r,signature:collisionSignature(fp)};return r.hit?'Самопересечение на '+fmt(r.pct,1)+'%':'В '+r.steps+' дискретных положениях самопересечения не найдены. Станок не проверен.';}},
         scan_machine:{rules:{},empty:true,read:true,scan:true,run:(_a,context)=>{const fp=agentMachine(),err=machineConfigError(state.machine);agentRequire(!err,err);const r=scanMachineOrder(fp,state.thickness,state.machine,bendOrderFor(fp),state.partWidth,state.machineFlips);const text=r.hit?'Операция '+(r.stage+1)+', гиб '+(r.idx+1)+': '+r.reason+' на '+Math.round(r.f*100)+'%.':r.unknown?'Проверка неполная: опора или пространственные препятствия не подтверждены.':'Перекрытия в расчётных отсчётах не найдены.';context.machine={signature:machineSignature(fp),operations:r.operations,text:text+' Проверено положений: '+r.steps+'. Не проверены усилие, ход, перенос и 3D-препятствия.'+(flatFeatureMarks(fp).length?' Влияние вырезов не проверено.':'')};return context.machine.text;}}
       };
       function normalizeAgentAction(act){
@@ -2777,12 +2887,12 @@
       }
 
       function agentContract(){
-        return 'Допустимые ID профилей (точный регистр): '+PROFILES.map(p=>p.id).join(', ')+'. BOX — короб с четырьмя бортами 90°, не CUSTOM. field box: L — длина, W — ширина, H — высота борта, все мм. Для нового профиля задавай все необходимые размеры; не используй типовые размеры как данные чертежа. Пример пакета (только формат, НЕ размеры пользователя): {"actions":[{"tool":"set_profile","args":{"profile":"BOX"}},{"tool":"set_dimensions","args":{"box":{"L":100,"W":80,"H":15}}},{"tool":"switch_view","args":{"tab":"bending","cadMode":"3d"}},{"tool":"inspect_project","args":{}}]}. Для L/U/C/G/S/OMEGA set_dimensions: segments — полный массив длин полок в порядке профиля; для CUSTOM set_custom_bends: items [{len:30,angle:90,dir:1},{len:40,angle:0,dir:1}], последний угол 0, dir только 1 или -1. Для CYL cyl:{D,H,angle,dType}, для CONE cone:{D1,D2,H,dType}, dType inner/outer. Только числа JSON для размеров, только известные команды. Порядок: профиль, толщина/радиус/режим размеров при необходимости, размеры, вид, проверки. PLATE — плоская пластина, set_dimensions plate:{L,W} для прямоугольника; plate:{outline:{kind:"circle",diameter:100}} для круга; plate:{outline:{kind:"polygon",points:[{x:0,y:0},{x:80,y:0},{x:60,y:40},{x:0,y:60}]}} для простого замкнутого многоугольника (пример формата, не размеры проекта). Координаты в мм от минимальных X/Y, без повторения начальной точки, сторона замыкается автоматически. Геометрию и координаты отверстий проверяет ядро. Для PLATE и всех граней BOX есть set_face_features: items — полный список {kind:"hole",x,y,d} или {kind:"slot",x,y,d,length,axis:"x"|"y"}, мм от угла прямой зоны (face.L/face.W); length — полная длина паза, d — ширина. Не угадывай координаты. Для разных высот BOX задай box:{L,W,heights:[Y−,Y+,X−,X+]} (четыре числа в этом порядке, без H). У выреза поле face: bottom (по умолчанию), yNeg, yPos, xNeg, xPos; на борту x вдоль грани, y от касательной гиба к краю. Размеры граней см. faces. Произвольные прямолинейные замкнутые контуры поддерживаются только для плоской пластины, не для гибов произвольных граней. Отдельные детали и произвольные кривые пока не поддерживаются. Не говори, что проект построен или расчёт выполнен, пока приложение не подтвердило результат. Если данных достаточно и пользователь просит построить, вернуть пакет обязательно; если не хватает — конкретный вопрос, без обещания выполнения.';
+        return 'Допустимые ID профилей (точный регистр): '+PROFILES.map(p=>p.id).join(', ')+'. BOX — короб с четырьмя бортами 90°, не CUSTOM. field box: L — длина, W — ширина, H — высота борта, все мм. Для нового профиля задавай все необходимые размеры; не используй типовые размеры как данные чертежа. Пример пакета (только формат, НЕ размеры пользователя): {"actions":[{"tool":"set_profile","args":{"profile":"BOX"}},{"tool":"set_dimensions","args":{"box":{"L":100,"W":80,"H":15}}},{"tool":"switch_view","args":{"tab":"bending","cadMode":"3d"}},{"tool":"inspect_project","args":{}}]}. Для L/U/C/G/S/OMEGA set_dimensions: segments — полный массив длин полок в порядке профиля; для CUSTOM set_custom_bends: items [{len:30,angle:90,dir:1},{len:40,angle:0,dir:1}], последний угол 0, dir только 1 или -1. Для CYL cyl:{D,H,angle,dType}, для CONE cone:{D1,D2,H,dType}, dType inner/outer. Только числа JSON для размеров, только известные команды. Порядок: профиль, толщина/радиус/режим размеров при необходимости, размеры, вид, проверки. PLATE — плоская пластина, set_dimensions plate:{L,W} для прямоугольника; plate:{outline:{kind:"circle",diameter:100}} для круга; plate:{outline:{kind:"polygon",points:[{x:0,y:0},{x:80,y:0},{x:60,y:40},{x:0,y:60}]}} для простого замкнутого многоугольника (пример формата, не размеры проекта). Координаты в мм от минимальных X/Y, без повторения начальной точки, сторона замыкается автоматически. Геометрию и координаты отверстий проверяет ядро. Для PLATE и всех граней BOX есть set_face_features: items — полный список {kind:"hole",x,y,d} или {kind:"slot",x,y,d,length,axis:"x"|"y"}, мм от угла прямой зоны (face.L/face.W); length — полная длина паза, d — ширина. Не угадывай координаты. Для разных высот BOX задай box:{L,W,heights:[Y−,Y+,X−,X+]} (четыре числа в этом порядке, без H). У выреза поле face: bottom (по умолчанию), yNeg, yPos, xNeg, xPos; на борту x вдоль грани, y от касательной гиба к краю. Размеры граней см. faces. Для PLATE с прямыми рёбрами поддерживается set_panel_flanges {items:[{edge:1,height:15,angle:90,dir:1,insetStart:2,insetEnd:2}]}. edge — номер стороны от вершины i к следующей, основание задаётся по касательным к гибу; height по выбранному режиму наружный/внутренний; dir 1 вверх, -1 вниз; отступы от концов в мм, не угадывай. Вырезы на полке задаются face:"edge1" (номер ребра), x от начала полки вдоль ребра, y от касательной. Сложные последовательные гибы одной полки вне линейных шаблонов не поддерживаются. Отдельные детали и произвольные кривые пока не поддерживаются. Не говори, что проект построен или расчёт выполнен, пока приложение не подтвердило результат. Если данных достаточно и пользователь просит построить, вернуть пакет обязательно; если не хватает — конкретный вопрос, без обещания выполнения.';
       }
       function agentBuildIntent(q){
         return /(?:построй|постро[еи]ть|создай|создать|настрой|настроить|сделай|внеси|добавь|сгенерируй|делай уже|давай делай)/i.test(q)&&!/(?:расскажи|объясни) как/i.test(q);
       }
-      function agentGeometryAction(a){return ['set_profile','set_dimensions','set_custom_bends','set_face_features'].includes(a?.tool);}
+      function agentGeometryAction(a){return ['set_profile','set_dimensions','set_custom_bends','set_face_features','set_panel_flanges'].includes(a?.tool);}
       function agentOutcome(r){
         const fp=computeCurrentProject(),dims=state.profile==='BOX'?' · '+state.box.L+' × '+state.box.W+' · борта '+boxHeights(state.box).join('/')+' мм':state.profile==='PLATE'?' · '+(fp.face?.outline?.kind==='circle'?'Ø '+fp.L:fp.L+' × '+fp.W)+' мм':'';
         return (r.changed?'Применено приложением: ':'Выполнено без изменения параметров: ')+state.profile+dims+' · '+(fp.kind==='empty'?'нет детали':fp.valid!==false&&Number.isFinite(fp.flatLength)?'развёртка '+fmt(fp.flatLength)+(['box','plate'].includes(fp.kind)?' × '+fmt(fp.flatY):'')+' мм · гибов '+(fp.bendCount||0)+(fp.face?' · вырезов '+flatFeatureMarks(fp).length:''):'геометрия недопустима');
@@ -3083,14 +3193,16 @@
         if(panel.hidden)return;
         const items=Array.isArray(state.faceFeatures)?state.faceFeatures:null;
         document.getElementById('face-count').textContent=String(items?.length||0);
-        document.getElementById('face-target-wrap').hidden=state.profile!=='BOX';
-        const name=state.profile==='BOX'?document.getElementById('face-target').value:'bottom',face=fp.faces?.[name];
+        const target=document.getElementById('face-target'),multi=state.profile==='BOX'||fp.kind==='panel';
+        document.getElementById('face-target-wrap').hidden=!multi;
+        if(multi){const prev=target.value,names=state.profile==='BOX'?['bottom',...BOX_FACES]:['bottom',...(Array.isArray(state.plate.flanges)?state.plate.flanges.filter(flangeShape):[]).map(f=>edgeFaceName(f.edge))];target.innerHTML=names.map(n=>'<option value="'+n+'">'+faceLabel(n)+'</option>').join('');target.value=names.includes(prev)?prev:'bottom';}
+        const name=multi?target.value:'bottom',face=fp.faces?.[name];
         document.getElementById('face-basis').textContent=face?'X вдоль грани, Y от '+(name==='bottom'?(face.outline?.kind&&face.outline.kind!=='rect'?'рамки габарита':'угла прямой зоны'):'касательной гиба')+' · '+fmt(face.L)+' × '+fmt(face.W)+' мм':'Сначала задайте размеры';
         document.getElementById('face-status').textContent=(fp.valid===false?fp.invalidReason:'')||'Вырезы сквозные. Зазоры под резку и прочность не проверяются.';
-        document.getElementById('face-feature-list').innerHTML=items?items.map((f,i)=>'<div class="tool-item"><span>'+escapeHtml(featureShape(f)?(state.profile==='BOX'?FACE_NAMES[f.face||'bottom']+' · ':'')+(f.kind==='hole'?'Ø'+fmt(f.d):'Паз '+fmt(f.length)+' × '+fmt(f.d)+' · '+f.axis.toUpperCase())+' · X '+fmt(f.x)+' Y '+fmt(f.y):'Недопустимый элемент '+(i+1))+'</span><div class="row-gap">'+(featureShape(f)?'<button type="button" class="btn" data-face-edit="'+i+'">✎</button>':'')+'<button type="button" class="btn btn-danger" data-face-remove="'+i+'">✕</button></div></div>').join(''):'<button type="button" class="btn" id="face-reset-invalid">Очистить некорректный список</button>';
+        document.getElementById('face-feature-list').innerHTML=items?items.map((f,i)=>'<div class="tool-item"><span>'+escapeHtml(featureShape(f)?(multi?faceLabel(f.face||'bottom')+' · ':'')+(f.kind==='hole'?'Ø'+fmt(f.d):'Паз '+fmt(f.length)+' × '+fmt(f.d)+' · '+f.axis.toUpperCase())+' · X '+fmt(f.x)+' Y '+fmt(f.y):'Недопустимый элемент '+(i+1))+'</span><div class="row-gap">'+(featureShape(f)?'<button type="button" class="btn" data-face-edit="'+i+'">✎</button>':'')+'<button type="button" class="btn btn-danger" data-face-remove="'+i+'">✕</button></div></div>').join(''):'<button type="button" class="btn" id="face-reset-invalid">Очистить некорректный список</button>';
       }
       function commitFaceFeatures(items){
-        const fp=computeCurrentProject(),error=state.profile==='PLATE'?plateFace(state.plate,items).error:fp.faces?faceCollection(Object.fromEntries(Object.entries(fp.faces).map(([n,f])=>[n,[f.L,f.W]])),items).error:'Нет плоской зоны';
+        const fp=computeCurrentProject(),error=state.profile==='PLATE'?(state.plate.flanges?.length?(computePanel(state.plate,items,Number(state.thickness),Number(state.radius),effectiveK(state),state.dimMode).invalidReason||''):plateFace(state.plate,items).error):fp.faces?faceCollection(Object.fromEntries(Object.entries(fp.faces).map(([n,f])=>[n,[f.L,f.W]])),items).error:'Нет плоской зоны';
         if(error){showToast(error);return false;}
         sketchSync();rememberSketch();state.faceFeatures=items;resetFaceEditor();sketchChanged();persistWorkspace();return true;
       }
@@ -3102,7 +3214,7 @@
           if(!Array.isArray(state.faceFeatures)){showToast('Исправьте список вырезов');return;}
           const value=k=>{const v=String(document.getElementById('face-'+k).value).trim();return v?Number(v):NaN;};
           const kind=document.getElementById('face-kind').value,f={kind,x:value('x'),y:value('y'),d:value('d')};
-          const target=document.getElementById('face-target').value;if(state.profile==='BOX'&&target!=='bottom')f.face=target;
+          const target=document.getElementById('face-target').value;if((state.profile==='BOX'||state.plate.flanges?.length&&state.profile==='PLATE')&&target!=='bottom')f.face=target;
           if(kind==='slot'){f.length=value('length');f.axis=document.getElementById('face-axis').value;}
           const next=state.faceFeatures.slice();if(faceEditIndex>=0&&faceEditIndex<next.length)next[faceEditIndex]=f;else next.push(f);
           commitFaceFeatures(next);
@@ -3127,7 +3239,7 @@
         rememberSketch();state.plate=plate;state.profile='PLATE';state.custom=[];state.faceFeatures=[];state.sketchPrimitive=null;ed.tool='select';ed.points=[];ed.anchor=null;ed.started=false;sketchChanged();persistWorkspace();return true;
       }
       function commitPlateOutline(plate){
-        const face=plateFace(plate,state.faceFeatures);if(face.error){showToast(face.error);return false;}
+        const error=plate.flanges?.length?computePanel(plate,state.faceFeatures,Number(state.thickness),Number(state.radius),effectiveK(state),state.dimMode).invalidReason:plateFace(plate,state.faceFeatures).error;if(error){showToast(error);return false;}
         sketchSync();rememberSketch();state.plate=plate;sketchChanged();persistWorkspace();return true;
       }
       function bindSketchEvents(){
@@ -3211,7 +3323,7 @@
           return;
         }
         segWrap.hidden = false; customWrap.hidden = true;
-        dimWrap.hidden = (pDef.mode === 'cyl' || pDef.mode === 'cone'||pDef.mode==='plate');
+        dimWrap.hidden = (pDef.mode === 'cyl' || pDef.mode === 'cone'||pDef.mode==='plate'&&!state.plate.flanges?.length);
 
         function stepperHtml(id, label, letter, val, step) {
           return '<div class="field"><div class="field-label"><span>' + label + '</span><span class="field-letter">' + letter + '</span></div>' +
@@ -3221,9 +3333,10 @@
         }
 
         if(pDef.mode==='plate'){
-          const kind=state.plate.outline?.kind||'rect',g=plateOutlineGeometry(state.plate);
+          const kind=state.plate.outline?.kind||'rect';
           segWrap.innerHTML='<label style="grid-column:span 2">Контур<select class="input-plain" id="plate-kind">'+[['rect','Прямоугольник'],['circle','Круг'],['polygon','Многоугольник']].map(([v,l])=>'<option value="'+v+'"'+(v===kind?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
           (kind==='circle'?stepperHtml('plate-D','Диаметр, мм','Ø',state.plate.outline.diameter,1):kind==='polygon'?'<div style="grid-column:span 2"><label>Вершины X Y, мм (по одной на строку)<textarea id="plate-vertices" class="input-plain" rows="5" style="width:100%">'+escapeHtml(Array.isArray(state.plate.outline.points)?state.plate.outline.points.map(p=>p.x+' '+p.y).join('\n'):'')+'</textarea></label><button type="button" class="btn" id="plate-vertices-apply">Применить контур</button></div>':stepperHtml('plate-L','Длина, мм','L',state.plate.L,1)+stepperHtml('plate-W','Ширина, мм','W',state.plate.W,1));
+          if(kind!=='circle')segWrap.innerHTML+='<details style="grid-column:span 2"><summary>Полки по рёбрам ('+(state.plate.flanges?.length||0)+')</summary><div class="muted" style="font-size:11px">Основание по касательным. Номер ребра, H, угол, направление (+1/−1), отступы от начала и конца. Одна полка на строку.</div><textarea id="panel-flanges" class="input-plain" rows="4" style="width:100%" placeholder="1 15 90 1 2 2">'+escapeHtml((Array.isArray(state.plate.flanges)?state.plate.flanges.filter(flangeShape):[]).map(f=>[f.edge,f.height,f.angle,f.dir,f.insetStart,f.insetEnd].join(' ')).join('\n'))+'</textarea><button id="panel-flanges-apply" class="btn" type="button">Применить полки</button></details>';
           return;
         }
         if (pDef.mode === 'box') {
@@ -3384,7 +3497,7 @@
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
           ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
           : fp.breakdown;
-        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? 'Схема короба требует проверки угловых вырезов' : fp.kind==='plate'?'Без гибов':'Без линий гиба (вальцовка)';
+        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? 'Схема короба требует проверки угловых вырезов' : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
 
         const tEl = document.getElementById('tool-status');
         tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · по R/полке') : fp.tool.name;
@@ -3402,7 +3515,7 @@
         document.getElementById('fold-slider').disabled=foldDisabled;
         document.getElementById('fold-slider').value=state.foldPct;
         document.getElementById('fold-pct').textContent=foldDisabled?'—':fmt(state.foldPct,0)+'%';
-        document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Расчётная развёртка нейтральной поверхности':fp.kind==='box'?'Короб: толщина и радиусы показаны; углы и столкновения требуют проверки':fp.kind==='plate'?'Пластина: вращение объёма':'Тяни пальцем для вращения';
+        document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Расчётная развёртка нейтральной поверхности':fp.kind==='box'?'Короб: толщина и радиусы показаны; углы и столкновения требуют проверки':fp.kind==='panel'?'Основание неподвижно · полки сгибаются':fp.kind==='plate'?'Пластина: вращение объёма':'Тяни пальцем для вращения';
         document.getElementById('prev-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
         document.getElementById('next-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
         document.getElementById('cad-toolbar').hidden=state.cadMode!=='2d';
@@ -3417,7 +3530,7 @@
         }
         const collisionEl=document.getElementById('collision-status'), scanBtn=document.getElementById('check-trajectory-btn');
         scanBtn.disabled=fp.kind!=='linear'||fp.valid===false||!bendOrderFor(fp).length;
-        if(scanBtn.disabled){collisionEl.textContent=fp.kind==='plate'?'Пластина без гибов.':fp.kind==='box'?'Пространственные столкновения стенок короба не проверены; доступна проверка сечений станка.':'Столкновения: профиль пока не поддерживается · станок не проверен';collisionEl.style.color='#fbbf24';}
+        if(scanBtn.disabled){collisionEl.textContent=fp.kind==='plate'?'Пластина без гибов.':fp.kind==='panel'?'Гибы по рёбрам: проверена развёртка, пространственные столкновения ещё не проверены.':fp.kind==='box'?'Пространственные столкновения стенок короба не проверены; доступна проверка сечений станка.':'Столкновения: профиль пока не поддерживается · станок не проверен';collisionEl.style.color='#fbbf24';}
         else {
           if(trajectoryResult&&trajectoryResult.signature!==collisionSignature(fp))trajectoryResult=null;
           const ff=state.cadMode==='3d'?state.foldPct/100:1;
@@ -3426,12 +3539,12 @@
           collisionEl.textContent=hit?'Самопересечение детали · станок не проверен':result?(result.hit?'Столкновение полок на '+fmt(result.pct,1)+'% гибки':'При дискретной проверке полки не пересеклись ('+result.steps+' положений)')+' · станок не проверен':'В выбранном положении пересечение полок не выявлено · станок не проверен';
           collisionEl.style.color=hit||(result&&result.hit)?'#f87171':'#fbbf24';
         }
-        document.getElementById('flat-mark-controls').style.display=fp.kind==='linear'||fp.kind==='empty'?'flex':'none';
+        document.getElementById('flat-mark-controls').style.display=fp.kind==='linear'||fp.kind==='panel'||fp.kind==='empty'?'flex':'none';
         document.getElementById('flat-mark-mode').value=state.flatMarkMode;
-        document.getElementById('flat-mark-edge').value=state.flatMarkEdge;
+        document.getElementById('flat-mark-edge').value=state.flatMarkEdge;document.getElementById('flat-mark-edge').disabled=fp.kind==='panel';
         document.getElementById('flat-preview').innerHTML = renderFlatSvg(fp);
         document.getElementById('flat-mark-values').innerHTML=renderFlatValues(fp);
-        document.getElementById('plate-export-wrap').hidden=!(fp.kind==='plate'&&fp.valid);
+        document.getElementById('plate-export-wrap').hidden=!(['plate','panel'].includes(fp.kind)&&fp.valid);
 
         // Dim mode buttons
         document.querySelectorAll('[data-dimmode]').forEach(function (b) {
@@ -3815,7 +3928,7 @@
         document.getElementById('plate-export-dxf').addEventListener('click',()=>{
           try{
             const content=plateDxf(computeCurrentProject()),url=URL.createObjectURL(new Blob([content],{type:'application/dxf'}));
-            const a=document.createElement('a');a.href=url;a.download='technocekh-plate.dxf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+            const a=document.createElement('a');a.href=url;a.download='technocekh-flat.dxf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
           }catch(e){showToast(e.message);}
         });
         document.getElementById('machine-export-card').addEventListener('click',()=>{
@@ -3903,6 +4016,7 @@
           if(e.target.id==='plate-kind'){
             const g=plateOutlineGeometry(state.plate),L=g.L||120,W=g.W||80;
             const kind=e.target.value,newPlate=kind==='circle'?plateWithOutline({kind:'circle',diameter:Math.min(L,W)}):kind==='polygon'?plateWithOutline({kind:'polygon',points:[{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}]}):{L,W};
+            if(state.plate.flanges?.length){if(kind==='circle'){showToast('Сначала удалите полки по рёбрам');syncInputsFromState();return;}newPlate.flanges=state.plate.flanges;}
             if(!commitPlateOutline(newPlate))syncInputsFromState();
           }
           if(e.target.id==='box-height-mode'){
@@ -3920,12 +4034,19 @@
             state.cyl.dType=e.target.value; state.cyl.D=inner+(e.target.value==='outer'?2*t:0); syncInputsFromState(); renderAll(); }
         });
         segCont.addEventListener('click', function (e) {
+          if(e.target.closest('#panel-flanges-apply')){
+            try{
+              const raw=document.getElementById('panel-flanges').value.trim(),items=raw?raw.split(/\r?\n/).filter(v=>v.trim()).map(line=>{const p=line.trim().split(/\s+/);if(p.length!==6||p.some(v=>!/^[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(v)))throw Error('Введите шесть чисел на строку');const [edge,height,angle,dir,insetStart,insetEnd]=p.map(v=>Number(v.replace(',','.')));return {edge,height,angle,dir,insetStart,insetEnd};}):[];
+              if(!items.every(flangeShape))throw Error('Проверьте параметры полок');
+              commitPlateOutline({...state.plate,flanges:items});
+            }catch(e){showToast(e.message);}return;
+          }
           if(e.target.closest('#plate-vertices-apply')){
             try{
               const lines=document.getElementById('plate-vertices').value.trim().split(/\r?\n/).filter(v=>v.trim());
               const points=lines.map(line=>{const parts=line.trim().split(/\s+/);if(parts.length!==2||parts.some(v=>!/^[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(v)))throw Error('Введите X Y через пробел, одна вершина на строку');return {x:Number(parts[0].replace(',','.')),y:Number(parts[1].replace(',','.'))};});
               if(points.some(p=>!outlineNumber(p.x)||!outlineNumber(p.y)))throw Error('Координаты должны быть 0…100000 мм');
-              commitPlateOutline(plateWithOutline({kind:'polygon',points}));
+              commitPlateOutline({...plateWithOutline({kind:'polygon',points}),...(state.plate.flanges?{flanges:state.plate.flanges}:{})});
             }catch(err){showToast(err.message);}return;
           }
           const btn = e.target.closest('[data-seg-step]');
