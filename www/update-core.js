@@ -30,8 +30,8 @@
        !validVersionName(m.versionName)||!validCode(m.versionCode)||m.versionCode<=current||
        m.versionCode!==candidate.versionCode||m.versionName!==candidate.versionName||m.channel!==candidate.channel||
        candidate.tag!==tagFor(m.versionName,m.versionCode,m.channel)||
-       m.apkUrl!==assetsFor(candidate.tag).apk||!(/^[a-f0-9]{64}$/).test(m.sha256)||
-       !(/^[a-f0-9]{64}$/).test(m.certificateSha256)||!Number.isInteger(m.size)||m.size<1||m.size>MAX_BYTES||
+       m.apkUrl!==assetsFor(candidate.tag).apk||typeof m.sha256!=='string'||!(/^[a-f0-9]{64}$/).test(m.sha256)||
+       typeof m.certificateSha256!=='string'||!(/^[a-f0-9]{64}$/).test(m.certificateSha256)||!Number.isInteger(m.size)||m.size<1||m.size>MAX_BYTES||
        typeof m.notes!=='string'||m.notes.length>4000)throw Error('Метаданные обновления неполные или не совпадают с релизом');
     return {...m,releaseUrl:assetsFor(candidate.tag).release};
   }
