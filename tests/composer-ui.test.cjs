@@ -9,13 +9,13 @@ class Element{
 }
 (async()=>{
  const nodes=new Map();const el=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
- let callback,calls=[],id,stops=0,sendOK=true,draft='';
+ let callback,calls=[],id,stops=0,sendOK=true,draft='',deferred=null;
  const plugin={async addListener(_name,cb){callback=cb;return{remove(){}};},async start(x){id=x.sessionId;},async stop(x){assert.equal(x.sessionId,id);stops++;},async cancel(){}};
  const win={TechnoComposer:C,Capacitor:{isNativePlatform:()=>true,registerPlugin:()=>plugin}};
  class MockImage{constructor(){this.width=10;this.height=10;}set src(_){this.onload();}}
  const box={window:win,document:{getElementById:el,createElement:tag=>tag==='canvas'?{getContext:()=>({fillRect(){},drawImage(){}}),toDataURL:()=> 'data:image/jpeg;base64,AAAA'}:new Element()},Date,URL:{createObjectURL:()=> 'blob:mock',revokeObjectURL(){}},Image:MockImage,TextDecoder};
  vm.createContext(box);vm.runInContext(fs.readFileSync(path.join(__dirname,'../www/composer-ui.js'),'utf8'),box);
- const api=win.bindTechnoComposer({getPhoto:()=> 'data:image/jpeg;base64,AAAA',onDraft:t=>{draft=t;},send:async(text,files)=>{calls.push({text,files});return sendOK;}});
+ const api=win.bindTechnoComposer({getPhoto:()=> 'data:image/jpeg;base64,AAAA',onDraft:t=>{draft=t;},send:async(text,files,accept)=>{calls.push({text,files});accept();return deferred?await deferred:sendOK;}});
  el('ai-input').value='полка';await el('ai-mic-btn').fire('click');
  callback({sessionId:id,type:'partial',text:'45'});assert.equal(draft,'полка 45');
  await el('ai-voice-stop').fire('click');callback({sessionId:id,type:'final',text:'45 мм'});
@@ -28,5 +28,11 @@ class Element{
  assert.equal(el('ai-attachments').hidden,false);
  api.resetProject('новый черновик');assert.equal(el('ai-attachments').hidden,true);assert.equal(draft,'новый черновик');
  sendOK=true;await el('ai-send-btn').fire('click');assert.equal(calls[2].files.length,0);
+ // Accepted requests clear immediately, failed requests restore; late results cannot overwrite a new project.
+ let finish;deferred=new Promise(r=>{finish=r;});api.stagePrompt('Немедленно очистить');
+ let pending=el('ai-send-btn').fire('click');assert.equal(el('ai-input').value,'');assert.equal(draft,'');
+ finish(false);await pending;assert.equal(el('ai-input').value,'Немедленно очистить');
+ deferred=new Promise(r=>{finish=r;});pending=el('ai-send-btn').fire('click');assert.equal(el('ai-input').value,'');
+ api.resetProject('Другой проект');finish(false);await pending;assert.equal(el('ai-input').value,'Другой проект');
  console.log('PASS: composer mock bridge integration, explicit voice send once, photo confirmation, error retry, project isolation');
 })().catch(e=>{console.error(e);process.exitCode=1;});
