@@ -52,11 +52,10 @@ jobs:
           printf '%s' "$RELEASE_NOTES" > "$RUNNER_TEMP/techno-notes.txt"
       - name: Verify source
         run: |
-          node tests/compact-ui.test.cjs
-          node tests/update.test.cjs
-          node tests/composer.test.cjs
-          node tests/composer-ui.test.cjs
-          node tests/project-drawing.test.cjs
+          set -euo pipefail
+          for test in tests/*.test.cjs; do
+            node "$test"
+          done
       - name: Build unsigned release
         run: |
           set -euo pipefail
