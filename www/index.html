@@ -379,6 +379,13 @@
       .topbar{gap:4px;padding-left:8px;padding-right:8px}
       .top-actions{gap:4px}.top-actions .btn{padding:0 7px}
     }
+    .main-menu{position:relative}
+    .main-menu summary{list-style:none;min-width:36px;font-size:18px}
+    .main-menu summary::-webkit-details-marker{display:none}
+    .menu-items{position:absolute;z-index:55;right:0;top:calc(100% + 4px);min-width:180px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:6px;display:grid;gap:6px}
+    #update-indicator{color:var(--green);font-size:12px;line-height:1}
+    #update-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+    #update-progress{width:100%;accent-color:var(--cyan)}
     /* Modals & Toast */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 60;
@@ -422,7 +429,13 @@
       </button>
       <button type="button" class="btn btn-primary" id="save-project-btn">Сохранить</button>
       <button type="button" class="btn" id="open-projects-btn">Проекты (<span id="projects-count">0</span>)</button>
-      <button type="button" class="btn" id="reset-btn">Сброс</button>
+      <details class="main-menu" id="main-menu">
+        <summary class="btn" aria-label="Главное меню">⋮ <span id="update-indicator" hidden aria-label="Доступно обновление">●</span></summary>
+        <div class="menu-items">
+          <button type="button" class="btn" id="update-menu-btn">Обновления</button>
+          <button type="button" class="btn" id="reset-btn">Сброс проекта</button>
+        </div>
+      </details>
     </div>
   </header>
 
@@ -824,6 +837,29 @@
           <input type="file" id="import-json-input" accept=".json,application/json" hidden />
         </div>
         <div id="projects-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="update-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-label="Обновления программы" aria-modal="true">
+      <div class="card-head"><div class="card-title">Обновления</div><button type="button" class="btn" id="update-close" aria-label="Закрыть">✕</button></div>
+      <div class="modal-body">
+        <div class="row-between"><span class="muted">Текущая версия</span><strong id="update-current-version">—</strong></div>
+        <label class="row-between">Автоматическая проверка<input type="checkbox" id="update-auto" checked></label>
+        <label class="row-between">Загрузка только по Wi-Fi<input type="checkbox" id="update-wifi" checked></label>
+        <label class="field-label" for="update-channel">Канал обновлений</label>
+        <select class="input-plain" id="update-channel"><option value="stable">Стабильные версии</option><option value="test">Тестовые и стабильные</option></select>
+        <button class="btn" type="button" id="update-check">Проверить обновления</button>
+        <div id="update-status" class="muted" role="status" aria-live="polite"></div>
+        <div id="update-details" hidden>
+          <div class="row-between"><strong id="update-new-version"></strong><span class="muted" id="update-size"></span></div>
+          <p id="update-notes"></p>
+          <a id="update-release-link" class="btn" target="_blank" rel="noopener noreferrer">Страница релиза</a>
+        </div>
+        <progress id="update-progress" value="0" max="100" hidden></progress>
+        <button type="button" class="btn" id="update-permission" hidden>Разрешение установки Android</button>
+        <button type="button" class="btn btn-primary" id="update-install" hidden>Установить обновление</button>
       </div>
     </div>
   </div>
@@ -3114,5 +3150,8 @@
       }
     })();
   </script>
+  <script src="app-version.js"></script>
+  <script src="update-core.js"></script>
+  <script src="update-ui.js"></script>
 </body>
 </html>
