@@ -1,0 +1,48 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
+let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],end=script.lastIndexOf('})();');
+script=script.slice(0,end)+`globalThis.test={get state(){return state},set state(v){state=v},aiConfig,createDefaultState,restoreProject,computeCurrentProject,faceGeometry,featureContour,faceFeatureError,flatFeatureMarks,faceMesh,render3DCanvas,renderSection2D,renderFlatSvg,renderFlatValues,bindFaceEvents,renderFacePanel,bindSketchEvents,sketchEditor,selectSketchProfile,selectSketchTool,addSketchPoint,agentBase,evaluateAgentActions,applyAgentActions,machineCapable,bendOrderFor,compareMachineVariants,setDimensionMode,plateOutlineGeometry,plateFace,plateWithOutline,closeSketchPlate,commitPlateOutline,buildSegmentInputs,validateAgentArgs};syncInputsFromState=()=>{};renderAll=()=>{};showToast=m=>globalThis.toast=m;persistWorkspace=()=>true;`+script.slice(end);
+const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,{value:'',hidden:false,handlers:{},dataset:{},addEventListener(n,fn){this.handlers[n]=fn;},classList:{toggle(){}},setAttribute(){},setPointerCapture(){}});return nodes.get(id)};
+const ctx={console,document:{readyState:'loading',addEventListener(){},getElementById:el,querySelector:el,querySelectorAll(){return[];}},window:{confirm:()=>true,addEventListener(){},localStorage:{getItem(){return null;}},TechnoDrawing:require('../www/project-drawing.js')}};
+vm.createContext(ctx);vm.runInContext(script,ctx);const a=ctx.test,j=x=>JSON.parse(JSON.stringify(x)),t=(tool,args={})=>({tool,args});
+
+const near=(x,y)=>assert(Math.abs(x-y)<1e-8,x+' != '+y);
+const hole={kind:'hole',x:20,y:20,d:10},circle={kind:'circle',diameter:100};
+const polygon={kind:'polygon',points:[{x:0,y:0},{x:100,y:0},{x:100,y:30},{x:30,y:30},{x:30,y:100},{x:0,y:100}]};
+a.bindSketchEvents();a.bindFaceEvents();a.selectSketchTool('circle');a.addSketchPoint({x:100,y:80});a.addSketchPoint({x:150,y:80});
+a.buildSegmentInputs();assert(el('sketch-convert').innerHTML.includes('sketch-plate-btn'));
+el('sketch-convert').handlers.click({target:{closest:s=>s==='#sketch-plate-btn'}});
+let fp=a.computeCurrentProject();assert(fp.valid);assert.equal(a.state.profile,'PLATE');assert.equal(a.state.aiEnabled,false);assert.deepEqual(j(a.state.plate.outline),circle);near(fp.face.netArea,Math.PI*2500);near(fp.face.outline.perimeter,Math.PI*100);
+assert.equal(fp.bendCount,0);assert(!a.machineCapable(fp));assert(a.renderSection2D(fp).includes('data-plate-outline="circle"'));assert(a.renderFlatSvg(fp).includes('data-plate-outline="circle"'));
+a.renderFacePanel(fp);for(const [k,v] of Object.entries(hole))el('face-'+k).value=String(v);
+el('face-add').handlers.click();assert.equal(a.state.faceFeatures.length,1);
+el('face-x').value='10';el('face-y').value='10';el('face-d').value='8';el('face-add').handlers.click();assert.equal(a.state.faceFeatures.length,1);assert.match(ctx.toast,/контур/);
+fp=a.computeCurrentProject();near(fp.face.netArea,Math.PI*(2500-25));let mesh=a.faceMesh(fp.face,2);assert.equal(mesh[0].v.length,96);assert(mesh[0].holes.length===1);
+a.selectSketchTool('line');for(const p of polygon.points)a.addSketchPoint({x:p.x+10,y:p.y+10});assert(a.closeSketchPlate());fp=a.computeCurrentProject();assert(fp.valid);assert.deepEqual(j(a.state.plate.outline),polygon);near(fp.face.netArea,5100);near(fp.face.outline.perimeter,400);
+assert(a.renderSection2D(fp).includes('data-plate-outline="polygon"'));assert(a.renderFlatValues(fp).includes('Вершины от рамки'));assert(a.renderFlatSvg(fp).includes('data-plate-outline="polygon"'));
+const h={kind:'hole',x:20,y:70,d:10},slot={kind:'slot',x:60,y:15,d:8,length:32,axis:'x'};
+assert(a.commitPlateOutline(a.plateWithOutline(polygon)));a.renderFacePanel(fp);
+for(const [k,v] of Object.entries(h))el('face-'+k).value=String(v);el('face-add').handlers.click();assert.equal(a.state.faceFeatures.length,1);
+a.state.aiEnabled=true;a.aiConfig.applyMode='auto';
+assert(a.applyAgentActions([t('set_face_features',{items:[h,slot]})],false,a.agentBase()));
+fp=a.computeCurrentProject();near(fp.face.netArea,5100-25*Math.PI-16*Math.PI-24*8);
+assert(a.plateFace(a.state.plate,[{...h,x:60,y:60}]).error);
+assert(a.plateFace(a.state.plate,[{kind:'slot',x:25,y:40,d:8,length:30,axis:'x'}]).error);
+assert(a.plateFace(a.state.plate,[{kind:'slot',x:25,y:25,d:12,length:35,axis:'y'}]).error);
+assert(a.plateFace(a.state.plate,[{...h,face:'yNeg'}]).error);
+const bow={kind:'polygon',points:[{x:0,y:0},{x:100,y:100},{x:0,y:100},{x:100,y:0}]};
+const touching={kind:'polygon',points:[{x:0,y:0},{x:100,y:0},{x:100,y:100},{x:50,y:0},{x:0,y:100}]};
+for(const bad of [bow,touching,{...polygon,points:[...polygon.points,polygon.points[0]]},{...polygon,points:polygon.points.map(p=>({x:p.x+1,y:p.y}))},{kind:'circle',diameter:-1}]){
+ assert(a.plateOutlineGeometry({outline:bad}).error);
+ assert(!a.validateAgentArgs(t('set_dimensions',{plate:{outline:bad}})));
+}
+const triangle={kind:'polygon',points:[{x:0,y:0},{x:100,y:0},{x:20,y:70}]};
+assert(a.applyAgentActions([t('set_face_features',{items:[]}),t('set_dimensions',{plate:{outline:triangle}})],false,a.agentBase()));fp=a.computeCurrentProject();near(fp.face.netArea,3500);
+let fills=0,lines=0;const canvas=el('canvas-3d');canvas.getBoundingClientRect=()=>({width:360,height:260});canvas.getContext=()=>({setTransform(){},clearRect(){},beginPath(){},moveTo(x,y){assert(Number.isFinite(x+y));},lineTo(x,y){assert(Number.isFinite(x+y));lines++;},closePath(){},fill(rule){assert.equal(rule,'evenodd');fills++;},stroke(){}});
+a.state.cadMode='3d';a.render3DCanvas(fp);assert.equal(fills,5);assert.equal(lines,13);
+const saved=a.restoreProject(j(a.state));assert.deepEqual(j(saved.plate.outline),triangle);a.state=saved;assert(a.computeCurrentProject().valid);
+assert(!a.validateAgentArgs(t('set_dimensions',{plate:{L:10,outline:circle}})));
+assert(a.evaluateAgentActions([t('set_dimensions',{plate:{L:10}})]).error);
+assert(a.applyAgentActions([t('set_dimensions',{plate:{L:100,W:60}})],false,a.agentBase()));assert.deepEqual(j(a.state.plate),{L:100,W:60});
+assert(a.applyAgentActions([t('set_dimensions',{plate:{outline:circle}})],false,a.agentBase()));assert.equal(a.computeCurrentProject().L,100);
+console.log('PASS: manual circle and concave polygon, exact area, bounds, holes/slots, simple outline, SVG, triangle 3D, migration and agent');
