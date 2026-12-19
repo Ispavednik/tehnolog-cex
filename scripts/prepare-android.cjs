@@ -10,11 +10,18 @@ g=replaceOne(g,/versionCode\s+\d+/,'versionCode '+v.versionCode,'versionCode');
 g=replaceOne(g,/versionName\s+"[^"]+"/,'versionName "'+v.versionName+'"','versionName');
 write(grad,g);
 const dir='android/app/src/main/java/ru/tehnolog/ceh/';
-write(dir+'MainActivity.java','package ru.tehnolog.ceh;\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity {\n @Override public void onCreate(Bundle state){registerPlugin(TechnoUpdater.class);super.onCreate(state);}\n}\n');
+write(dir+'MainActivity.java','package ru.tehnolog.ceh;\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity {\n @Override public void onCreate(Bundle state){registerPlugin(TechnoUpdater.class);registerPlugin(TechnoSpeech.class);super.onCreate(state);}\n}\n');
 write(dir+'TechnoUpdater.java',read('native/android/TechnoUpdater.java'));
+write(dir+'TechnoSpeech.java',read('native/android/TechnoSpeech.java'));
 write(dir+'UpdateFileProvider.java','package ru.tehnolog.ceh;\npublic class UpdateFileProvider extends androidx.core.content.FileProvider {}\n');
 const manifest='android/app/src/main/AndroidManifest.xml';
 let m=read(manifest);
+if(!m.includes('android.permission.RECORD_AUDIO'))m=replaceOne(m,/<application\b/,'<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application','application tag');
+if(!m.includes('android.speech.RecognitionService')){
+ const item='<intent><action android:name="android.speech.RecognitionService" /></intent>';
+ if(/<\/queries>/.test(m))m=replaceOne(m,/<\/queries>/,item+'</queries>','queries closing tag');
+ else m=replaceOne(m,/<application\b/,'<queries>'+item+'</queries>\n    <application','application tag');
+}
 if(!m.includes('android.permission.REQUEST_INSTALL_PACKAGES'))m=replaceOne(m,/<application\b/,'<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application','application tag');
 if(!m.includes('android.permission.ACCESS_NETWORK_STATE'))m=replaceOne(m,/<application\b/,'<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <application','application tag');
 if(!m.includes('android:authorities="${applicationId}.updates"'))m=replaceOne(m,/<\/application>/,'<provider android:name="ru.tehnolog.ceh.UpdateFileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" /></provider>\n    </application>','application closing tag');
