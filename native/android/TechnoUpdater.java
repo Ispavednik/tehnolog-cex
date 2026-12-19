@@ -60,6 +60,7 @@ public class TechnoUpdater extends Plugin {
     }
     private boolean wifi(){
         ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+        if(Build.VERSION.SDK_INT<23){android.net.NetworkInfo info=cm==null?null:cm.getActiveNetworkInfo();return info!=null&&info.isConnected()&&info.getType()==ConnectivityManager.TYPE_WIFI;}
         NetworkCapabilities n=cm==null?null:cm.getNetworkCapabilities(cm.getActiveNetwork());
         return n!=null&&n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
@@ -113,7 +114,7 @@ public class TechnoUpdater extends Plugin {
             File file=null; boolean handedOff=false;
             try {
                 String url=call.getString("apkUrl"),sha=call.getString("sha256"),cert=call.getString("certificateSha256"),name=call.getString("versionName");
-                Integer version=call.getInt("versionCode");Long size=call.getLong("size");
+                Integer version=call.getInt("versionCode");Integer size=call.getInt("size");
                 boolean wifiOnly=Boolean.TRUE.equals(call.getBoolean("wifiOnly",true));
                 if(url==null||!hash(sha)||!hash(cert)||name==null||!name.matches("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}")||version==null||size==null||size<1||size>MAX_BYTES||
                     !(url.equals(DOWNLOAD_PREFIX+"v"+name+"-"+version+"/app-release.apk")||url.equals(DOWNLOAD_PREFIX+"v"+name+"-"+version+"-test/app-release.apk")))throw new IOException("Некорректные метаданные");
