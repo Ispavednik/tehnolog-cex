@@ -2287,7 +2287,7 @@
           if(state!==requestState)return false;
           if(D.key(state.photoDataUrl)!==drawing.key){state.aiMessages[userIdx].failed=true;state.aiMessages[pendingIdx]={role:'assistant',text:'Чертёж изменился во время запроса. Повторите команду.',failed:true};renderAiMessages();return false;}
           const parsed=D.parseResponse(replyText,drawing);replyText=parsed.reply||'Чертёж прочитан. Проверьте распознанные данные в памяти чертежа.';
-          if(parsed.memory){state.drawingMemory=parsed.memory;renderAll();}
+          if(parsed.memory){state.drawingMemory=parsed.memory;persistDrawingMemory();renderAll();}
           const actions=extractActionsFromText(replyText);
           state.aiMessages[pendingIdx]={role:'assistant',text:replyText.replace(/\x60\x60\x60json[\s\S]*?\x60\x60\x60/gi,'').trim()||'Команды готовы к применению.',actions,base:requestSnapshot};
           if(actions&&cfg.applyMode==='auto'&&aiConfig.applyMode==='auto'&&aiConfig.provider===cfg.provider&&aiConfig.model===cfg.model&&aiConfig.endpoint===cfg.endpoint&&state.aiEnabled&&snapshotForUndo()===requestSnapshot){if(applyAgentActions(actions))state.aiMessages[pendingIdx].actions=null;}
@@ -2566,6 +2566,11 @@
       function saveProjects(arr) {
         if(!StorageSafe.set(PROJ_KEY,JSON.stringify(arr))){showToast('Не удалось сохранить: память заполнена. Экспортируйте проекты.');return false;}
         document.getElementById('projects-count').textContent = String(arr.length);return true;
+      }
+      function persistDrawingMemory(){
+        if(!state.projectId||!state.drawingMemory)return;
+        const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
+        if(entry&&window.TechnoDrawing.key(entry.state.photoDataUrl)===state.drawingMemory.photoKey){entry.state.drawingMemory=state.drawingMemory;saveProjects(list);}
       }
       function renderProjectsModal() {
         const list = loadProjects();
@@ -3056,7 +3061,7 @@
           if(state.aiMessages.some(m=>m.pending)){showToast('Сначала дождитесь ответа агента');return;}
           if(!state.aiMessages.length||!window.confirm('Очистить переписку? Чертёж, память ИИ и расчёты останутся.'))return;
           const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
-          if(entry){entry.state.aiMessages=[];if(!saveProjects(list))return;}
+          if(entry){entry.state.aiMessages=[];const m=window.TechnoDrawing.memoryFor(state);if(m&&window.TechnoDrawing.key(entry.state.photoDataUrl)===m.photoKey)entry.state.drawingMemory=m;if(!saveProjects(list))return;}
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
         });
         document.getElementById('ai-messages').addEventListener('click', function (e) {
@@ -3106,7 +3111,7 @@
             date: new Date().toLocaleDateString('ru-RU'),
             state: JSON.parse(JSON.stringify({...state,aiMessages:state.aiMessages.filter(m=>!m.pending)}))
           };
-          state.projectId = entry.id;
+          state.projectId = entry.id;entry.state.projectId=entry.id;
           const idx = list.findIndex(function (x) { return x.id === entry.id; });
           if (idx >= 0) list[idx] = entry; else list.unshift(entry);
           if(!saveProjects(list))return;
@@ -3120,7 +3125,7 @@
             const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
             if (found) {
               if(composer)composer.cancelVoice();
-              state = restoreProject(found.state);
+              state = restoreProject(found.state);state.projectId=found.id;
               if(composer)composer.resetProject(state.aiDraft);
               syncInputsFromState();
               renderAll();
