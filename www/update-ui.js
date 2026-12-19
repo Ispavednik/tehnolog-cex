@@ -21,7 +21,7 @@
     el('update-size').textContent=(m.size/1048576).toFixed(1)+' МБ';
     el('update-notes').textContent=m.notes||'Изменения не указаны.';
     el('update-release-link').href=m.releaseUrl;
-    if(updater&&current.certificateSha256!==m.certificateSha256){
+    if(updater&&current.certificateSha256&&current.certificateSha256!==m.certificateSha256){
       el('update-install').disabled=true;
       setStatus('Подпись версии отличается. Не удаляйте приложение без резервной копии; автоматическое обновление недоступно.');
     }else if(!updater||!current.certificateSha256){
