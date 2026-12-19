@@ -587,6 +587,23 @@
           <div class="card machine-card"><details id="machine-panel" style="padding:10px;border-top:1px solid #334155;">
               <summary style="font-weight:700;cursor:pointer">Симуляция листогиба</summary>
               <div style="font-size:12px;color:#fbbf24;margin:8px 0;">Расчётная 2D-модель, не разрешение на работу станка. Укажите реальные размеры; исходные шаблоны условные.</div>
+              <div class="field"><label class="field-label" for="machine-stage">Операция гибки</label><select id="machine-stage" class="input-plain"></select></div>
+              <div id="machine-svg"></div>
+              <div id="machine-status" role="status" style="font-size:12px;line-height:1.5;color:#fbbf24"></div>
+              <label for="machine-progress" class="mono" style="font-size:12px;">Ход гиба: <strong id="machine-progress-label">0%</strong></label>
+              <input id="machine-progress" type="range" min="0" max="100" value="0" style="width:100%">
+              <div class="row-gap" style="flex-wrap:wrap;margin:6px 0">
+                <button type="button" class="btn" id="machine-prev" aria-label="Предыдущая операция">‹</button>
+                <button type="button" class="btn btn-primary" id="machine-play">▶ Пуск</button>
+                <button type="button" class="btn" id="machine-reset" aria-label="Вернуть операцию в начало">↺</button>
+                <button type="button" class="btn" id="machine-next" aria-label="Следующая операция">›</button>
+                <button type="button" class="btn" id="machine-scan">Проверить все</button>
+              </div>
+              <div id="machine-result" role="status" style="font-size:12px;line-height:1.5;margin:6px 0"></div>
+              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Карта операций</summary><div id="machine-report" style="font-size:12px;line-height:1.5"></div></details>
+              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Оснастка и размеры станка</summary>
+              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0"><select id="machine-library" class="input-plain" aria-label="Сохранённая оснастка"></select><button type="button" class="btn" id="machine-load">Загрузить</button><button type="button" class="btn" id="machine-delete">Удалить</button></div>
+              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0"><input id="machine-name" class="input-plain" aria-label="Название оснастки" maxlength="60" placeholder="Название оснастки"><button type="button" class="btn" id="machine-save">Сохранить</button></div>
               <div id="machine-config" class="form-grid">
                 <div class="field"><label class="field-label" for="machine-preset">Шаблон оснастки</label><select id="machine-preset" class="input-plain"><option value="straight">Прямой пуансон</option><option value="goose">Гусеобразный пуансон</option></select></div>
                 <div class="field"><label class="field-label" for="machine-v">Раскрытие V, мм</label><input class="input-plain" id="machine-v" type="number" min="1" step="0.5"></div>
@@ -601,13 +618,11 @@
                 <div class="field"><label class="field-label" for="machine-throat">Зев до задней стенки, мм</label><input class="input-plain" id="machine-throat" type="number"></div>
                 <div class="field"><label class="field-label" for="machine-length">Рабочая длина инструмента, мм</label><input class="input-plain" id="machine-length" type="number"></div>
               </div>
-              <div class="field" style="margin-top:8px"><label class="field-label" for="machine-order">Порядок гибов (через запятую)</label><input id="machine-order" class="input-plain" type="text" inputmode="text" placeholder="1, 2, 3"></div>
-              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn" id="machine-order-apply">Применить порядок</button><button type="button" class="btn" id="machine-auto-order">Подобрать порядок</button><button type="button" class="btn btn-primary" id="machine-scan">Проверить оснастку</button></div>
-              <div class="field"><label class="field-label" for="machine-stage">Операция</label><select id="machine-stage" class="input-plain"></select></div>
-              <label for="machine-progress" class="mono" style="font-size:12px;">Ход гиба: <strong id="machine-progress-label">0%</strong></label>
-              <input id="machine-progress" type="range" min="0" max="100" value="0" style="width:100%">
-              <div id="machine-svg"></div><div id="machine-status" role="status" style="font-size:12px;line-height:1.5;color:#fbbf24"></div>
-              <div id="machine-result" role="status" style="font-size:12px;line-height:1.5;margin-top:6px"></div>
+              </details>
+              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Порядок гибов</summary>
+              <div class="field" style="margin-top:8px"><label class="field-label" for="machine-order">Номера гибов через запятую</label><input id="machine-order" class="input-plain" type="text" inputmode="text" placeholder="1, 2, 3"></div>
+              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn" id="machine-order-apply">Применить порядок</button><button type="button" class="btn" id="machine-auto-order">Подобрать порядок</button></div>
+              </details>
             </details></div>
         </div>
 
@@ -1377,9 +1392,12 @@
       }
       function machineKind(k){return {matrix:'матрица',punch:'пуансон',frame:'модель станка'}[k]||k;}
       function scanMachineOrder(fp,t,m,order,width){
-        let steps=0,unknown=false;
-        for(let k=0;k<order.length;k++){const r=scanMachineOperation(fp,t,m,order.slice(0,k),order[k],width);steps+=r.steps;if(r.hit)return {...r,steps,stage:k};unknown=unknown||r.unknown;}
-        return {steps,unknown,hit:false};
+        let steps=0,unknown=false;const operations=[];
+        for(let k=0;k<order.length;k++){
+          const r=scanMachineOperation(fp,t,m,order.slice(0,k),order[k],width);operations.push(r);steps+=r.steps;
+          if(r.hit)return {...r,steps,stage:k,operations};unknown=unknown||r.unknown;
+        }
+        return {steps,unknown,hit:false,operations};
       }
       function findMachineOrder(fp,t,m,width,maxChecks=100) {
         const ids=bendOrderFor(fp,[]), failed=new Set(), cache=new Map();let checks=0, exhausted=false;
@@ -1398,12 +1416,40 @@
         return {order:visit([]),checks,exhausted};
       }
       function machineSignature(fp){return JSON.stringify([collisionSignature(fp),state.machine,state.partWidth]);}
-      function renderMachineSvg(pose,m) {
+      let machineFrameCache=null,machinePlayback=null;
+      function machineLibrary(){
+        try{const a=JSON.parse(StorageSafe.get('ceh_machine_library')||'[]');return Array.isArray(a)?a.filter(p=>p&&typeof p.name==='string'&&!machineConfigError(p.config)).slice(0,40):[];}catch(e){return [];}
+      }
+      function machineBounds(pose,m){
+        const all=pose.cells.concat(pose.tools.filter(c=>c.kind!=='frame'||c.maxX>-m.throat+1e-6)).flatMap(c=>c.v);
+        return {minX:Math.min(-m.throat-5,...all.map(p=>p.x)), maxX:Math.max(...all.map(p=>p.x)),minY:Math.min(...all.map(p=>p.y)),maxY:Math.max(...all.map(p=>p.y))};
+      }
+      function machineFrame(fp,m,ids,stage){
+        const key=machineSignature(fp)+'|'+stage;
+        if(machineFrameCache&&machineFrameCache.key===key)return machineFrameCache.bounds;
+        let bounds=null;const idx=ids[stage],n=Math.max(1,Math.ceil(fp.angles[idx]/5));
+        for(let j=0;j<=n;j++){const p=machinePose(fp,state.thickness,m,ids.slice(0,stage),idx,j/n,state.partWidth);if(!p)continue;const b=machineBounds(p,m);bounds=bounds?{minX:Math.min(bounds.minX,b.minX),maxX:Math.max(bounds.maxX,b.maxX),minY:Math.min(bounds.minY,b.minY),maxY:Math.max(bounds.maxY,b.maxY)}:b;}
+        if(bounds){const pad=Math.max(3,(bounds.maxX-bounds.minX)*.025,(bounds.maxY-bounds.minY)*.025);bounds={minX:bounds.minX-pad,maxX:bounds.maxX+pad,minY:bounds.minY-pad,maxY:bounds.maxY+pad};}
+        machineFrameCache={key,bounds};return bounds;
+      }
+      function stopMachinePlayback(){
+        if(machinePlayback){clearInterval(machinePlayback.timer);machinePlayback=null;}
+        const el=document.getElementById('machine-play');if(el)el.textContent='▶ Пуск';
+      }
+      function machinePlaybackTarget(r){return r.hit||r.unknown&&r.f<1?Math.max(0,Math.min(100,r.f*100)):100;}
+      function machineReportRows(fp,ids,result){
+        return ids.map((idx,k)=>{
+          const r=result&&result.operations&&result.operations[k],mark=fp.bendLines[idx];
+          const color=!r?'#94a3b8':r.hit?'#f87171':r.unknown?'#fbbf24':'#7dd3fc';
+          const label=!r?'Не проверено':r.hit?r.reason+' · '+Math.round(r.f*100)+'%':r.unknown?'Неполная проверка':'Без перекрытий в отсчётах';
+          return '<div style="padding:7px 0;border-bottom:1px solid #334155"><b>Операция '+(k+1)+' · гиб '+(idx+1)+'</b> · '+fmt(fp.angles[idx])+'° · '+(fp.dirs[idx]>=0?'↑':'↓')+'<br>Линия от левого края: '+fmt(mark)+' мм<br><span style="color:'+color+'">'+escapeHtml(label)+'</span></div>';
+        }).join('');
+      }
+      function renderMachineSvg(pose,m,frame) {
         if(!pose)return '';
         // Exclude the artificial extent of the rear wall from autoscale.
-        const shown=pose.tools.filter(c=>c.kind!=='frame'||c.maxX>-m.throat+1e-6), parts=pose.cells.concat(shown),all=parts.flatMap(c=>c.v);
-        const minX=Math.min(-m.throat-5,...all.map(p=>p.x)),maxX=Math.max(...all.map(p=>p.x));
-        const minY=Math.min(...all.map(p=>p.y)),maxY=Math.max(...all.map(p=>p.y));
+        const shown=pose.tools.filter(c=>c.kind!=='frame'||c.maxX>-m.throat+1e-6);
+        const {minX,maxX,minY,maxY}=frame||machineBounds(pose,m);
         const scale=Math.min(480/Math.max(1,maxX-minX),250/Math.max(1,maxY-minY));
         const tx=x=>20+(x-minX)*scale,ty=y=>15+(y-minY)*scale,colors={matrix:'#718096',punch:'#94a3b8',frame:'#475569'};
         const polygon=(c,fill,stroke)=>'<polygon points="'+c.v.map(p=>tx(p.x).toFixed(2)+','+ty(p.y).toFixed(2)).join(' ')+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="0.8"/>';
@@ -1417,10 +1463,16 @@
       }
       function renderMachinePanel(fp){
         const panel=document.getElementById('machine-panel');
-        if(!panel.open)return;
+        if(!panel.open){stopMachinePlayback();return;}
         const err=machineConfigError(state.machine),ids=fp.kind==='linear'&&fp.valid!==false?bendOrderFor(fp):[];
         const valid=ids.length>0&&!err;
         const cfg=state.machine;
+        if(machinePlayback&&(!valid||machinePlayback.state!==state||machinePlayback.key!==machineSignature(fp)||machinePlayback.stage!==state.machineStage))stopMachinePlayback();
+        const library=document.getElementById('machine-library'),selected=library.value;const profiles=machineLibrary();
+        const names=JSON.stringify(profiles.map(p=>p.name));
+        if(library.dataset.names!==names){library.replaceChildren(...profiles.map((p,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=p.name;return o;}));library.dataset.names=names;if(profiles[Number(selected)]&&selected!=='')library.value=selected;}
+        document.getElementById('machine-load').disabled=document.getElementById('machine-delete').disabled=!profiles.length;
+        document.getElementById('machine-save').disabled=!!err;
         const preset=document.getElementById('machine-preset');if(document.activeElement!==preset)preset.value=cfg.preset;
         for(const k of MACHINE_KEYS){const el=document.getElementById('machine-'+k);if(document.activeElement!==el)el.value=cfg[k];}
         const orderBox=document.getElementById('machine-order');if(document.activeElement!==orderBox)orderBox.value=ids.map(i=>i+1).join(', ');
@@ -1430,17 +1482,22 @@
         select.value=state.machineStage;
         const progress=Math.max(0,Math.min(100,Number(state.machineProgress)||0));document.getElementById('machine-progress').value=progress;
         document.getElementById('machine-progress-label').textContent=Math.round(progress)+'%';
-        for(const id of ['machine-scan','machine-auto-order','machine-progress','machine-stage'])document.getElementById(id).disabled=!valid;
+        for(const id of ['machine-scan','machine-auto-order','machine-progress','machine-stage','machine-play','machine-reset'])document.getElementById(id).disabled=!valid;
         document.getElementById('machine-order-apply').disabled=!ids.length;
         const status=document.getElementById('machine-status'),svg=document.getElementById('machine-svg'),result=document.getElementById('machine-result');
-        if(!valid){status.textContent=err||'Поддерживаются линейные профили с допустимыми размерами и ненулевыми гибами.';svg.innerHTML='';result.textContent='';return;}
+        document.getElementById('machine-prev').disabled=!valid||state.machineStage===0;
+        document.getElementById('machine-next').disabled=!valid||state.machineStage>=ids.length-1;
+        const report=document.getElementById('machine-report');
+        if(!valid){status.textContent=err||'Поддерживаются линейные профили с допустимыми размерами и ненулевыми гибами.';svg.innerHTML='';result.textContent='';report.innerHTML='';stopMachinePlayback();return;}
         const pose=machinePose(fp,state.thickness,cfg,ids.slice(0,state.machineStage),ids[state.machineStage],progress/100,state.partWidth);
-        svg.innerHTML=renderMachineSvg(pose,cfg);
+        svg.innerHTML=renderMachineSvg(pose,cfg,machineFrame(fp,cfg,ids,state.machineStage));
+        if(machineResult&&machineResult.signature!==machineSignature(fp))machineResult=null;
+        report.innerHTML=machineReportRows(fp,ids,machineResult);
+        result.textContent=machineResult?machineResult.text:'Проверка всей последовательности не выполнена.';
+        if(!pose){status.textContent='Не удалось построить положение детали; проверка неполная.';stopMachinePlayback();return;}
         const hits=pose.hits.map(h=>machineKind(h.tool.kind));if(pose.self)hits.push('самопересечение');if(!pose.widthOK)hits.push('деталь длиннее инструмента');
         status.style.color=hits.length?'#f87171':'#fbbf24';
         status.textContent=(hits.length?'Перекрытие в модели: '+[...new Set(hits)].join(', '):'Перекрытия в этом сечении не обнаружены.')+(!pose.supported?' Опора на обе плечевые кромки V не подтверждена.':'')+' Порог перекрытия с оснасткой 0,02 мм (погрешность модели, не допуск гибки). Не проверены усилие, ход станка, боковые препятствия и перенос детали между операциями.';
-        if(machineResult&&machineResult.signature!==machineSignature(fp))machineResult=null;
-        result.textContent=machineResult?machineResult.text:'Проверка всей последовательности не выполнена.';
       }
       function invalidGeometrySvg(reason) {
         return '<svg viewBox="0 0 520 105" xmlns="http://www.w3.org/2000/svg"><text x="260" y="34" text-anchor="middle" fill="#fca5a5" font-size="14">Недопустимая геометрия</text><text x="260" y="62" text-anchor="middle" fill="#e2e8f0" font-size="11">'+escapeHtml(reason)+'</text></svg>';
@@ -2723,14 +2780,51 @@
         // Independent machine cross-section simulation; no physical machine commands.
         const machinePanel=document.getElementById('machine-panel');
         machinePanel.addEventListener('toggle',()=>renderMachinePanel(computeCurrentProject()));
+        document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMachinePlayback();});
+        function setMachineStage(stage){stopMachinePlayback();state.machineStage=stage;state.machineProgress=0;renderMachinePanel(computeCurrentProject());}
+        document.getElementById('machine-prev').addEventListener('click',()=>setMachineStage(state.machineStage-1));
+        document.getElementById('machine-next').addEventListener('click',()=>setMachineStage(state.machineStage+1));
+        document.getElementById('machine-reset').addEventListener('click',()=>setMachineStage(state.machineStage));
+        document.getElementById('machine-play').addEventListener('click',()=>{
+          if(machinePlayback){stopMachinePlayback();return;}
+          const fp=computeCurrentProject(),ids=fp.kind==='linear'&&fp.valid!==false?bendOrderFor(fp):[],stage=state.machineStage;
+          if(!ids.length||machineConfigError(state.machine)||!machinePanel.open)return;
+          const r=scanMachineOperation(fp,state.thickness,state.machine,ids.slice(0,stage),ids[stage],state.partWidth),target=machinePlaybackTarget(r);
+          if(state.machineProgress>=target)state.machineProgress=0;
+          if(target===0){renderMachinePanel(fp);return;}
+          const run={state,key:machineSignature(fp),stage,target,timer:null};machinePlayback=run;
+          document.getElementById('machine-play').textContent='Ⅱ Пауза';
+          run.timer=setInterval(()=>{
+            const current=computeCurrentProject();
+            if(!machinePanel.open||state!==run.state||current.kind!=='linear'||current.valid===false||run.key!==machineSignature(current)||state.machineStage!==run.stage){stopMachinePlayback();return;}
+            state.machineProgress=Math.min(run.target,state.machineProgress+4);
+            if(state.machineProgress>=run.target)stopMachinePlayback();
+            renderMachinePanel(current);
+          },90);
+        });
+        document.getElementById('machine-save').addEventListener('click',()=>{
+          const name=document.getElementById('machine-name').value.trim();if(!name||machineConfigError(state.machine)){showToast('Введите название и корректные размеры');return;}
+          const a=machineLibrary();if(a.length>=40&&!a.some(p=>p.name===name)){showToast('Лимит 40 шаблонов');return;}
+          if(a.some(p=>p.name===name)&&!window.confirm('Заменить шаблон «'+name+'»?'))return;
+          if(!StorageSafe.set('ceh_machine_library',JSON.stringify([{name,config:{...state.machine}},...a.filter(p=>p.name!==name)]))){showToast('Не удалось сохранить оснастку');return;}
+          renderMachinePanel(computeCurrentProject());document.getElementById('machine-library').value='0';showToast('Оснастка сохранена');
+        });
+        document.getElementById('machine-load').addEventListener('click',()=>{
+          const p=machineLibrary()[Number(document.getElementById('machine-library').value)];if(!p)return;
+          stopMachinePlayback();state.machine={...p.config};machineResult=null;state.machineProgress=0;document.getElementById('machine-name').value=p.name;renderMachinePanel(computeCurrentProject());
+        });
+        document.getElementById('machine-delete').addEventListener('click',()=>{
+          const a=machineLibrary(),i=Number(document.getElementById('machine-library').value);if(!a[i]||!window.confirm('Удалить шаблон «'+a[i].name+'»?'))return;
+          if(!StorageSafe.set('ceh_machine_library',JSON.stringify(a.filter((_,j)=>j!==i)))){showToast('Не удалось удалить шаблон');return;}renderMachinePanel(computeCurrentProject());
+        });
         document.getElementById('machine-preset').addEventListener('change',e=>{state.machine.preset=e.target.value;machineResult=null;renderMachinePanel(computeCurrentProject());});
         for(const k of MACHINE_KEYS)document.getElementById('machine-'+k).addEventListener('change',e=>{
           state.machine[k]=e.target.value.trim()===''?NaN:Number(e.target.value);machineResult=null;renderMachinePanel(computeCurrentProject());
         });
-        document.getElementById('machine-stage').addEventListener('change',e=>{state.machineStage=Number(e.target.value);state.machineProgress=0;renderMachinePanel(computeCurrentProject());});
-        document.getElementById('machine-progress').addEventListener('input',e=>{state.machineProgress=Number(e.target.value);renderMachinePanel(computeCurrentProject());});
+        document.getElementById('machine-stage').addEventListener('change',e=>setMachineStage(Number(e.target.value)));
+        document.getElementById('machine-progress').addEventListener('input',e=>{stopMachinePlayback();state.machineProgress=Number(e.target.value);renderMachinePanel(computeCurrentProject());});
         function useBendOrder(order) {
-          state.bendOrder=order.slice();state.machineStage=0;state.machineProgress=0;state.foldPct=0;state.activeBend=order[0]||0;
+          stopMachinePlayback();state.bendOrder=order.slice();state.machineStage=0;state.machineProgress=0;state.foldPct=0;state.activeBend=order[0]||0;
           trajectoryResult=null;machineResult=null;
           document.getElementById('machine-order').value=order.map(i=>i+1).join(', ');
         }
@@ -2745,16 +2839,16 @@
         document.getElementById('machine-scan').addEventListener('click',()=>{
           const fp=computeCurrentProject(),m=state.machine,ids=bendOrderFor(fp);
           if(fp.kind!=='linear'||fp.valid===false||!ids.length||machineConfigError(m))return;
-          const r=scanMachineOrder(fp,state.thickness,m,ids,state.partWidth);
+          stopMachinePlayback();const r=scanMachineOrder(fp,state.thickness,m,ids,state.partWidth);
           if(r.hit){state.machineStage=r.stage;state.machineProgress=100*r.f;}
-          machineResult={signature:machineSignature(fp),text:r.hit?'Операция '+(r.stage+1)+', гиб '+(r.idx+1)+': '+r.reason+' на '+Math.round(r.f*100)+'%. Проверено положений: '+r.steps+'.':r.unknown?'Перекрытия не найдены в '+r.steps+' положениях, но не подтверждена опора на матрицу. Результат неполный.':'В '+r.steps+' расчётных положениях перекрытия не найдены. Между отсчётами и вне сечения проверка не выполнялась.'};
+          machineResult={signature:machineSignature(fp),operations:r.operations,text:r.hit?'Операция '+(r.stage+1)+', гиб '+(r.idx+1)+': '+r.reason+' на '+Math.round(r.f*100)+'%. Проверено положений: '+r.steps+'.':r.unknown?'Перекрытия не найдены в '+r.steps+' положениях, но не подтверждена опора на матрицу. Результат неполный.':'В '+r.steps+' расчётных положениях перекрытия не найдены. Между отсчётами и вне сечения проверка не выполнялась.'};
           renderMachinePanel(fp);
         });
         document.getElementById('machine-auto-order').addEventListener('click',()=>{
           const fp=computeCurrentProject(),m=state.machine;
           if(fp.kind!=='linear'||fp.valid===false||!bendOrderFor(fp).length||machineConfigError(m))return;
           const r=findMachineOrder(fp,state.thickness,m,state.partWidth);
-          if(r.order){useBendOrder(r.order);machineResult={signature:machineSignature(fp),text:'Предложен порядок '+r.order.map(i=>i+1).join(' → ')+' (проверено операций: '+r.checks+'). Только расчётные сечения; требуется проверка переноса и реальной оснастки.'};}
+          if(r.order){useBendOrder(r.order);machineResult={signature:machineSignature(fp),operations:scanMachineOrder(fp,state.thickness,m,r.order,state.partWidth).operations,text:'Предложен порядок '+r.order.map(i=>i+1).join(' → ')+' (проверено операций: '+r.checks+'). Только расчётные сечения; требуется проверка переноса и реальной оснастки.'};}
           else machineResult={signature:machineSignature(fp),text:r.exhausted?'Лимит поиска исчерпан после '+r.checks+' операций; отсутствие пути не доказано.':'В заданной модели не найден порядок без перекрытия и с подтверждённой опорой. Проверьте оснастку и размеры.'};
           renderAll();
         });
