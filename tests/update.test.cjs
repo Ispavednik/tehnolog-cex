@@ -48,6 +48,9 @@ function manifest(r){
    assert(g.includes('versionCode '+v.versionCode));assert(g.includes('versionName "'+v.versionName+'"'));
    assert.equal((xml.match(/REQUEST_INSTALL_PACKAGES/g)||[]).length,1);assert.equal((xml.match(/ru.tehnolog.ceh.UpdateFileProvider/g)||[]).length,1);
    assert(xml.includes('android:authorities="${applicationId}.updates"'));
+   assert.equal((xml.match(/android:icon="@mipmap\/technocekh_launcher"/g)||[]).length,1);
+   assert.equal((xml.match(/android:roundIcon="@mipmap\/technocekh_launcher"/g)||[]).length,1);
+   for(const file of ['drawable/technocekh_launcher_foreground.xml','mipmap-anydpi/technocekh_launcher.xml','mipmap-anydpi-v26/technocekh_launcher.xml','values/technocekh_launcher.xml'])assert.ok(fs.readFileSync(path.join(temp,'android/app/src/main/res',file),'utf8').includes('http://schemas.android.com/apk/res/android')||file.startsWith('values/'));
    assert(fs.readFileSync(path.join(temp,'android/app/src/main/java/ru/tehnolog/ceh/MainActivity.java'),'utf8').includes('registerPlugin(TechnoUpdater.class)'));
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
  const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
