@@ -31,4 +31,21 @@ console.log('PASS: agent registry, atomic preview, commit/undo snapshot, permiss
   assert.equal(calls,1);a.cancelAiRequest();assert.equal(await pending,false);assert.equal(a.snapshotForUndo(),before);
   assert.equal(a.state.aiMessages.some(m=>m.pending),false);assert.match(a.state.aiMessages.at(-1).text,/запрос остановлен/);
   console.log('PASS: cancellation aborts mock HTTP and leaves project intact');
+  const reply=actions=>({ok:true,json:async()=>({choices:[{message:{content:'Test\n'+String.fromCharCode(96,96,96)+'json\n'+JSON.stringify({actions})+'\n'+String.fromCharCode(96,96,96)}}]})});
+  a.state.aiMessages=[];a.aiConfig.followUp=false;calls=0;
+  ctx.fetch=async()=>{calls++;return reply([t('inspect_project')]);};
+  assert.equal(await a.sendAiMessage('Проверь',[]),true);assert.equal(calls,1);
+  a.state.aiMessages=[];a.aiConfig.followUp=true;calls=0;const fullBefore=a.snapshotForUndo();let secondBody;
+  ctx.fetch=async(_url,o)=>{calls++;if(calls===1)return reply([t('set_sheet_params',{width:120}),t('inspect_project')]);secondBody=JSON.parse(o.body);return reply([t('set_fold',{percent:75}),t('inspect_project')]);};
+  assert.equal(await a.sendAiMessage('Измени и проверь',[]),true);assert.equal(calls,2);assert.equal(a.state.partWidth,120);assert.equal(a.state.foldPct,75);
+  assert.equal(a.state.undoSnapshot,fullBefore);assert.equal(a.state.undoBase,a.agentBase());
+  assert.equal(secondBody.messages.length,2);assert.match(secondBody.messages[1].content,/Результаты локальных команд/);assert.match(secondBody.messages[1].content,/Развёртка/);
+  a.state.aiMessages=[];calls=0;
+  ctx.fetch=async()=>{calls++;if(calls===1)return reply([t('inspect_project')]);a.state.partWidth=121;return reply([t('set_fold',{percent:0})]);};
+  assert.equal(await a.sendAiMessage('Проверь',[]),true);assert.equal(calls,2);assert.equal(a.state.foldPct,75);assert.match(a.state.aiMessages.at(-1).text,/Первый результат сохранён/);
+  a.state.aiMessages=[];calls=0;a.aiConfig.applyMode='confirm';
+  ctx.fetch=async()=>{calls++;return reply([t('set_fold',{percent:20})]);};
+  assert.equal(await a.sendAiMessage('Измени',[]),true);assert.equal(calls,1);assert.equal(a.state.foldPct,75);assert.ok(a.state.aiMessages.at(-1).actions);
+  console.log('PASS: opt-in two-step feedback, no extra call in default/confirm, combined undo, stale second response rejected');
+
 })().catch(e=>{console.error(e);process.exitCode=1;});
