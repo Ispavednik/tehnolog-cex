@@ -56,6 +56,7 @@ jobs:
           node tests/update.test.cjs
           node tests/composer.test.cjs
           node tests/composer-ui.test.cjs
+          node tests/project-drawing.test.cjs
       - name: Build unsigned release
         run: |
           set -euo pipefail
