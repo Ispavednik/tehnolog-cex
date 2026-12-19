@@ -1452,7 +1452,7 @@
         if(fp.kind!=='box'||fp.valid===false||!Number.isInteger(idx)||idx<0||idx>3)return null;
         const group=idx<2?0:2,dim=group===0?fp.dimW:fp.dimL;
         const section=computeLinearBending([fp.heights[group],dim,fp.heights[group+1]],[90,90],[1,1],t,Number(state.radius),effectiveK(state),state.dimMode);
-        return {section,group,idx:idx-group,width:group===0?fp.baseL:fp.baseW};
+        return {section,group,idx:idx-group,width:(group===0?fp.baseL:fp.baseW)-2*(fp.inset||0)};
       }
       function machinePose(fp,t,m,done,idx,f,width,flip=false) {
         if(fp.kind==='box'){
@@ -1517,7 +1517,7 @@
         }
         return {order:visit([]),checks,exhausted};
       }
-      function machineSignature(fp){return JSON.stringify([collisionSignature(fp),fp.kind==='box'?[fp.dimL,fp.dimW,fp.heights]:null,state.faceFeatures,state.machine,state.partWidth,state.machineFlips]);}
+      function machineSignature(fp){return JSON.stringify([collisionSignature(fp),fp.kind==='box'?[fp.dimL,fp.dimW,fp.heights,fp.inset]:null,state.faceFeatures,state.machine,state.partWidth,state.machineFlips]);}
       let machineFrameCache=null,machinePlayback=null,machineVariants=null;
       function isMachineFlipped(idx){return (state.machineFlips||[]).includes(idx);}
       function machineLibrary(){
@@ -1562,7 +1562,7 @@
         const choices=[['По порядку',asc],['В обратном порядке',desc],['С разных краёв',edges],['С правого края',other],['От центра',center]],seen=new Set();
         return choices.filter(([,a])=>{const k=a.join(',');if(seen.has(k))return false;seen.add(k);return true;}).map(([label,order])=>({label,order}));
       }
-      function machineVariantKey(fp){return JSON.stringify([state.profile,state.thickness,state.radius,effectiveK(state),fp.tangents,fp.angles,fp.dirs,fp.kind==='box'?[fp.dimL,fp.dimW,fp.heights]:null,state.faceFeatures,state.machine,state.partWidth,state.machineFlips]);}
+      function machineVariantKey(fp){return JSON.stringify([state.profile,state.thickness,state.radius,effectiveK(state),fp.tangents,fp.angles,fp.dirs,fp.kind==='box'?[fp.dimL,fp.dimW,fp.heights,fp.inset]:null,state.faceFeatures,state.machine,state.partWidth,state.machineFlips]);}
       function compareMachineVariants(fp,t,m,width,flips=[]){
         const ids=bendOrderFor(fp,[]),variants=machineVariantOrders(ids).map(v=>({...v,flips:flips.slice(),result:scanMachineOrder(fp,t,m,v.order,width,flips)}));
         if(ids.length>1){const alternate=ids.filter((_,i)=>i%2===1);if(alternate.join(',')!==flips.join(','))variants.push({label:'Попеременный разворот',order:ids,flips:alternate,result:scanMachineOrder(fp,t,m,ids,width,alternate)});}
@@ -1903,6 +1903,7 @@
       // Exact planar export only: no box corner-relief or press-tool claims.
       // App coordinates: X right, Y down. CAD: X right, Y up from lower left.
       function plateDxf(fp){
+        if(fp.kind==='box'&&fp.panelExport?.valid===true&&fp.valid===true)return plateDxf(fp.panelExport);
         if(!['plate','panel'].includes(fp.kind)||fp.valid!==true||!fp.face?.outline)throw Error('Экспорт доступен для проверенного плоского контура или развёртки полок');
         const panel=fp.kind==='panel',{L,W,outline:g}=fp.face,features=panel?flatFeatureMarks(fp):fp.face.features,rows=[],height=panel?fp.flatY:W;
         const put=(...values)=>rows.push(...values.map(v=>typeof v==='number'?String(Object.is(v,-0)?0:v):String(v)));
@@ -2024,16 +2025,26 @@
           const ba = Math.PI / 2 * rn;
           const sb = dimensionSetback(90,R,t,state.dimMode);
           const baseL=dimL-2*sb,baseW=dimW-2*sb,flanges=heights.map(h=>h-sb),arms=flanges.map(h=>h+ba),cuts=flanges.map(h=>h+ba/2);
-          const dimensions={bottom:[baseL,baseW]};BOX_FACES.forEach((name,i)=>dimensions[name]=[i<2?baseL:baseW,flanges[i]]);
+          const inset=state.box.cornerInset===undefined?0:state.box.cornerInset;
+          const dimensions={bottom:[baseL,baseW]};BOX_FACES.forEach((name,i)=>dimensions[name]=[(i<2?baseL:baseW)-2*inset,flanges[i]]);
           const {faces,error}=faceCollection(dimensions,state.faceFeatures),face=faces.bottom;
-          const valid=!error&&t>0&&heights.length===4&&[dimL,dimW,...heights].every(v=>Number.isFinite(v)&&v>0&&v<=100000)&&baseL>0&&baseW>0&&flanges.every(v=>v>=0);
+          let valid=!error&&outlineNumber(inset)&&2*inset<Math.min(baseL,baseW)&&t>0&&heights.length===4&&[dimL,dimW,...heights].every(v=>Number.isFinite(v)&&v>0&&v<=100000)&&baseL>0&&baseW>0&&flanges.every(v=>v>=0);
           const flatX=baseL+arms[2]+arms[3],flatY=baseW+arms[0]+arms[1];
           const outerSb=dimensionSetback(90,R,t,'outer'),outerHeights=flanges.map(h=>h+outerSb);
           const L=baseL+2*outerSb,W=baseW+2*outerSb,H=Math.max(...outerHeights);
-          return {kind:'box',valid,face,faces,invalidReason:error||'Дно или борт короче зоны гиба.',
+          let panelExport=null,reliefError='';
+          if(valid&&inset>0){
+            const edgeIds=[1,3,4,2],mapped=state.faceFeatures.map(f=>{
+              const i=BOX_FACES.indexOf(f.face);if(i<0)return {...f};
+              return {...f,face:edgeFaceName(edgeIds[i]),x:i===1||i===2?faces[f.face].L-f.x:f.x};
+            });
+            panelExport=computePanel({L:baseL,W:baseW,flanges:heights.map((height,i)=>({edge:edgeIds[i],height,angle:90,dir:1,insetStart:inset,insetEnd:inset}))},mapped,t,R,K,state.dimMode);
+            if(!panelExport.valid){valid=false;reliefError=panelExport.invalidReason;}
+          }
+          return {kind:'box',valid,face,faces,inset,panelExport,invalidReason:error||reliefError||'Дно, борт или угловой отступ недопустимы.',
             flatLength:valid?flatX:NaN,flatY,cut:cuts[0],arm:arms[0],L,W,H,ba,baseL,baseW,flange:flanges[0],dimL,dimW,dimH,heights,flanges,arms,cuts,
             bendLines:[cuts[2],flatX-cuts[3]],bendCount:4,
-            breakdown:'Заготовка '+fmt(flatX)+' × '+fmt(flatY)+' мм · угловые вырезы уточнить',
+            breakdown:'Заготовка '+fmt(flatX)+' × '+fmt(flatY)+' мм · '+(inset>0?'угловой отступ '+fmt(inset)+' мм':'угловые вырезы уточнить'),
             tool:valid?selectTool(R,t,Math.min(...outerHeights)):{ok:false,name:'Недопустимая геометрия',reason:'Проверьте дно, борта и вырезы.'}};
 
         }
@@ -2258,10 +2269,10 @@
         return Object.entries(fp.faces).flatMap(([name,face])=>face.features.map(f=>{
           let x,y,axis=f.axis;
           switch(name){
-            case 'yNeg':x=left+f.x;y=fp.flanges[0]-f.y;break;
-            case 'yPos':x=left+f.x;y=top+fp.baseW+fp.ba+f.y;break;
-            case 'xNeg':x=fp.flanges[2]-f.y;y=top+f.x;axis=axis==='x'?'y':'x';break;
-            case 'xPos':x=left+fp.baseL+fp.ba+f.y;y=top+f.x;axis=axis==='x'?'y':'x';break;
+            case 'yNeg':x=left+(fp.inset||0)+f.x;y=fp.flanges[0]-f.y;break;
+            case 'yPos':x=left+(fp.inset||0)+f.x;y=top+fp.baseW+fp.ba+f.y;break;
+            case 'xNeg':x=fp.flanges[2]-f.y;y=top+(fp.inset||0)+f.x;axis=axis==='x'?'y':'x';break;
+            case 'xPos':x=left+fp.baseL+fp.ba+f.y;y=top+(fp.inset||0)+f.x;axis=axis==='x'?'y':'x';break;
             default:x=left+f.x;y=top+f.y;
           }
           return {...f,x,y,...(f.kind==='slot'?{axis}:{})};
@@ -2308,6 +2319,7 @@
         return '<svg viewBox="0 0 560 275" xmlns="http://www.w3.org/2000/svg"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="rgba(56,189,248,.15)" stroke="#38bdf8" stroke-width="1.5"/><g stroke="#94a3b8" fill="none"><path d="M '+x+' '+(y+h+8)+' v12 h'+w+' v-12 M '+(x+w+8)+' '+y+' h12 v'+h+' h-12"/></g><g fill="#e2e8f0" font-size="12" text-anchor="middle"><text x="280" y="'+(y+h+35)+'">L '+fmt(fp.flatLength)+' мм</text><text x="'+(x+w+26)+'" y="'+(y+h/2)+'" transform="rotate(90 '+(x+w+26)+' '+(y+h/2)+')">H '+fmt(fp.H)+' мм</text><text x="280" y="266">Нейтральный диаметр '+fmt(fp.dNeutral)+' · без припуска на шов</text></g></svg>';
       }
       function renderBoxFlat(fp) {
+        if(fp.panelExport?.valid)return renderPanelBlueprint(fp.panelExport,true);
         const X=fp.flatLength,Y=fp.flatY,[at,ab,al,ar]=fp.arms,[ct,cb,cl,cr]=fp.cuts,sc=Math.min(440/X,230/Y),ox=(560-X*sc)/2,oy=28;
         const l=al,r=X-ar,t=at,b=Y-ab;
         const px=x=>(ox+x*sc).toFixed(2),py=y=>(oy+y*sc).toFixed(2);
@@ -2513,14 +2525,14 @@
             if(i===pts.length-2)quad([bpl,bpr,bmr,bml],'#c9d8df','#a4bbc7');
           }
         } else if (fp.kind === 'box') {
-          const L=fp.baseL/2,Wb=fp.baseW/2, factors=foldFactors(fp,ff);
+          const L=fp.baseL/2,Wb=fp.baseW/2, inset=fp.inset||0,factors=foldFactors(fp,ff);
           fixedRadius=Math.hypot(fp.flatLength/2+t*2,fp.flatY/2+t*2,Math.max(fp.H,t));
           quads.push(...faceMesh(fp.face,t));
           const walls=[
-            {x:0,z:-Wb,nx:0,nz:-1,ux:1,uz:0,half:L},
-            {x:0,z:Wb,nx:0,nz:1,ux:1,uz:0,half:L},
-            {x:-L,z:0,nx:-1,nz:0,ux:0,uz:1,half:Wb},
-            {x:L,z:0,nx:1,nz:0,ux:0,uz:1,half:Wb}
+            {x:0,z:-Wb,nx:0,nz:-1,ux:1,uz:0,half:L-inset},
+            {x:0,z:Wb,nx:0,nz:1,ux:1,uz:0,half:L-inset},
+            {x:-L,z:0,nx:-1,nz:0,ux:0,uz:1,half:Wb-inset},
+            {x:L,z:0,nx:1,nz:0,ux:0,uz:1,half:Wb-inset}
           ];
           walls.forEach((wall,i)=>{
             const section=boxBendSection(fp.ba,t,K,factors[i]),a=section.angle,end=section.points.at(-1).mid,flange=fp.flanges[i];
@@ -2737,7 +2749,7 @@
         }},
         set_dimensions:{rules:{
           segments:v=>Array.isArray(v)&&v.length>0&&v.length<=12&&v.every(agentPositive),
-          box:v=>agentFields(v,{L:agentPositive,W:agentPositive,H:agentPositive,heights:v=>Array.isArray(v)&&v.length===4&&v.every(agentPositive)})&&!(Object.hasOwn(v,'H')&&Object.hasOwn(v,'heights')),
+          box:v=>agentFields(v,{L:agentPositive,W:agentPositive,H:agentPositive,cornerInset:agentNum(0,100000),heights:v=>Array.isArray(v)&&v.length===4&&v.every(agentPositive)})&&!(Object.hasOwn(v,'H')&&Object.hasOwn(v,'heights')),
           plate:v=>agentFields(v,{L:agentPositive,W:agentPositive,outline:o=>!!o&&!plateOutlineGeometry({outline:o}).error})&&!(Object.hasOwn(v,'outline')&&(Object.hasOwn(v,'L')||Object.hasOwn(v,'W'))),
           cyl:v=>agentFields(v,{D:agentPositive,H:agentPositive,angle:agentNum(.001,360),dType:agentOne(['inner','outer'])}),
           cone:v=>agentFields(v,{D1:agentPositive,D2:agentPositive,H:agentPositive,dType:agentOne(['inner','outer'])})
@@ -2802,7 +2814,7 @@
           const keys=['segments','box','plate','cyl','cone'];if(Object.keys(args).some(k=>!keys.includes(k)))return act;
           const entries=Object.entries(args).filter(([,v])=>v!==null);
           if(entries.length===1){
-            const [key,value]=entries[0],allowed=key==='box'?['L','W','H','heights']:key==='plate'?['L','W','outline']:key==='cyl'?['D','H','angle','dType']:key==='cone'?['D1','D2','H','dType']:null;
+            const [key,value]=entries[0],allowed=key==='box'?['L','W','H','heights','cornerInset']:key==='plate'?['L','W','outline']:key==='cyl'?['D','H','angle','dType']:key==='cone'?['D1','D2','H','dType']:null;
             if(allowed&&value&&typeof value==='object'&&!Array.isArray(value)){
               const pairs=Object.entries(value).map(([k,v])=>[allowed.find(x=>x.toLowerCase()===k.toLowerCase())||k,v]);
               if(new Set(pairs.map(([k])=>k)).size!==pairs.length)return act;
@@ -2887,7 +2899,7 @@
       }
 
       function agentContract(){
-        return 'Допустимые ID профилей (точный регистр): '+PROFILES.map(p=>p.id).join(', ')+'. BOX — короб с четырьмя бортами 90°, не CUSTOM. field box: L — длина, W — ширина, H — высота борта, все мм. Для нового профиля задавай все необходимые размеры; не используй типовые размеры как данные чертежа. Пример пакета (только формат, НЕ размеры пользователя): {"actions":[{"tool":"set_profile","args":{"profile":"BOX"}},{"tool":"set_dimensions","args":{"box":{"L":100,"W":80,"H":15}}},{"tool":"switch_view","args":{"tab":"bending","cadMode":"3d"}},{"tool":"inspect_project","args":{}}]}. Для L/U/C/G/S/OMEGA set_dimensions: segments — полный массив длин полок в порядке профиля; для CUSTOM set_custom_bends: items [{len:30,angle:90,dir:1},{len:40,angle:0,dir:1}], последний угол 0, dir только 1 или -1. Для CYL cyl:{D,H,angle,dType}, для CONE cone:{D1,D2,H,dType}, dType inner/outer. Только числа JSON для размеров, только известные команды. Порядок: профиль, толщина/радиус/режим размеров при необходимости, размеры, вид, проверки. PLATE — плоская пластина, set_dimensions plate:{L,W} для прямоугольника; plate:{outline:{kind:"circle",diameter:100}} для круга; plate:{outline:{kind:"polygon",points:[{x:0,y:0},{x:80,y:0},{x:60,y:40},{x:0,y:60}]}} для простого замкнутого многоугольника (пример формата, не размеры проекта). Координаты в мм от минимальных X/Y, без повторения начальной точки, сторона замыкается автоматически. Геометрию и координаты отверстий проверяет ядро. Для PLATE и всех граней BOX есть set_face_features: items — полный список {kind:"hole",x,y,d} или {kind:"slot",x,y,d,length,axis:"x"|"y"}, мм от угла прямой зоны (face.L/face.W); length — полная длина паза, d — ширина. Не угадывай координаты. Для разных высот BOX задай box:{L,W,heights:[Y−,Y+,X−,X+]} (четыре числа в этом порядке, без H). У выреза поле face: bottom (по умолчанию), yNeg, yPos, xNeg, xPos; на борту x вдоль грани, y от касательной гиба к краю. Размеры граней см. faces. Для PLATE с прямыми рёбрами поддерживается set_panel_flanges {items:[{edge:1,height:15,angle:90,dir:1,insetStart:2,insetEnd:2}]}. edge — номер стороны от вершины i к следующей, основание задаётся по касательным к гибу; height по выбранному режиму наружный/внутренний; dir 1 вверх, -1 вниз; отступы от концов в мм, не угадывай. Вырезы на полке задаются face:"edge1" (номер ребра), x от начала полки вдоль ребра, y от касательной. Сложные последовательные гибы одной полки вне линейных шаблонов не поддерживаются. Отдельные детали и произвольные кривые пока не поддерживаются. Не говори, что проект построен или расчёт выполнен, пока приложение не подтвердило результат. Если данных достаточно и пользователь просит построить, вернуть пакет обязательно; если не хватает — конкретный вопрос, без обещания выполнения.';
+        return 'Допустимые ID профилей (точный регистр): '+PROFILES.map(p=>p.id).join(', ')+'. BOX — короб с четырьмя бортами 90°, не CUSTOM. field box: L — длина, W — ширина, H — высота борта, все мм. Необязательное box.cornerInset — отступ каждого борта от обоих углов основания вдоль ребра, мм; положительное значение позволяет проверить полный контур раскроя, не угадывай его. Для нового профиля задавай все необходимые размеры; не используй типовые размеры как данные чертежа. Пример пакета (только формат, НЕ размеры пользователя): {"actions":[{"tool":"set_profile","args":{"profile":"BOX"}},{"tool":"set_dimensions","args":{"box":{"L":100,"W":80,"H":15}}},{"tool":"switch_view","args":{"tab":"bending","cadMode":"3d"}},{"tool":"inspect_project","args":{}}]}. Для L/U/C/G/S/OMEGA set_dimensions: segments — полный массив длин полок в порядке профиля; для CUSTOM set_custom_bends: items [{len:30,angle:90,dir:1},{len:40,angle:0,dir:1}], последний угол 0, dir только 1 или -1. Для CYL cyl:{D,H,angle,dType}, для CONE cone:{D1,D2,H,dType}, dType inner/outer. Только числа JSON для размеров, только известные команды. Порядок: профиль, толщина/радиус/режим размеров при необходимости, размеры, вид, проверки. PLATE — плоская пластина, set_dimensions plate:{L,W} для прямоугольника; plate:{outline:{kind:"circle",diameter:100}} для круга; plate:{outline:{kind:"polygon",points:[{x:0,y:0},{x:80,y:0},{x:60,y:40},{x:0,y:60}]}} для простого замкнутого многоугольника (пример формата, не размеры проекта). Координаты в мм от минимальных X/Y, без повторения начальной точки, сторона замыкается автоматически. Геометрию и координаты отверстий проверяет ядро. Для PLATE и всех граней BOX есть set_face_features: items — полный список {kind:"hole",x,y,d} или {kind:"slot",x,y,d,length,axis:"x"|"y"}, мм от угла прямой зоны (face.L/face.W); length — полная длина паза, d — ширина. Не угадывай координаты. Для разных высот BOX задай box:{L,W,heights:[Y−,Y+,X−,X+]} (четыре числа в этом порядке, без H). У выреза поле face: bottom (по умолчанию), yNeg, yPos, xNeg, xPos; на борту x вдоль грани, y от касательной гиба к краю. Размеры граней см. faces. Для PLATE с прямыми рёбрами поддерживается set_panel_flanges {items:[{edge:1,height:15,angle:90,dir:1,insetStart:2,insetEnd:2}]}. edge — номер стороны от вершины i к следующей, основание задаётся по касательным к гибу; height по выбранному режиму наружный/внутренний; dir 1 вверх, -1 вниз; отступы от концов в мм, не угадывай. Вырезы на полке задаются face:"edge1" (номер ребра), x от начала полки вдоль ребра, y от касательной. Сложные последовательные гибы одной полки вне линейных шаблонов не поддерживаются. Отдельные детали и произвольные кривые пока не поддерживаются. Не говори, что проект построен или расчёт выполнен, пока приложение не подтвердило результат. Если данных достаточно и пользователь просит построить, вернуть пакет обязательно; если не хватает — конкретный вопрос, без обещания выполнения.';
       }
       function agentBuildIntent(q){
         return /(?:построй|постро[еи]ть|создай|создать|настрой|настроить|сделай|внеси|добавь|сгенерируй|делай уже|давай делай)/i.test(q)&&!/(?:расскажи|объясни) как/i.test(q);
@@ -3342,7 +3354,7 @@
         if (pDef.mode === 'box') {
           segWrap.innerHTML =
             stepperHtml('box-L', 'Длина дна L, мм', 'L', state.box.L, 5) +
-            stepperHtml('box-W', 'Ширина дна W, мм', 'W', state.box.W, 5) +
+            stepperHtml('box-W', 'Ширина дна W, мм', 'W', state.box.W, 5) +stepperHtml('box-corner','Отступ от углов, мм','c',state.box.cornerInset||0,.5)+
             '<div class="field" style="grid-column:span 2"><label>Борта<select id="box-height-mode" class="input-plain"><option value="equal"'+(!state.box.heights?' selected':'')+'>Одинаковые</option><option value="independent"'+(state.box.heights?' selected':'')+'>Разные высоты</option></select></label></div>'+
             (state.box.heights?BOX_FACES.map((name,i)=>stepperHtml('box-side-'+i,FACE_NAMES[name]+' H, мм','H',boxHeights(state.box)[i],1)).join(''):stepperHtml('box-H','Высота борта H, мм','H',state.box.H,2));
           return;
@@ -3497,7 +3509,7 @@
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
           ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
           : fp.breakdown;
-        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? 'Схема короба требует проверки угловых вырезов' : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
+        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? (fp.panelExport?.valid?'Оси на схеме · угловые отступы учтены':'Схема короба требует проверки угловых вырезов') : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
 
         const tEl = document.getElementById('tool-status');
         tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · по R/полке') : fp.tool.name;
@@ -3515,7 +3527,7 @@
         document.getElementById('fold-slider').disabled=foldDisabled;
         document.getElementById('fold-slider').value=state.foldPct;
         document.getElementById('fold-pct').textContent=foldDisabled?'—':fmt(state.foldPct,0)+'%';
-        document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Расчётная развёртка нейтральной поверхности':fp.kind==='box'?'Короб: толщина и радиусы показаны; углы и столкновения требуют проверки':fp.kind==='panel'?'Основание неподвижно · полки сгибаются':fp.kind==='plate'?'Пластина: вращение объёма':'Тяни пальцем для вращения';
+        document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Расчётная развёртка нейтральной поверхности':fp.kind==='box'?(fp.inset>0?'Короб: угловые отступы '+fmt(fp.inset)+' мм; столкновения не проверены':'Короб: толщина и радиусы показаны; угловые отступы не заданы'):fp.kind==='panel'?'Основание неподвижно · полки сгибаются':fp.kind==='plate'?'Пластина: вращение объёма':'Тяни пальцем для вращения';
         document.getElementById('prev-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
         document.getElementById('next-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
         document.getElementById('cad-toolbar').hidden=state.cadMode!=='2d';
@@ -3544,7 +3556,7 @@
         document.getElementById('flat-mark-edge').value=state.flatMarkEdge;document.getElementById('flat-mark-edge').disabled=fp.kind==='panel';
         document.getElementById('flat-preview').innerHTML = renderFlatSvg(fp);
         document.getElementById('flat-mark-values').innerHTML=renderFlatValues(fp);
-        document.getElementById('plate-export-wrap').hidden=!(['plate','panel'].includes(fp.kind)&&fp.valid);
+        document.getElementById('plate-export-wrap').hidden=!(fp.valid&&(['plate','panel'].includes(fp.kind)||fp.kind==='box'&&fp.panelExport?.valid));
 
         // Dim mode buttons
         document.querySelectorAll('[data-dimmode]').forEach(function (b) {
@@ -3993,6 +4005,7 @@
           else if(id==='plate-W')state.plate.W=Math.max(1,num);
           else if (id === 'box-L') state.box.L = Math.max(1, num);
           else if (id === 'box-W') state.box.W = Math.max(1, num);
+          else if(id==='box-corner')state.box.cornerInset=Math.max(0,Math.min(100000,num));
           else if (id === 'box-H') state.box.H = Math.max(1, num);
           else if (/^box-side-[0-3]$/.test(id)&&Array.isArray(state.box.heights))state.box.heights[Number(id.slice(-1))]=Math.max(1,num);
           else if (id === 'cyl-D') state.cyl.D = Math.max(1, num);
