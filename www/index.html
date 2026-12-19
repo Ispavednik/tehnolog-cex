@@ -2543,7 +2543,7 @@
         if(contents.at(-1)?.role==='user')contents.at(-1).parts.push(...parts);else contents.push({role:'user',parts});
         return contents;
       }
-      async function sendAiMessage(userText,attachments) {
+      async function sendAiMessage(userText,attachments,onAccepted) {
         const q=(userText||'').trim(), items=attachments||[], C=window.TechnoComposer,D=window.TechnoDrawing;
         if(!state.aiEnabled||!q)return false;
         if(state.aiMessages.some(m=>m.pending)){showToast('Дождитесь ответа агента');return false;}
@@ -2555,6 +2555,7 @@
         const history=state.aiMessages.filter(m=>!m.pending&&!m.failed&&['user','assistant'].includes(m.role)).slice(-12).map(m=>({role:m.role,content:(String(m.text)+(Array.isArray(m.results)?'\nЛокальные результаты: '+m.results.map(r=>r.text).join('\n'):'')).slice(0,6000)}));
         const userIdx=state.aiMessages.push({role:'user',text:q+(items.length?'\nВложения: '+items.map(a=>a.name).join(', '):'')})-1;
         const timeout=agentTimeoutSeconds(cfg),pendingIdx=state.aiMessages.push({role:'assistant',text:(drawing.photo?'Читаю чертёж':projectContext?'Готовлю ответ по проекту':'Ожидаю ответ модели')+'… · до '+timeout+' с',pending:true})-1;
+        if(typeof onAccepted==='function')onAccepted();
         renderAiMessages();
         const sysPrompt=agentSystemPrompt(cfg,kind,drawing);
         const ctrl=new AbortController(),run={ctrl,cancelled:false,timedOut:false,timeout};activeAiRequest=run;
@@ -2870,6 +2871,7 @@
         }).join('\n');
       }
       function renderAiMessages() {
+        persistWorkspace(true);
         const wrap = document.getElementById('ai-messages');
         document.getElementById('ai-stop-request').hidden=!state.aiMessages.some(m=>m.pending);
         const journal=document.getElementById('ai-journal-list');if(journal)journal.textContent=(state.agentJournal||[]).map(x=>x.time+' · '+x.text).join('\n')||'Нет действий';
@@ -3031,10 +3033,51 @@
 
       /* ================= 11. PROJECTS STORAGE ================= */
       const PROJ_KEY = 'tehnolog_ceh_projects_v2';
+      const WORKSPACE_KEY = 'tehnolog_ceh_workspace_v1';
+      let workspaceWriteWarning=false;
+      // Never persist a live network request or automatically repeat it on restart.
+      function durableMessages(messages){
+        return (Array.isArray(messages)?messages:[]).filter(m=>m&&typeof m.text==='string'&&['user','assistant'].includes(m.role))
+          .map(m=>m.pending?{role:'assistant',text:'Ответ не завершён на момент сохранения. При необходимости повторите запрос.',failed:true}:m);
+      }
+      function workspaceSnapshot(current){
+        const {undoSnapshot,undoBase,...rest}=current;
+        return {...rest,aiMessages:durableMessages(current.aiMessages)};
+      }
+      function restoreWorkspace(){
+        try{
+          const raw=StorageSafe.get(WORKSPACE_KEY);
+          if(!raw)return null;
+          const saved=JSON.parse(raw);
+          if(saved.schema!==1||!saved.state||typeof saved.state!=='object'||Array.isArray(saved.state))return null;
+          return restoreProject(saved.state);
+        }catch(_){return null;}
+      }
+      function persistWorkspace(syncSavedChat=false){
+        let ok=false;
+        try{
+          const snapshot=workspaceSnapshot(state);
+          ok=StorageSafe.set(WORKSPACE_KEY,JSON.stringify({schema:1,state:snapshot}));
+          if(syncSavedChat&&state.projectId){
+            const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
+            if(entry){
+              const chat=snapshot.aiMessages,draft=snapshot.aiDraft,journal=snapshot.agentJournal;
+              if(JSON.stringify([entry.state.aiMessages,entry.state.aiDraft,entry.state.agentJournal])!==JSON.stringify([chat,draft,journal])){
+                Object.assign(entry.state,{aiMessages:chat,aiDraft:draft,agentJournal:journal});
+                // Only sync chat metadata; manually saved geometry and drawing stay intact.
+                ok=StorageSafe.set(PROJ_KEY,JSON.stringify(list))&&ok;
+              }
+            }
+          }
+        }catch(_){ok=false;}
+        if(!ok&&!workspaceWriteWarning){workspaceWriteWarning=true;showToast('Не удалось сохранить историю. Проверьте свободное место и экспортируйте проекты.');}
+        else if(ok)workspaceWriteWarning=false;
+        return ok;
+      }
 
 
       function loadProjects() {
-        try { const raw = StorageSafe.get(PROJ_KEY); return raw ? JSON.parse(raw) : []; } catch (e) { return []; }
+        try { const raw = StorageSafe.get(PROJ_KEY),list=raw?JSON.parse(raw):[]; return Array.isArray(list)?list:[]; } catch (e) { return []; }
       }
       function saveProjects(arr) {
         if(!StorageSafe.set(PROJ_KEY,JSON.stringify(arr))){showToast('Не удалось сохранить: память заполнена. Экспортируйте проекты.');return false;}
@@ -3185,11 +3228,12 @@
         document.getElementById('reset-btn').addEventListener('click', function () {
           if(composer)composer.cancelVoice();
           const keepAi = state.aiEnabled;
-          cancelAiRequest();state = createDefaultState();document.getElementById('acc-shape').hidden=true;
+          persistWorkspace(true);cancelAiRequest();state = createDefaultState();document.getElementById('acc-shape').hidden=true;
           if(composer)composer.resetProject('');
           state.aiEnabled = keepAi;
           syncInputsFromState();
           renderAll();
+          renderAiMessages();
           showToast('Параметры сброшены');
         });
 
@@ -3657,14 +3701,16 @@
           if(!aiField('ai-config-panel').hidden)return;
           if(!modelSavePromise){modelSavePromise=persistCurrentModel();try{await modelSavePromise;}finally{modelSavePromise=null;}}
         });
-        composer=window.bindTechnoComposer({onDraft:text=>{state.aiDraft=text;},send:async function(text,files){
+        composer=window.bindTechnoComposer({onDraft:text=>{state.aiDraft=text;persistWorkspace();},send:async function(text,files,onAccepted){
+          const requestProject=state;
           if(!state.aiEnabled||!state.aiDrawerOpen){showToast('Откройте панель ИИ');return false;}
           if(!document.getElementById('ai-config-panel').hidden){showToast('Сначала сохраните настройки ИИ');return false;}
           if(modelSavePromise&&!await modelSavePromise)return false;
           if(connectionBusy||!connections){showToast('Дождитесь сохранения настроек ИИ');return false;}
           if(!await persistCurrentModel())return false;
           if(!aiConfig.model||!aiConfig.apiKey){showToast('Настройте API и модель');return false;}
-          return sendAiMessage(text,files);
+          if(state!==requestProject)return false;
+          return sendAiMessage(text,files,onAccepted);
         }});
         document.querySelectorAll('[data-aiprompt]').forEach(function(b){b.addEventListener('click',()=>composer.stagePrompt(b.getAttribute('data-aiprompt')));});
         aiField('ai-build-drawing').addEventListener('click',()=>{
@@ -3729,12 +3775,13 @@
             id: state.projectId || ('p_' + Date.now()),
             name: name,
             date: new Date().toLocaleDateString('ru-RU'),
-            state: JSON.parse(JSON.stringify({...state,aiMessages:state.aiMessages.filter(m=>!m.pending)}))
+            state: JSON.parse(JSON.stringify(workspaceSnapshot(state)))
           };
           state.projectId = entry.id;entry.state.projectId=entry.id;
           const idx = list.findIndex(function (x) { return x.id === entry.id; });
           if (idx >= 0) list[idx] = entry; else list.unshift(entry);
           if(!saveProjects(list))return;
+          persistWorkspace(true);
           renderProjectsModal();
           renderAll();
           showToast('Проект «' + name + '» сохранён');
@@ -3742,6 +3789,7 @@
         document.getElementById('projects-list').addEventListener('click', function (e) {
           const lb = e.target.closest('[data-loadproj]');
           if (lb) {
+            persistWorkspace(true);
             const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
             if (found) {
               if(composer)composer.cancelVoice();
@@ -3758,7 +3806,7 @@
           const db = e.target.closest('[data-delproj]');
           if (db) {
             const next = loadProjects().filter(function (x) { return x.id !== db.getAttribute('data-delproj'); });
-            if(saveProjects(next))renderProjectsModal();
+            if(saveProjects(next)){if(state.projectId===db.getAttribute('data-delproj')){state.projectId=null;persistWorkspace();}renderProjectsModal();}
           }
         });
         document.getElementById('export-json-btn').addEventListener('click', function () {
@@ -3785,6 +3833,8 @@
           e.target.value = '';
         });
 
+        window.addEventListener('pagehide',()=>persistWorkspace(true));
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persistWorkspace(true);});
         window.addEventListener('resize', function () {
           if (state.cadMode !== '2d') render3DCanvas(computeCurrentProject());
         });
@@ -3792,6 +3842,7 @@
 
       async function init() {
         try {
+          state=restoreWorkspace()||state;
           // Populate ISO 286 selects
           document.getElementById('tol-hole').innerHTML = Object.keys(HOLE_FUNDS).map(function (k) {
             return '<option value="' + k + '"' + (k === state.tol.hole ? ' selected' : '') + '>' + k + '</option>';
@@ -3803,6 +3854,8 @@
           await loadAiConfig();
           document.getElementById('projects-count').textContent = String(loadProjects().length);
           bindEvents();
+          if(composer)composer.resetProject(state.aiDraft);
+          document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;
           syncInputsFromState();
           renderAll();
           renderAiMessages();
