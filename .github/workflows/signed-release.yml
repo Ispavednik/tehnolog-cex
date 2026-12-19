@@ -1,0 +1,102 @@
+name: Signed Technocekh release
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        required: true
+        type: choice
+        options: [test, stable]
+        default: test
+      notes:
+        description: Release notes
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: technocekh-signed-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate release inputs and signing setup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+          KEYSTORE_B64: ${{ secrets.TECHNO_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.TECHNO_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.TECHNO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TECHNO_KEY_ALIAS }}
+          CERT_PIN: ${{ vars.TECHNO_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ "$CHANNEL" = stable ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo 'Stable releases are permitted only on main'; exit 1
+          fi
+          test -n "$KEYSTORE_B64" && test -n "$KS_PASS" && test -n "$KEY_PASS" && test -n "$KEY_ALIAS"
+          printf '%s' "$CERT_PIN" | grep -Eq '^[a-f0-9]{64}$'
+          node -e 'const U=require("./www/update-core.js"),v=require("./version.json");if(!U.validCode(v.versionCode)||!U.validVersionName(v.versionName)||v.packageName!==U.PKG||!process.env.RELEASE_NOTES.trim()||process.env.RELEASE_NOTES.length>4000)process.exit(1)'
+          gh release list --limit 100 --json tagName > "$RUNNER_TEMP/techno-releases.json"
+          node -e 'const U=require("./www/update-core.js"),v=require("./version.json"),r=require(process.argv[1]);if(r.some(x=>{const t=U.tagInfo(x.tagName);return t&&t.versionCode>=v.versionCode}))throw Error("versionCode must exceed all recent published signed releases")' "$RUNNER_TEMP/techno-releases.json"
+          printf '%s' "$RELEASE_NOTES" > "$RUNNER_TEMP/techno-notes.txt"
+      - name: Verify source
+        run: |
+          node tests/compact-ui.test.cjs
+          node tests/update.test.cjs
+      - name: Build unsigned release
+        run: |
+          set -euo pipefail
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          "$SDKMANAGER" 'platforms;android-34' 'build-tools;34.0.0'
+          npm install
+          npx cap add android
+          node scripts/prepare-android.cjs
+          npx cap sync android
+          chmod +x android/gradlew
+          (cd android && ./gradlew assembleRelease)
+      - name: Sign verify and generate manifest
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          KEYSTORE_B64: ${{ secrets.TECHNO_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.TECHNO_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.TECHNO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TECHNO_KEY_ALIAS }}
+          CERT_PIN: ${{ vars.TECHNO_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KS="$RUNNER_TEMP/techno-signing.jks"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          mkdir -p dist
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/techno-aligned.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out dist/app-release.apk "$RUNNER_TEMP/techno-aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs dist/app-release.apk > "$RUNNER_TEMP/techno-cert.txt"
+          CERT=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/techno-cert.txt")
+          test "$CERT" = "$CERT_PIN"
+          "$BT/aapt" dump badging dist/app-release.apk > "$RUNNER_TEMP/techno-badging.txt"
+          node -e 'const fs=require("fs"),v=require("./version.json"),s=fs.readFileSync(process.argv[1],"utf8"),m=s.match(/^package: name=.(.*?)..*?versionCode=.(\d+)..*?versionName=.(.*?)..*$/m);if(!m||m[1]!==v.packageName||Number(m[2])!==v.versionCode||m[3]!==v.versionName||/^application-debuggable/m.test(s))throw Error("APK metadata mismatch")' "$RUNNER_TEMP/techno-badging.txt"
+          node scripts/release-metadata.cjs dist/app-release.apk "$CHANNEL" "$CERT" dist/update.json "$RUNNER_TEMP/techno-notes.txt"
+      - name: Publish immutable version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          TAG=$(node -e 'const u=require("./www/update-core.js"),v=require("./version.json");console.log(u.tagFor(v.versionName,v.versionCode,process.env.CHANNEL))')
+          if gh release view "$TAG" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
+          FLAGS=(--target "$GITHUB_SHA" --title "ТехноЦех $TAG" --notes-file "$RUNNER_TEMP/techno-notes.txt")
+          if [ "$CHANNEL" = test ]; then FLAGS+=(--prerelease); fi
+          gh release create "$TAG" dist/app-release.apk dist/update.json "${FLAGS[@]}"
