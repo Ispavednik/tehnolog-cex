@@ -302,7 +302,7 @@
       padding: 4px 8px env(safe-area-inset-bottom, 0px);
       background: rgba(15,19,27,.96); backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 2px;
     }
     .nav-btn {
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -402,6 +402,28 @@
     #update-indicator{color:var(--green);font-size:12px;line-height:1}
     #update-notes{white-space:pre-wrap;overflow-wrap:anywhere}
     #update-progress{width:100%;accent-color:var(--cyan)}
+    .cad-toolbar{display:flex;gap:4px;padding:5px;align-items:center;justify-content:space-between}
+    .cad-toolbar .btn{padding:0 4px;min-width:32px;min-height:32px;flex:1;font-size:19px}
+    .cad-toolbar .btn.active{color:var(--cyan-hi);background:rgba(6,182,212,.2);border-color:var(--cyan)}
+    .cad-toolbar svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8}
+    .cad-stage{min-height:0}
+    #section-preview{height:210px;touch-action:pan-y}
+    #section-preview.sketch-input{touch-action:none;cursor:crosshair}
+    #section-preview svg{height:100%;width:100%}
+    #cad-forms{position:absolute;right:6px;top:4px;z-index:5}
+    #cad-forms summary{list-style:none;min-height:28px;padding:3px 7px;font-size:12px}
+    #cad-forms summary::-webkit-details-marker{display:none}
+    #cad-forms .profiles-grid{position:absolute;right:0;top:100%;width:min(290px,80vw);padding:6px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;grid-template-columns:repeat(3,minmax(0,1fr));box-shadow:0 8px 18px #0008}
+    .cad-meta-bar{padding-right:86px;min-height:29px;gap:3px;font-size:10px}
+    #sketch-status{font-size:11px;padding:2px 8px 5px;min-height:18px}
+    #view3d-wrap{height:235px;min-height:0}
+    #canvas-3d{min-height:0;flex:1}
+    .cad-primary.cad-expanded{position:fixed;inset:0;z-index:59;display:flex;flex-direction:column}
+    .cad-expanded .cad-stage{flex:1;min-height:0}
+    .cad-expanded #section-preview,.cad-expanded #view3d-wrap{height:auto;flex:1;min-height:0}
+    .nav-btn{min-width:0;padding-left:0;padding-right:0;font-size:10px}
+    #view-simulation .machine-card{margin-top:8px}
+    @media(min-width:920px){.bend-layout{grid-template-columns:1fr}.bend-layout .cad-col,.bend-layout .settings-col{display:contents}.cad-primary{order:1}.shape-card{order:2}.sheet-card{order:3}.flat-card{order:4}.tool-card{order:5}.bend-layout .ai-drawer{order:7}}
     /* Modals & Toast */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 60;
@@ -463,20 +485,30 @@
         <div class="cad-col">
           <div class="card cad-primary">
             <div class="card-head">
-              <div class="card-title" id="cad-profile-title">C-профиль (полки внутрь)</div>
+              <div class="card-title" id="cad-profile-title">Конструктор детали</div>
               <div class="seg-tabs" role="tablist">
                 <button type="button" class="seg-tab active" data-cadmode="2d">2D Чертёж</button>
                 <button type="button" class="seg-tab" data-cadmode="3d">3D Вид</button>
               </div>
             </div>
 
+            <div id="cad-toolbar" class="cad-toolbar" role="toolbar" aria-label="Инструменты конструктора">
+              <button type="button" class="btn active" data-sketch-tool="select" aria-label="Выделение" title="Выделение">↖</button>
+              <button type="button" class="btn" data-sketch-tool="line" aria-label="Линия" title="Линия"><svg viewBox="0 0 24 24"><path d="M4 20L20 4"/></svg></button>
+              <button type="button" class="btn" data-sketch-tool="rect" aria-label="Прямоугольник" title="Прямоугольник"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12"/></svg></button>
+              <button type="button" class="btn" data-sketch-tool="circle" aria-label="Окружность" title="Окружность"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+              <button type="button" class="btn" id="sketch-undo" aria-label="Шаг назад" title="Шаг назад">↶</button>
+              <button type="button" class="btn" id="sketch-clear" aria-label="Очистить поле" title="Очистить поле"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10v7m4-7v7"/></svg></button>
+              <button type="button" class="btn" id="sketch-expand" aria-label="Увеличить рабочее поле" title="Увеличить поле">⛶</button>
+            </div>
             <div class="cad-stage">
+              <details id="cad-forms"><summary class="btn">Формы ▾</summary><div class="profiles-grid" id="profiles-grid"></div></details>
               <div class="cad-meta-bar">
                 <span class="mono" id="cad-params-meta">t=2.00 · R=2.50 · K=0.40</span>
                 <span class="mono" id="active-bend">Гиб 1 из 4</span>
               </div>
 
-              <div id="section-preview"></div>
+              <div id="section-preview"></div><div id="sketch-status" class="muted" role="status"></div>
 
               <div id="view3d-wrap" hidden>
                 <canvas id="canvas-3d"></canvas>
@@ -489,12 +521,12 @@
               </div>
             </div>
 
-            <div class="cad-footer">
+            <div class="cad-footer" id="cad-step-footer" hidden>
               <div class="step-controls">
-                <button type="button" class="btn" id="prev-step">← Предыдущий гиб</button>
-                <button type="button" class="btn btn-primary" id="next-step">Следующий гиб →</button>
+                <button type="button" class="btn" id="prev-step">← Гиб</button>
+                <button type="button" class="btn btn-primary" id="next-step">Гиб →</button>
               </div>
-              <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-end;"><button type="button" class="btn" id="check-trajectory-btn">Проверить столкновения</button><div id="collision-status" class="collision-badge" role="status">Станок и оснастка не проверены</div></div>
+
             </div>
             
           </div>
@@ -561,13 +593,7 @@
   </aside>
 
           <div class="card flat-card">
-            <div class="card-head">
-              <div class="flat-head-kpi">
-                <span class="card-title">Развёртка</span>
-                <span class="flat-big mono">L = <span id="flat-length">164.73</span> мм</span>
-              </div>
-              <span class="mono muted" id="flat-breakdown" style="font-size:12px;">Прямые 144.00 + дуги 20.73 мм</span>
-            </div>
+            <div class="card-head"><span class="card-title">Разметка заготовки</span></div>
             <div id="flat-mark-controls" style="padding:8px 10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <label class="muted" for="flat-mark-mode" style="font-size:12px;">Разметка</label>
               <select class="input-plain" id="flat-mark-mode" style="width:auto;flex:1;">
@@ -580,52 +606,20 @@
             </div>
             <div id="flat-preview" style="padding:8px 10px 4px;overflow-x:auto;"></div>
             <div id="flat-mark-values" style="padding:0 10px 8px;"></div>
+            <div class="card-head">
+              <div class="flat-head-kpi">
+                <span class="card-title">Развёртка</span>
+                <span class="flat-big mono">L = <span id="flat-length">164.73</span> мм</span>
+              </div>
+              <span class="mono muted" id="flat-breakdown" style="font-size:12px;">Прямые 144.00 + дуги 20.73 мм</span>
+            </div>
             <div class="bend-lines-strip">
               <span>Линии гиба:</span>
               <span class="mono" id="bend-lines">14.59 · 49.78 · 114.96 · 150.14 мм</span>
               <span id="tool-status" class="chip chip-ok" style="margin-left:auto;">P12/V12 · по R/полке</span>
             </div>
           </div>
-          <div class="card machine-card"><details id="machine-panel" style="padding:10px;border-top:1px solid #334155;">
-              <summary style="font-weight:700;cursor:pointer">Симуляция листогиба</summary>
-              <div style="font-size:12px;color:#fbbf24;margin:8px 0;">Расчётная 2D-модель, не разрешение на работу станка. Укажите реальные размеры; исходные шаблоны условные.</div>
-              <div class="field"><label class="field-label" for="machine-stage">Операция гибки</label><select id="machine-stage" class="input-plain"></select></div>
-              <div id="machine-svg"></div>
-              <div id="machine-status" role="status" style="font-size:12px;line-height:1.5;color:#fbbf24"></div>
-              <label for="machine-progress" class="mono" style="font-size:12px;">Ход гиба: <strong id="machine-progress-label">0%</strong></label>
-              <input id="machine-progress" type="range" min="0" max="100" value="0" style="width:100%">
-              <div class="row-gap" style="flex-wrap:wrap;margin:6px 0">
-                <button type="button" class="btn" id="machine-prev" aria-label="Предыдущая операция">‹</button>
-                <button type="button" class="btn btn-primary" id="machine-play">▶ Пуск</button>
-                <button type="button" class="btn" id="machine-reset" aria-label="Вернуть операцию в начало">↺</button>
-                <button type="button" class="btn" id="machine-next" aria-label="Следующая операция">›</button>
-                <button type="button" class="btn" id="machine-scan">Проверить все</button>
-              </div>
-              <div id="machine-result" role="status" style="font-size:12px;line-height:1.5;margin:6px 0"></div>
-              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Карта операций</summary><div id="machine-report" style="font-size:12px;line-height:1.5"></div></details>
-              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Оснастка и размеры станка</summary>
-              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0"><select id="machine-library" class="input-plain" aria-label="Сохранённая оснастка"></select><button type="button" class="btn" id="machine-load">Загрузить</button><button type="button" class="btn" id="machine-delete">Удалить</button></div>
-              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0"><input id="machine-name" class="input-plain" aria-label="Название оснастки" maxlength="60" placeholder="Название оснастки"><button type="button" class="btn" id="machine-save">Сохранить</button></div>
-              <div id="machine-config" class="form-grid">
-                <div class="field"><label class="field-label" for="machine-preset">Шаблон оснастки</label><select id="machine-preset" class="input-plain"><option value="straight">Прямой пуансон</option><option value="goose">Гусеобразный пуансон</option></select></div>
-                <div class="field"><label class="field-label" for="machine-v">Раскрытие V, мм</label><input class="input-plain" id="machine-v" type="number" min="1" step="0.5"></div>
-                <div class="field"><label class="field-label" for="machine-dieAngle">Угол V, °</label><input class="input-plain" id="machine-dieAngle" type="number" step="1"></div>
-                <div class="field"><label class="field-label" for="machine-dieWidth">Ширина матрицы, мм</label><input class="input-plain" id="machine-dieWidth" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-dieHeight">Высота матрицы, мм</label><input class="input-plain" id="machine-dieHeight" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-punchRadius">Радиус носика, мм</label><input class="input-plain" id="machine-punchRadius" type="number" step="0.1"></div>
-                <div class="field"><label class="field-label" for="machine-punchAngle">Угол пуансона, °</label><input class="input-plain" id="machine-punchAngle" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-punchWidth">Ширина корпуса, мм</label><input class="input-plain" id="machine-punchWidth" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-punchHeight">Высота пуансона, мм</label><input class="input-plain" id="machine-punchHeight" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-relief">Смещение шейки, мм</label><input class="input-plain" id="machine-relief" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-throat">Зев до задней стенки, мм</label><input class="input-plain" id="machine-throat" type="number"></div>
-                <div class="field"><label class="field-label" for="machine-length">Рабочая длина инструмента, мм</label><input class="input-plain" id="machine-length" type="number"></div>
-              </div>
-              </details>
-              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Порядок гибов</summary>
-              <div class="field" style="margin-top:8px"><label class="field-label" for="machine-order">Номера гибов через запятую</label><input id="machine-order" class="input-plain" type="text" inputmode="text" placeholder="1, 2, 3"></div>
-              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn" id="machine-order-apply">Применить порядок</button><button type="button" class="btn" id="machine-auto-order">Подобрать порядок</button></div>
-              </details>
-            </details></div>
+
         </div>
 
         <!-- Right / Bottom: Collapsible Accordions -->
@@ -633,10 +627,10 @@
           <!-- Accordion 1: Shape & Dimensions -->
           <div class="card shape-card">
             <button type="button" class="acc-btn" data-acc="acc-shape">
-              <span>1. Форма и размеры</span>
+              <span>Размеры детали</span>
               <span class="acc-summary" id="acc-shape-summary">C-профиль ▾</span>
             </button>
-            <div class="acc-body" id="acc-shape">
+            <div class="acc-body" id="acc-shape" hidden>
               <!-- Hidden select kept for agreed #profile selector -->
               <select id="profile" hidden>
                 <option value="C">C</option><option value="L">L</option><option value="U">U</option>
@@ -644,8 +638,6 @@
                 <option value="BOX">BOX</option><option value="CYL">CYL</option><option value="CONE">CONE</option>
                 <option value="CUSTOM">CUSTOM</option>
               </select>
-
-              <div class="profiles-grid" id="profiles-grid"></div>
 
               <div class="row-between" id="dim-mode-wrap">
                 <span class="muted" style="font-size:12px;">Размеры заданы как:</span>
@@ -655,7 +647,7 @@
                 </div>
               </div>
 
-              <div id="segments-container" class="form-grid"></div>
+              <div id="segments-container" class="form-grid"></div><div id="sketch-convert" hidden style="display:grid;gap:6px;margin-top:6px"></div>
 
               <div id="custom-constructor" hidden style="display:flex;flex-direction:column;gap:6px;">
                 <div class="row-between">
@@ -670,7 +662,7 @@
           <!-- Accordion 2: Sheet, Radius, Width -->
           <div class="card sheet-card">
             <button type="button" class="acc-btn" data-acc="acc-sheet">
-              <span>2. Лист, радиус и ширина</span>
+              <span>Материал и K-фактор</span>
               <span class="acc-summary" id="acc-sheet-summary">t=2 · R=2.5 · K=0.4 ▾</span>
             </button>
             <div class="acc-body" id="acc-sheet" hidden>
@@ -682,7 +674,7 @@
                   <option value="aluminum">Алюминий</option>
                 </select>
                 <label class="field-label" for="k-mode">Режим K-фактора</label>
-                <select id="k-mode" class="input-plain"><option value="manual">Ручной / калиброванный</option><option value="auto">Авто (справочная оценка)</option></select>
+                <select id="k-mode" class="input-plain"><option value="manual">Ручной / калиброванный</option><option value="auto">По материалу (справочный шаблон)</option></select>
               </div>
               <div class="form-grid">
                 <div class="field">
@@ -740,7 +732,7 @@
           <!-- Accordion 3: Tooling & Blueprint Photo -->
           <div class="card tool-card">
             <button type="button" class="acc-btn" data-acc="acc-tool">
-              <span>3. Инструмент и фото чертежа</span>
+              <span>Инструмент и чертёж проекта</span>
               <span class="acc-summary" id="acc-tool-summary">P12/V12 ▾</span>
             </button>
             <div class="acc-body" id="acc-tool" hidden>
@@ -781,6 +773,50 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section id="view-simulation" hidden>
+      <div class="card" style="padding:10px;margin-bottom:8px"><div class="row-between"><strong>Симуляция детали</strong><button class="btn" id="simulation-back" type="button">К чертежу</button></div><div id="simulation-project" class="muted" style="font-size:12px;margin:6px 0"></div><button type="button" class="btn" id="check-trajectory-btn">Проверить столкновения полок</button><div id="collision-status" class="collision-badge" role="status" style="margin-top:6px">Станок не проверен</div></div>
+          <div class="card machine-card"><details id="machine-panel" open style="padding:10px;border-top:1px solid #334155;">
+              <summary style="font-weight:700;cursor:pointer">Симуляция листогиба</summary>
+              <div style="font-size:12px;color:#fbbf24;margin:8px 0;">Расчётная 2D-модель, не разрешение на работу станка. Укажите реальные размеры; исходные шаблоны условные.</div>
+              <div class="field"><label class="field-label" for="machine-stage">Операция гибки</label><select id="machine-stage" class="input-plain"></select></div>
+              <div id="machine-svg"></div>
+              <div id="machine-status" role="status" style="font-size:12px;line-height:1.5;color:#fbbf24"></div>
+              <label for="machine-progress" class="mono" style="font-size:12px;">Ход гиба: <strong id="machine-progress-label">0%</strong></label>
+              <input id="machine-progress" type="range" min="0" max="100" value="0" style="width:100%">
+              <div class="row-gap" style="flex-wrap:wrap;margin:6px 0">
+                <button type="button" class="btn" id="machine-prev" aria-label="Предыдущая операция">‹</button>
+                <button type="button" class="btn btn-primary" id="machine-play">▶ Пуск</button>
+                <button type="button" class="btn" id="machine-reset" aria-label="Вернуть операцию в начало">↺</button>
+                <button type="button" class="btn" id="machine-next" aria-label="Следующая операция">›</button>
+                <button type="button" class="btn" id="machine-scan">Проверить все</button>
+              </div>
+              <div id="machine-result" role="status" style="font-size:12px;line-height:1.5;margin:6px 0"></div>
+              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Карта операций</summary><div id="machine-report" style="font-size:12px;line-height:1.5"></div></details>
+              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Оснастка и размеры станка</summary>
+              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0"><select id="machine-library" class="input-plain" aria-label="Сохранённая оснастка"></select><button type="button" class="btn" id="machine-load">Загрузить</button><button type="button" class="btn" id="machine-delete">Удалить</button></div>
+              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0"><input id="machine-name" class="input-plain" aria-label="Название оснастки" maxlength="60" placeholder="Название оснастки"><button type="button" class="btn" id="machine-save">Сохранить</button></div>
+              <div id="machine-config" class="form-grid">
+                <div class="field"><label class="field-label" for="machine-preset">Шаблон оснастки</label><select id="machine-preset" class="input-plain"><option value="straight">Прямой пуансон</option><option value="goose">Гусеобразный пуансон</option></select></div>
+                <div class="field"><label class="field-label" for="machine-v">Раскрытие V, мм</label><input class="input-plain" id="machine-v" type="number" min="1" step="0.5"></div>
+                <div class="field"><label class="field-label" for="machine-dieAngle">Угол V, °</label><input class="input-plain" id="machine-dieAngle" type="number" step="1"></div>
+                <div class="field"><label class="field-label" for="machine-dieWidth">Ширина матрицы, мм</label><input class="input-plain" id="machine-dieWidth" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-dieHeight">Высота матрицы, мм</label><input class="input-plain" id="machine-dieHeight" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-punchRadius">Радиус носика, мм</label><input class="input-plain" id="machine-punchRadius" type="number" step="0.1"></div>
+                <div class="field"><label class="field-label" for="machine-punchAngle">Угол пуансона, °</label><input class="input-plain" id="machine-punchAngle" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-punchWidth">Ширина корпуса, мм</label><input class="input-plain" id="machine-punchWidth" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-punchHeight">Высота пуансона, мм</label><input class="input-plain" id="machine-punchHeight" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-relief">Смещение шейки, мм</label><input class="input-plain" id="machine-relief" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-throat">Зев до задней стенки, мм</label><input class="input-plain" id="machine-throat" type="number"></div>
+                <div class="field"><label class="field-label" for="machine-length">Рабочая длина инструмента, мм</label><input class="input-plain" id="machine-length" type="number"></div>
+              </div>
+              </details>
+              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Порядок гибов</summary>
+              <div class="field" style="margin-top:8px"><label class="field-label" for="machine-order">Номера гибов через запятую</label><input id="machine-order" class="input-plain" type="text" inputmode="text" placeholder="1, 2, 3"></div>
+              <div class="row-gap" style="flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn" id="machine-order-apply">Применить порядок</button><button type="button" class="btn" id="machine-auto-order">Подобрать порядок</button></div>
+              </details>
+            </details></div>
     </section>
 
     <!-- TAB 2: ISO 286 TOLERANCES -->
@@ -857,6 +893,7 @@
       <svg viewBox="0 0 24 24"><path d="M4 18V6h10l6 6v6H4z"/></svg>
       <span>Гибка</span>
     </button>
+    <button type="button" class="nav-btn" data-nav="simulation"><svg viewBox="0 0 24 24"><path d="M3 4h18v3H3zM12 7v6m-4 0 4 4 4-4M3 20h18M5 17l4 3m10-3-4 3"/></svg><span>Симуляция</span></button>
     <button type="button" class="nav-btn" data-nav="tolerances">
       <svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M9 7v10M15 7v10"/></svg>
       <span>Допуски</span>
@@ -981,7 +1018,7 @@
         '     {"tool":"set_dimensions","args":{"segments":[12,30,60,30,12]}},',
         '     {"tool":"set_custom_bends","args":{"items":[{"len":40,"angle":90,"dir":1},{"len":60,"angle":90,"dir":-1},{"len":40,"angle":0,"dir":1}]}},',
         '     {"tool":"set_tolerance","args":{"nominal":25,"hole":"H7","shaft":"g6"}},',
-        '     {"tool":"switch_view","args":{"tab":"bending|tolerances|taps","cadMode":"2d|3d"}}',
+        '     {"tool":"switch_view","args":{"tab":"bending|simulation|tolerances|taps","cadMode":"2d|3d"}}',
         '   ]}',
         '5. DELIVER: Отвечай кратко по-русски цеховым языком: что проверил, какие расчёты вышли и что именно изменят команды.'
       ].join('\n');
@@ -1129,7 +1166,7 @@
           aiDrawerOpen: false,
           projectId: null,
           projectName: 'Новый проект',
-          profile: 'C',
+          profile: 'CUSTOM',
           dimMode: 'outer', // dimensions to virtual sharp corners on selected surfaces
           flatMarkMode: ['edge','chain','both'].includes(StorageSafe.get('ceh_mark_mode')) ? StorageSafe.get('ceh_mark_mode') : 'both',
           flatMarkEdge: StorageSafe.get('ceh_mark_edge') === 'right' ? 'right' : 'left',
@@ -1151,12 +1188,7 @@
           box: { L: 120, W: 80, H: 35 },
           cyl: { D: 100, H: 200, angle: 360, dType: 'inner' },
           cone: { D1: 140, D2: 70, H: 100, dType:'outer' },
-          custom: [
-            { len: 35, angle: 90, dir: 1 },
-            { len: 55, angle: 90, dir: -1 },
-            { len: 45, angle: 45, dir: 1 },
-            { len: 30, angle: 0, dir: 1 }
-          ],
+          custom: [], sketchPrimitive:null,
           tools: DEFAULT_TOOLS.map(function (t) { return Object.assign({}, t); }),
           photoDataUrl: '',
           drawingMemory: null,
@@ -1270,6 +1302,8 @@
         project.aiDraft=typeof project.aiDraft==='string'?project.aiDraft:'';
         project.aiMessages=Array.isArray(project.aiMessages)?project.aiMessages.filter(m=>m&&!m.pending):[];
         project.agentJournal=Array.isArray(project.agentJournal)?project.agentJournal.filter(x=>x&&typeof x.text==='string').slice(-30):[];
+        if(!Array.isArray(project.custom))project.custom=[];
+        const sp=project.sketchPrimitive;project.sketchPrimitive=project.profile==='CUSTOM'&&sp&&((sp.kind==='rect'&&[sp.width,sp.height].every(v=>Number.isFinite(v)&&v>0&&v<=100000))||(sp.kind==='circle'&&Number.isFinite(sp.diameter)&&sp.diameter>0&&sp.diameter<=100000))?sp:null;
         project.undoSnapshot=null;project.undoBase=null; // Undo is session-local; never trust imported undo data.
         return project;
       }
@@ -1467,7 +1501,7 @@
       }
       function renderMachinePanel(fp){
         const panel=document.getElementById('machine-panel');
-        if(!panel.open){stopMachinePlayback();return;}
+        if(state.activeTab!=='simulation'||!panel.open){stopMachinePlayback();return;}
         const err=machineConfigError(state.machine),ids=fp.kind==='linear'&&fp.valid!==false?bendOrderFor(fp):[];
         const valid=ids.length>0&&!err;
         const cfg=state.machine;
@@ -1689,7 +1723,8 @@
         }
 
         if (pDef.mode === 'custom') {
-          const items = state.custom.length ? state.custom : [{ len: 40, angle: 90, dir: 1 }, { len: 40, angle: 0, dir: 1 }];
+          if(!state.custom.length||state.sketchPrimitive)return {kind:'empty',valid:false,invalidReason:state.sketchPrimitive?'Задайте высоту и выберите тип детали':'Постройте профиль или выберите форму',flatLength:NaN,bendLines:[],bendCount:0,tool:{ok:false,name:'Нет детали',reason:'Расчёт ещё не выполнен'}};
+          const items = state.custom;
           const segs = items.map(function (it) { return Number(it.len) || 0; });
           const angs = items.slice(0, -1).map(function (it) { return Number.isFinite(Number(it.angle)) && it.angle !== '' ? Number(it.angle) : 90; });
           const dirs = items.slice(0, -1).map(function (it) { return it.dir >= 0 ? 1 : -1; });
@@ -1702,6 +1737,7 @@
 
       /* ================= 6. SVG 2D & FLAT RENDERERS ================= */
       function renderSection2D(fp) {
+        if(fp.kind==='empty')return '<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><path d="M160 0V180 M0 90H320" stroke="#405361" stroke-dasharray="4 4"/><circle cx="160" cy="90" r="2" fill="#38bdf8"/><text x="160" y="73" text-anchor="middle" fill="#94a3b8" font-size="11">Постройте чертёж</text></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         const vbW = 520, vbH = 290;
         if (fp.kind === 'box') {
@@ -1808,8 +1844,8 @@
           const act = arc.index === state.activeBend, dist = 19 + sw / 2;
           const bx = arc.midX * scale + ox + Math.cos(arc.midArcAngle) * dist;
           const by = arc.midY * scale + oy + Math.sin(arc.midArcAngle) * dist;
-          parts.push('<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="10" fill="' + (act ? '#f59e0b' : '#1e293b') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.5"/>');
-          parts.push('<text x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="800" fill="' + (act ? '#0f131b' : '#fcd34d') + '">' + (arc.index + 1) + '</text>');
+          parts.push('<circle data-bend-index="'+arc.index+'" cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="10" fill="' + (act ? '#f59e0b' : '#1e293b') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.5"/>');
+          parts.push('<text data-bend-index="'+arc.index+'" x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="800" fill="' + (act ? '#0f131b' : '#fcd34d') + '">' + (arc.index + 1) + '</text>');
         });
         if(hit)hit.forEach(cell=>parts.push('<polygon points="'+cell.v.map(p=>tx(p.x)+','+ty(p.y)).join(' ')+'" fill="rgba(239,68,68,.75)" stroke="#fca5a5" stroke-width="1.5"/>'));
         parts.push('<text x="260" y="18" text-anchor="middle" font-size="11" fill="#cbd5e1">'+(fp.dimMode==='outer'?'Наружные':'Внутренние')+' · t='+fmt(state.thickness)+' · Rвн='+fmt(state.radius)+' мм</text>');
@@ -1872,6 +1908,7 @@
           '<g fill="#e2e8f0" text-anchor="middle" font-size="12"><text x="280" y="18">'+fmt(X)+' × '+fmt(Y)+' мм · габарит листа</text><text x="'+px(c)+'" y="'+py(Y/2)+'">1</text><text x="'+px(X-c)+'" y="'+py(Y/2)+'">2</text><text x="'+px(X/2)+'" y="'+py(c)+'">3</text><text x="'+px(X/2)+'" y="'+py(Y-c)+'">4</text><text x="280" y="282">X: '+fmt(c)+' / '+fmt(X-c)+' · Y: '+fmt(c)+' / '+fmt(Y-c)+' мм</text><text x="280" y="302">Оси от края · глубина крестообразного выреза '+fmt(a)+' мм</text><text x="280" y="323" fill="#fbbf24">Условный контур: угловой зазор и вырезы проверить отдельно</text></g></svg>';
       }
       function renderFlatSvg(fp) {
+        if(fp.kind==='empty')return '<svg viewBox="0 0 320 42" xmlns="http://www.w3.org/2000/svg"><rect x="12" y="7" width="296" height="28" fill="#17313e" stroke="#507686" stroke-dasharray="4 4"/></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         if(fp.kind==='box')return renderBoxFlat(fp);
         if(fp.kind==='cone')return renderConeFlat(fp);
@@ -1996,7 +2033,7 @@
         ctx.clearRect(0, 0, cw, ch);
         if (fp.valid === false) {
           ctx.fillStyle='#fca5a5'; ctx.font='14px sans-serif'; ctx.textAlign='center';
-          ctx.fillText('Недопустимая геометрия',cw/2,ch/2);
+          ctx.fillText(fp.kind==='empty'?'Нет детали':'Недопустимая геометрия',cw/2,ch/2);
           return;
         }
 
@@ -2186,6 +2223,7 @@
           cyl: state.profile === 'CYL' ? state.cyl : undefined,
           cone: state.profile === 'CONE' ? state.cone : undefined,
           custom: state.profile === 'CUSTOM' ? state.custom : undefined,
+          sketchPrimitive:state.sketchPrimitive,
           calculated: {
             valid:fp.valid!==false&&Number.isFinite(fp.flatLength),flatLength:Number.isFinite(fp.flatLength)?Number(fmt(fp.flatLength)):null,
             bendLines: (fp.bendLines || []).map(function (v) { return Number(fmt(v)); }),
@@ -2202,7 +2240,7 @@
       // All virtual actions run against a temporary draft. No DOM, storage or network
       // writes occur during validation or preview.
       function snapshotForUndo() {
-        const keys=['activeTab','cadMode','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','partWidth','segments','box','cyl','cone','custom','tol','flatMarkMode','flatMarkEdge','foldPct','activeBend','bendOrder','machine','machineStage','machineProgress','tools'];
+        const keys=['activeTab','cadMode','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','partWidth','segments','box','cyl','cone','custom','sketchPrimitive','tol','flatMarkMode','flatMarkEdge','foldPct','activeBend','bendOrder','machine','machineStage','machineProgress','tools'];
         return JSON.stringify(Object.fromEntries(keys.map(k=>[k,state[k]])));
       }
       function agentBase(){
@@ -2222,7 +2260,7 @@
         state.bendOrder=normalized;state.machineStage=0;state.machineProgress=0;state.foldPct=0;state.activeBend=normalized[0];
       }
       const AGENT_ACTIONS={
-        set_profile:{rules:{profile:v=>PROFILES.some(p=>p.id===v)},run:a=>{state.profile=a.profile;state.activeBend=0;state.bendOrder=[];state.machineStage=0;state.machineProgress=0;}},
+        set_profile:{rules:{profile:v=>PROFILES.some(p=>p.id===v)},run:a=>{state.profile=a.profile;state.sketchPrimitive=null;state.activeBend=0;state.bendOrder=[];state.machineStage=0;state.machineProgress=0;}},
         set_sheet_params:{rules:{thickness:agentPositive,radius:agentNum(0,100000),kfactor:agentNum(.05,.8),width:agentNum(10,100000),dimMode:agentOne(['outer','inner'])},run:a=>{
           if(a.dimMode)setDimensionMode(state,a.dimMode);
           if('thickness'in a)state.thickness=a.thickness;
@@ -2248,9 +2286,9 @@
             Object.assign(state.cone,a.cone);
           }else Object.assign(state.box,a.box);
         }},
-        set_custom_bends:{rules:{items:v=>Array.isArray(v)&&v.length>=2&&v.length<=12&&v.every((it,i)=>agentFields(it,{len:agentPositive,angle:agentNum(0,179),dir:agentOne([-1,1])})&&Object.keys(it).length===3&&(i!==v.length-1||it.angle===0))},run:a=>{state.profile='CUSTOM';state.custom=a.items.map(it=>({...it}));state.bendOrder=[];state.activeBend=0;state.machineStage=0;state.machineProgress=0;}},
+        set_custom_bends:{rules:{items:v=>Array.isArray(v)&&v.length>=1&&v.length<=12&&v.every((it,i)=>agentFields(it,{len:agentPositive,angle:agentNum(0,179),dir:agentOne([-1,1])})&&Object.keys(it).length===3&&(i!==v.length-1||it.angle===0))},run:a=>{state.profile='CUSTOM';state.sketchPrimitive=null;state.custom=a.items.map(it=>({...it}));state.bendOrder=[];state.activeBend=0;state.machineStage=0;state.machineProgress=0;}},
         set_tolerance:{rules:{nominal:agentNum(1,500),hole:v=>Object.hasOwn(HOLE_FUNDS,v),shaft:v=>Object.hasOwn(SHAFT_FUNDS,v)},run:a=>{if('nominal'in a)state.tol.nom=a.nominal;if(a.hole)state.tol.hole=a.hole;if(a.shaft)state.tol.shaft=a.shaft;}},
-        switch_view:{rules:{tab:agentOne(['bending','tolerances','taps']),cadMode:agentOne(['2d','3d'])},run:a=>{if(a.tab)state.activeTab=a.tab;if(a.cadMode)state.cadMode=a.cadMode;}},
+        switch_view:{rules:{tab:agentOne(['bending','simulation','tolerances','taps']),cadMode:agentOne(['2d','3d'])},run:a=>{if(a.tab)state.activeTab=a.tab;if(a.cadMode)state.cadMode=a.cadMode;}},
         set_material:{rules:{material:v=>Object.hasOwn(MATERIALS,v),kMode:agentOne(['manual','auto'])},run:a=>{
           if(a.material&&a.material!==state.material){state.material=a.material;state.kCalibration=null;}
           if(a.kMode==='auto'&&state.kMode!=='auto')state.manualK=state.kfactor;
@@ -2265,7 +2303,7 @@
         }},
         load_machine:{rules:{name:v=>typeof v==='string'&&v.length>0&&v.length<=60},run:a=>{const p=machineLibrary().find(x=>x.name===a.name);agentRequire(p,'Шаблон оснастки не найден');state.machine={...p.config};state.machineProgress=0;}},
         set_bend_order:{rules:{order:v=>Array.isArray(v)&&v.length>=1&&v.length<=12&&v.every(i=>Number.isInteger(i)&&i>=1&&i<=12)},run:a=>agentOrder(a.order)},
-        set_machine_pose:{rules:{stage:v=>Number.isInteger(v)&&v>=1&&v<=12,percent:agentNum(0,100)},run:a=>{const fp=agentLinear();if('stage'in a){agentRequire(a.stage<=bendOrderFor(fp).length,'Нет такой операции');state.machineStage=a.stage-1;state.machineProgress=0;}if('percent'in a)state.machineProgress=a.percent;state.activeTab='bending';}},
+        set_machine_pose:{rules:{stage:v=>Number.isInteger(v)&&v>=1&&v<=12,percent:agentNum(0,100)},run:a=>{const fp=agentLinear();if('stage'in a){agentRequire(a.stage<=bendOrderFor(fp).length,'Нет такой операции');state.machineStage=a.stage-1;state.machineProgress=0;}if('percent'in a)state.machineProgress=a.percent;state.activeTab='simulation';}},
         find_bend_order:{rules:{},empty:true,scan:true,run:()=>{const fp=agentLinear(),err=machineConfigError(state.machine);agentRequire(!err,err);const r=findMachineOrder(fp,state.thickness,state.machine,state.partWidth,40);agentRequire(r.order,r.exhausted?'Лимит поиска исчерпан; отсутствие пути не доказано':'В модели не найден порядок');agentOrder(r.order.map(i=>i+1));return 'Предложен порядок: '+r.order.map(i=>i+1).join(' → ')+'; проверено операций '+r.checks+'. Реальное оборудование не проверено.';}},
         prepare_save:{rules:{},empty:true,run:(_a,context)=>{context.projectDialog='save';return 'Подготовка окна сохранения. Пользователь подтверждает имя проекта и запись.';}},
         prepare_export:{rules:{},empty:true,run:(_a,context)=>{context.projectDialog='export';return 'Подготовка окна проектов. Экспорт сохранённых проектов JSON запускается пользователем.';}},
@@ -2296,7 +2334,7 @@
             const result=spec.run(act.args,context);if(result)results.push({tool:act.tool,text:result});
           }
           const checked=computeCurrentProject();
-          agentRequire(checked.valid!==false&&Number.isFinite(checked.flatLength)&&checked.flatLength>0,'Недопустимая геометрия');
+          agentRequire(checked.kind==='empty'||checked.valid!==false&&Number.isFinite(checked.flatLength)&&checked.flatLength>0,'Недопустимая геометрия');
           const after=snapshotForUndo();
           return {before,after,results,context,svg:renderSection2D(checked),length:checked.flatLength,tool:checked.tool.name,ok:checked.tool.ok};
         }catch(e){return {error:String(e.message||'Ошибка расчёта')};}finally{state=original;}
@@ -2322,7 +2360,7 @@
         if(r.context.machine)machineResult=r.context.machine;
         if(actions.some(a=>['set_machine_pose','scan_machine'].includes(a.tool)))document.getElementById('machine-panel').open=true;
         journalAgent((changed?'Применено: ':'Проверено: ')+actions.map(a=>a.tool).join(', '));
-        if(changed)syncInputsFromState();renderAll();
+        if(changed){syncInputsFromState();document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;}renderAll();
         if(r.context.projectDialog){document.getElementById('project-name-input').value=state.projectName==='Новый проект'?'':state.projectName;renderProjectsModal();document.getElementById('projects-modal').hidden=false;}
         showToast('Агент: '+(changed?'применено':'проверено')+' '+actions.length);
         return {count:actions.length,results:r.results,changed};
@@ -2403,6 +2441,161 @@
         t._timer = setTimeout(function () { t.classList.remove('show'); }, 2200);
       }
 
+      // The sketch is a single open section or one primitive. Values entered below
+      // are authoritative; no draft primitive is treated as a bent part.
+      function sketchPointsToItems(points){
+        if(!Array.isArray(points)||points.length<2||points.length>13)throw Error('Нужно от 2 до 13 точек');
+        const vectors=points.slice(1).map((p,i)=>({x:p.x-points[i].x,y:p.y-points[i].y}));
+        const lengths=vectors.map(v=>Math.hypot(v.x,v.y));
+        if(lengths.some(v=>!Number.isFinite(v)||v<1))throw Error('Участок должен быть не короче 1 мм');
+        return vectors.map((v,i)=>{
+          let angle=0,dir=1;
+          if(i<vectors.length-1){const w=vectors[i+1],turn=Math.atan2(v.x*w.y-v.y*w.x,v.x*w.x+v.y*w.y)*180/Math.PI;
+            if(Math.abs(turn)>=179)throw Error('Разворот на 180° не поддерживается');
+            angle=Math.round(Math.abs(turn)*10)/10;dir=turn<0?-1:1;}
+          return {len:Math.round(lengths[i]*10)/10,angle,dir};
+        });
+      }
+      function sketchPrimitiveFromPoints(kind,a,b){
+        const dx=Math.abs(a.x-b.x),dy=Math.abs(a.y-b.y);
+        if(kind==='rect'&&dx>=1&&dy>=1)return {kind,width:dx,height:dy};
+        if(kind==='circle'&&Math.hypot(dx,dy)>=.5)return {kind,diameter:Math.round(2*Math.hypot(dx,dy)*10)/10};
+        throw Error('Укажите две разные точки фигуры');
+      }
+      function sketchConvertPrimitive(p,depth){
+        if(!p||!Number.isFinite(depth)||depth<=0||depth>100000)throw Error('Задайте высоту/длину детали');
+        if(p.kind==='rect'&&[p.width,p.height].every(v=>Number.isFinite(v)&&v>0))return {profile:'BOX',box:{L:p.width,W:p.height,H:depth}};
+        if(p.kind==='circle'&&Number.isFinite(p.diameter)&&p.diameter>0)return {profile:'CYL',cyl:{D:p.diameter,H:depth,angle:360,dType:'outer'}};
+        throw Error('Проверьте размеры эскиза');
+      }
+      const sketchEditor={owner:null,key:null,tool:'select',points:[],anchor:null,history:[],hover:null,started:false};
+      function sketchGeometryKey(){return JSON.stringify([state.profile,state.custom,state.sketchPrimitive,state.box,state.cyl,state.cone,state.segments,state.dimMode,state.thickness,state.radius]);}
+      function sketchSync(){
+        const key=sketchGeometryKey();
+        if(sketchEditor.owner!==state||sketchEditor.key!==key){Object.assign(sketchEditor,{owner:state,key,tool:'select',points:[],anchor:null,history:[],hover:null,started:false});}
+      }
+      function sketchSnapshot(){return JSON.stringify({profile:state.profile,custom:state.custom,sketchPrimitive:state.sketchPrimitive,box:state.box,cyl:state.cyl,cone:state.cone,segments:state.segments,bendOrder:state.bendOrder,activeBend:state.activeBend,foldPct:state.foldPct,machineStage:state.machineStage,machineProgress:state.machineProgress});}
+      function rememberSketch(){sketchEditor.history.push({snapshot:sketchSnapshot(),points:sketchEditor.points.map(p=>({...p})),anchor:sketchEditor.anchor,tool:sketchEditor.tool,started:sketchEditor.started});if(sketchEditor.history.length>30)sketchEditor.history.shift();}
+      function sketchInvalidate(){state.bendOrder=[];state.activeBend=0;state.foldPct=100;state.machineStage=0;state.machineProgress=0;trajectoryResult=null;machineResult=null;stopMachinePlayback();state.undoSnapshot=null;state.undoBase=null;}
+      function sketchChanged(){sketchEditor.key=sketchGeometryKey();sketchInvalidate();document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;syncInputsFromState();renderAll();}
+      function clearSketchGeometry(){state.profile='CUSTOM';state.custom=[];state.sketchPrimitive=null;sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.started=false;}
+      function selectSketchTool(tool){
+        sketchSync();
+        if(tool==='select'){sketchEditor.tool=tool;sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.points=[];sketchEditor.started=false;renderAll();return;}
+        if(sketchEditor.tool===tool)return;
+        if(state.profile!=='CUSTOM'||state.custom.length||state.sketchPrimitive){
+          if(!window.confirm('Начать новый эскиз вместо текущей формы? Можно отменить шаг.'))return;
+          rememberSketch();clearSketchGeometry();
+        }
+        sketchEditor.tool=tool;sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.started=false;sketchChanged();
+      }
+      function selectSketchProfile(profile){
+        sketchSync();
+        if(profile===state.profile&&!state.sketchPrimitive)return;
+        if((state.profile!=='CUSTOM'||state.custom.length||state.sketchPrimitive)&&!window.confirm('Заменить текущую форму? Можно отменить шаг.'))return;
+        rememberSketch();
+        state.profile=profile;state.sketchPrimitive=null;sketchEditor.tool='select';sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.started=false;
+        if(profile==='CUSTOM')state.custom=[];
+        sketchChanged();
+      }
+      function sketchPoint(x,y,rect){
+        const scale=Math.min(rect.width/320,rect.height/180);
+        if(!(scale>0))return null;
+        const qx=(x-rect.left-(rect.width-320*scale)/2)/scale,qy=(y-rect.top-(rect.height-180*scale)/2)/scale;
+        if(qx<0||qx>320||qy<0||qy>180)return null;
+        return {x:Math.max(0,Math.min(320,Math.round(qx/5)*5)),y:Math.max(0,Math.min(180,Math.round(qy/5)*5))};
+      }
+      function addSketchPoint(p){
+        sketchSync();const ed=sketchEditor;
+        if(ed.tool==='select'||!p)return;
+        if(ed.tool==='line'){
+          if(ed.points.length>=13){showToast('Максимум 12 участков');return;}
+          const next=ed.points.concat(p);
+          let items=[];try{if(next.length>1)items=sketchPointsToItems(next);}catch(e){showToast(e.message);return;}
+          rememberSketch();ed.points=next;ed.started=true;ed.hover=null;state.profile='CUSTOM';state.sketchPrimitive=null;state.custom=items;sketchChanged();return;
+        }
+        if(!ed.anchor){rememberSketch();ed.anchor=p;ed.hover=null;ed.started=true;renderAll();return;}
+        let primitive;try{primitive=sketchPrimitiveFromPoints(ed.tool,ed.anchor,p);}catch(e){showToast(e.message);return;}
+        rememberSketch();state.profile='CUSTOM';state.custom=[];state.sketchPrimitive=primitive;ed.tool='select';ed.anchor=null;ed.hover=null;ed.points=[];ed.started=false;sketchChanged();
+      }
+      function sketchGraphic(points,primitive,anchor,hover,tool){
+        const parts=['<svg data-sketch-surface="1" viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><path d="M160 0V180 M0 90H320" stroke="#405361" stroke-dasharray="4 4"/>'];
+        if(primitive){
+          if(primitive.kind==='rect'){const s=Math.min(210/Math.max(1,primitive.width),112/Math.max(1,primitive.height)),w=primitive.width*s,h=primitive.height*s;parts.push('<rect x="'+(160-w/2)+'" y="'+(90-h/2)+'" width="'+w+'" height="'+h+'" fill="none" stroke="#38bdf8" stroke-width="2"/><text x="160" y="'+(82-h/2)+'" fill="#dbeafe" font-size="11" text-anchor="middle">'+fmt(primitive.width)+' мм</text><text x="'+(168+w/2)+'" y="94" fill="#dbeafe" font-size="10">'+fmt(primitive.height)+'</text>');}
+          if(primitive.kind==='circle')parts.push('<circle cx="160" cy="90" r="58" fill="none" stroke="#38bdf8" stroke-width="2"/><path d="M102 90H218" stroke="#64748b" stroke-dasharray="3 3"/><text x="160" y="84" fill="#dbeafe" font-size="11" text-anchor="middle">Ø '+fmt(primitive.diameter)+' мм</text>');
+        }else if(points.length||anchor){
+          if(points.length){parts.push('<polyline points="'+points.map(p=>p.x+','+p.y).join(' ')+'" stroke="#38bdf8" stroke-width="2" fill="none"/>');points.forEach((p,i)=>{parts.push('<circle cx="'+p.x+'" cy="'+p.y+'" r="3" fill="#38bdf8"/>');if(i>0){const q=points[i-1];parts.push('<text x="'+((q.x+p.x)/2)+'" y="'+((q.y+p.y)/2-6)+'" fill="#dbeafe" font-size="10" text-anchor="middle">'+('АБВГДЕЖЗИКЛМ'[i-1]||String(i))+'</text>');}});}
+          if(anchor)parts.push('<circle cx="'+anchor.x+'" cy="'+anchor.y+'" r="3" fill="#38bdf8"/>');
+          const a=tool==='line'?points.at(-1):anchor;
+          if(a&&hover){
+            if(tool==='rect')parts.push('<rect x="'+Math.min(a.x,hover.x)+'" y="'+Math.min(a.y,hover.y)+'" width="'+Math.abs(a.x-hover.x)+'" height="'+Math.abs(a.y-hover.y)+'" fill="none" stroke="#7dd3fc" stroke-dasharray="4 3"/>');
+            else if(tool==='circle')parts.push('<circle cx="'+a.x+'" cy="'+a.y+'" r="'+Math.hypot(a.x-hover.x,a.y-hover.y)+'" fill="none" stroke="#7dd3fc" stroke-dasharray="4 3"/>');
+            else parts.push('<path d="M'+a.x+' '+a.y+'L'+hover.x+' '+hover.y+'" stroke="#7dd3fc" stroke-dasharray="4 3"/>');
+          }
+        }else parts.push('<text x="160" y="78" text-anchor="middle" fill="#94a3b8" font-size="11">Укажите первую точку</text>');
+        return parts.join('')+'</svg>';
+      }
+      function renderSketchEditor(fp){
+        sketchSync();const ed=sketchEditor,wrap=document.getElementById('section-preview');
+        const drawing=ed.tool!=='select';
+        wrap.classList.toggle('sketch-input',drawing);
+        wrap.innerHTML=drawing||state.sketchPrimitive?sketchGraphic(ed.points,state.sketchPrimitive,ed.anchor,ed.hover,ed.tool):renderSection2D(fp);
+        document.querySelectorAll('[data-sketch-tool]').forEach(b=>{const active=b.dataset.sketchTool===ed.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+        document.getElementById('sketch-undo').disabled=!ed.history.length;
+        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':'Точные размеры — в параметрах ниже';
+      }
+
+      function bindSketchEvents(){
+        const wrap=document.getElementById('section-preview'),card=document.querySelector('.cad-primary');
+        document.querySelectorAll('[data-sketch-tool]').forEach(b=>b.addEventListener('click',()=>selectSketchTool(b.dataset.sketchTool)));
+        document.getElementById('sketch-undo').addEventListener('click',()=>{
+          sketchSync();const ed=sketchEditor,prev=ed.history.pop();if(!prev)return;
+          Object.assign(state,JSON.parse(prev.snapshot));Object.assign(ed,{tool:prev.tool,points:prev.points,anchor:prev.anchor,hover:null,started:prev.started,key:sketchGeometryKey()});
+          stopMachinePlayback();trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;syncInputsFromState();renderAll();
+        });
+        document.getElementById('sketch-clear').addEventListener('click',()=>{
+          sketchSync();if(!window.confirm('Очистить геометрию? Материал, K-фактор и фото чертежа останутся.'))return;
+          rememberSketch();clearSketchGeometry();sketchEditor.tool='select';sketchChanged();
+        });
+        document.getElementById('sketch-expand').addEventListener('click',function(){
+          const expanded=card.classList.toggle('cad-expanded');this.setAttribute('aria-label',expanded?'Свернуть рабочее поле':'Увеличить рабочее поле');
+        });
+        let drag=null;
+        wrap.addEventListener('pointerdown',e=>{
+          if(sketchEditor.tool==='select'||e.button!==0||!e.isPrimary)return;
+          const point=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());if(!point)return;
+          drag={id:e.pointerId,point,x:e.clientX,y:e.clientY};wrap.setPointerCapture(e.pointerId);e.preventDefault();
+        });
+        wrap.addEventListener('pointermove',e=>{
+          if(!drag||drag.id!==e.pointerId)return;
+          sketchEditor.hover=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());
+          if(sketchEditor.hover){
+            const ed=sketchEditor,points=ed.points.length?ed.points:ed.tool==='line'?[drag.point]:[],anchor=ed.anchor||(ed.tool==='line'?null:drag.point);
+            wrap.innerHTML=sketchGraphic(points,null,anchor,ed.hover,ed.tool);
+          }
+        });
+        wrap.addEventListener('pointerup',e=>{
+          if(!drag||drag.id!==e.pointerId)return;const from=drag;drag=null;
+          const to=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());if(!to){sketchEditor.hover=null;renderAll();return;}
+          const moved=Math.hypot(e.clientX-from.x,e.clientY-from.y)>8,ed=sketchEditor;
+          if(moved&&!ed.points.length&&!ed.anchor){addSketchPoint(from.point);if(from.point.x===to.x&&from.point.y===to.y)return;}
+          addSketchPoint(to);
+        });
+        wrap.addEventListener('pointercancel',()=>{drag=null;sketchEditor.hover=null;renderAll();});
+        wrap.addEventListener('click',e=>{if(sketchEditor.tool!=='select')return;const mark=e.target.closest('[data-bend-index]');if(mark){state.activeBend=Number(mark.dataset.bendIndex);renderAll();}});
+        const convert=document.getElementById('sketch-convert');
+        convert.addEventListener('input',e=>{
+          const k=e.target.dataset.primitive;if(!k||!state.sketchPrimitive||!Object.hasOwn(state.sketchPrimitive,k))return;
+          const v=Number(e.target.value);if(!Number.isFinite(v)||v<=0||v>100000)return;
+          state.sketchPrimitive[k]=v;renderAll();
+        });
+        convert.addEventListener('click',e=>{
+          if(!e.target.closest('#sketch-convert-btn'))return;
+          let result;try{result=sketchConvertPrimitive(state.sketchPrimitive,Number(document.getElementById('sketch-depth').value));}catch(err){showToast(err.message);return;}
+          sketchSync();rememberSketch();Object.assign(state,result);state.sketchPrimitive=null;sketchEditor.tool='select';sketchChanged();
+        });
+      }
+
       function renderProfilesGrid() {
         const wrap = document.getElementById('profiles-grid');
         wrap.innerHTML = PROFILES.map(function (p) {
@@ -2415,8 +2608,14 @@
         const pDef = getProfileDef(state.profile);
         const segWrap = document.getElementById('segments-container');
         const customWrap = document.getElementById('custom-constructor');
-        const dimWrap = document.getElementById('dim-mode-wrap');
-
+        const dimWrap = document.getElementById('dim-mode-wrap'),convert=document.getElementById('sketch-convert');
+        convert.hidden=!state.sketchPrimitive;
+        if(state.sketchPrimitive){
+          const p=state.sketchPrimitive;segWrap.hidden=true;customWrap.hidden=true;dimWrap.hidden=true;
+          convert.innerHTML=(p.kind==='rect'?'<label>Длина, мм <input class="input-plain" type="number" min="1" data-primitive="width" value="'+p.width+'"></label><label>Ширина, мм <input class="input-plain" type="number" min="1" data-primitive="height" value="'+p.height+'"></label>':'<label>Наружный диаметр, мм <input class="input-plain" type="number" min="1" data-primitive="diameter" value="'+p.diameter+'"></label>')+'<label>'+(p.kind==='rect'?'Высота борта':'Длина цилиндра')+', мм <input class="input-plain" type="number" min="1" id="sketch-depth" placeholder="Введите размер"></label><button type="button" class="btn btn-primary" id="sketch-convert-btn">'+(p.kind==='rect'?'Создать короб':'Создать цилиндр')+'</button>';
+          return;
+        }
+        convert.innerHTML='';
         if (pDef.mode === 'custom') {
           segWrap.hidden = true; customWrap.hidden = false; dimWrap.hidden = false;
           renderCustomRows();
@@ -2536,6 +2735,7 @@
         if (!['2d','3d'].includes(state.cadMode)) state.cadMode = '3d';
         // Tabs
         document.getElementById('view-bending').hidden = state.activeTab !== 'bending';
+        document.getElementById('view-simulation').hidden = state.activeTab !== 'simulation';
         document.getElementById('view-tolerances').hidden = state.activeTab !== 'tolerances';
         document.getElementById('view-taps').hidden = state.activeTab !== 'taps';
         document.querySelectorAll('.nav-btn[data-nav]').forEach(function (b) {
@@ -2547,7 +2747,7 @@
         const aiBtn = document.getElementById('ai-mode-toggle');
         aiBtn.className = 'btn ' + (state.aiEnabled ? 'btn-ai-on' : 'btn-ai-off');
         document.getElementById('ai-mode-label').textContent = state.aiEnabled ? 'ИИ: ВКЛ' : 'ИИ: ВЫКЛ';
-        document.getElementById('project-meta').textContent = state.projectName + ' · ' + ({bending:'Гибка', tolerances:'Допуски', taps:'Метчики'}[state.activeTab] || '') + ' · ' + (state.aiEnabled ? 'ИИ-агент активен' : 'Ручной режим');
+        document.getElementById('project-meta').textContent = state.projectName + ' · ' + ({bending:'Гибка', simulation:'Симуляция', tolerances:'Допуски', taps:'Метчики'}[state.activeTab] || '') + ' · ' + (state.aiEnabled ? 'ИИ-агент активен' : 'Ручной режим');
         const drawer=document.getElementById('ai-drawer');drawer.hidden=!(state.aiEnabled&&state.aiDrawerOpen&&state.activeTab==='bending');if(drawer.hidden)drawer.classList.remove('ai-expanded');
 
         // Hide settings button
@@ -2568,9 +2768,10 @@
         const pDef = getProfileDef(state.profile);
         if (fp.bendCount > 0 && state.activeBend >= fp.bendCount) state.activeBend = 0;
 
-        document.getElementById('cad-profile-title').textContent = pDef.title;
+        document.getElementById('cad-profile-title').textContent = fp.kind==='empty'?'Конструктор детали':pDef.title;
+        document.getElementById('simulation-project').textContent=state.projectName+' · '+(fp.kind==='empty'?'Нет детали':pDef.title+' · L='+fmt(fp.flatLength)+' мм');
         document.getElementById('cad-params-meta').textContent = 't=' + fmt(state.thickness) + ' · R=' + fmt(state.radius) + ' · K=' + fmt(effectiveK(state),4);
-        document.getElementById('active-bend').textContent = fp.kind === 'linear' ? ('Гиб ' + (state.activeBend + 1) + ' из ' + Math.max(1, fp.bendCount)) : pDef.label;
+        document.getElementById('active-bend').textContent = fp.kind==='empty'?'':fp.kind === 'linear' ? (fp.bendCount?'Гиб '+(state.activeBend+1)+' из '+fp.bendCount:'Без гибов') : pDef.label;
         document.getElementById('flat-length').textContent = fmt(fp.flatLength);
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
           ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
@@ -2596,15 +2797,18 @@
         document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Расчётная развёртка нейтральной поверхности':fp.kind==='box'?'Короб: угловые вырезы не проверены':'Тяни пальцем для вращения';
         document.getElementById('prev-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
         document.getElementById('next-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
+        document.getElementById('cad-toolbar').hidden=state.cadMode!=='2d';
+        document.getElementById('sketch-status').hidden=state.cadMode!=='2d';
+        document.getElementById('cad-step-footer').hidden=state.cadMode!=='3d'||fp.valid===false||!fp.bendCount;
         document.getElementById('section-preview').hidden = state.cadMode !== '2d';
         document.getElementById('view3d-wrap').hidden = state.cadMode === '2d';
         if (state.cadMode === '2d') {
-          document.getElementById('section-preview').innerHTML = renderSection2D(fp);
+          renderSketchEditor(fp);
         } else {
           render3DCanvas(fp);
         }
         const collisionEl=document.getElementById('collision-status'), scanBtn=document.getElementById('check-trajectory-btn');
-        scanBtn.disabled=fp.kind!=='linear'||fp.valid===false;
+        scanBtn.disabled=fp.kind!=='linear'||fp.valid===false||!bendOrderFor(fp).length;
         if(scanBtn.disabled){collisionEl.textContent='Столкновения: профиль пока не поддерживается · станок не проверен';collisionEl.style.color='#fbbf24';}
         else {
           if(trajectoryResult&&trajectoryResult.signature!==collisionSignature(fp))trajectoryResult=null;
@@ -2614,7 +2818,7 @@
           collisionEl.textContent=hit?'Самопересечение детали · станок не проверен':result?(result.hit?'Столкновение полок на '+fmt(result.pct,1)+'% гибки':'При дискретной проверке полки не пересеклись ('+result.steps+' положений)')+' · станок не проверен':'В выбранном положении пересечение полок не выявлено · станок не проверен';
           collisionEl.style.color=hit||(result&&result.hit)?'#f87171':'#fbbf24';
         }
-        document.getElementById('flat-mark-controls').style.display=fp.kind==='linear'?'flex':'none';
+        document.getElementById('flat-mark-controls').style.display=fp.kind==='linear'||fp.kind==='empty'?'flex':'none';
         document.getElementById('flat-mark-mode').value=state.flatMarkMode;
         document.getElementById('flat-mark-edge').value=state.flatMarkEdge;
         document.getElementById('flat-preview').innerHTML = renderFlatSvg(fp);
@@ -2732,7 +2936,7 @@
                 state.aiDrawerOpen = !wasBending || !state.aiDrawerOpen;
               }
             } else {
-              state.activeTab = nav;
+              state.activeTab = nav;state.aiDrawerOpen=false;document.querySelector('.cad-primary').classList.remove('cad-expanded');
             }
             renderAll();
           });
@@ -2758,7 +2962,7 @@
         document.getElementById('reset-btn').addEventListener('click', function () {
           if(composer)composer.cancelVoice();
           const keepAi = state.aiEnabled;
-          cancelAiRequest();state = createDefaultState();
+          cancelAiRequest();state = createDefaultState();document.getElementById('acc-shape').hidden=true;
           if(composer)composer.resetProject('');
           state.aiEnabled = keepAi;
           syncInputsFromState();
@@ -2774,10 +2978,12 @@
           });
         });
 
+        bindSketchEvents();
+        document.getElementById('simulation-back').addEventListener('click',()=>{state.activeTab='bending';state.cadMode='2d';renderAll();});
         // 2D / 3D tabs
         document.querySelectorAll('[data-cadmode]').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            state.cadMode = btn.getAttribute('data-cadmode');
+            sketchEditor.tool='select';sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;document.getElementById('cad-forms').open=false;document.querySelector('.cad-primary').classList.remove('cad-expanded');state.cadMode = btn.getAttribute('data-cadmode');
             renderAll();
           });
         });
@@ -2826,7 +3032,7 @@
         document.getElementById('machine-play').addEventListener('click',()=>{
           if(machinePlayback){stopMachinePlayback();return;}
           const fp=computeCurrentProject(),ids=fp.kind==='linear'&&fp.valid!==false?bendOrderFor(fp):[],stage=state.machineStage;
-          if(!ids.length||machineConfigError(state.machine)||!machinePanel.open)return;
+          if(state.activeTab!=='simulation'||!ids.length||machineConfigError(state.machine)||!machinePanel.open)return;
           const r=scanMachineOperation(fp,state.thickness,state.machine,ids.slice(0,stage),ids[stage],state.partWidth),target=machinePlaybackTarget(r);
           if(state.machineProgress>=target)state.machineProgress=0;
           if(target===0){renderMachinePanel(fp);return;}
@@ -2834,7 +3040,7 @@
           document.getElementById('machine-play').textContent='Ⅱ Пауза';
           run.timer=setInterval(()=>{
             const current=computeCurrentProject();
-            if(!machinePanel.open||state!==run.state||current.kind!=='linear'||current.valid===false||run.key!==machineSignature(current)||state.machineStage!==run.stage){stopMachinePlayback();return;}
+            if(state.activeTab!=='simulation'||!machinePanel.open||state!==run.state||current.kind!=='linear'||current.valid===false||run.key!==machineSignature(current)||state.machineStage!==run.stage){stopMachinePlayback();return;}
             state.machineProgress=Math.min(run.target,state.machineProgress+4);
             if(state.machineProgress>=run.target)stopMachinePlayback();
             renderMachinePanel(current);
@@ -2914,14 +3120,10 @@
         document.getElementById('profiles-grid').addEventListener('click', function (e) {
           const tile = e.target.closest('[data-prof]');
           if (!tile) return;
-          state.profile = tile.getAttribute('data-prof');
-          state.bendOrder=[]; state.machineStage=0;
-          state.activeBend = 0;
-          syncInputsFromState();
-          renderAll();
+          selectSketchProfile(tile.getAttribute('data-prof'));document.getElementById('cad-forms').open=false;
         });
         document.getElementById('profile').addEventListener('change', function (e) {
-          state.profile = e.target.value; state.bendOrder=[]; state.machineStage=0; state.activeBend = 0; syncInputsFromState(); renderAll();
+          selectSketchProfile(e.target.value);
         });
 
         // Dim mode toggle
@@ -2988,7 +3190,7 @@
         // Custom bend constructor
         document.getElementById('add-custom-seg').addEventListener('click', function () {
           if (state.custom.length >= 12) return showToast('Максимум 12 участков');
-          state.custom[state.custom.length - 1].angle = 90;
+          if(state.custom.length)state.custom[state.custom.length - 1].angle = 90;
           state.custom.push({ len: 30, angle: 0, dir: 1 });
           renderCustomRows();
           renderAll();
@@ -3004,7 +3206,7 @@
           const dirB = e.target.closest('[data-cdir]');
           if (dirB) { const i = Number(dirB.getAttribute('data-cdir')); state.custom[i].dir *= -1; renderCustomRows(); renderAll(); return; }
           const delB = e.target.closest('[data-cdel]');
-          if (delB && state.custom.length > 2) { state.custom.splice(Number(delB.getAttribute('data-cdel')), 1); renderCustomRows(); renderAll(); }
+          if (delB && state.custom.length > 2) { state.custom.splice(Number(delB.getAttribute('data-cdel')), 1);state.custom.at(-1).angle=0; renderCustomRows(); renderAll(); }
         });
 
         // Sheet parameters & generic steppers
@@ -3259,7 +3461,7 @@
             const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
             if (found) {
               if(composer)composer.cancelVoice();
-              cancelAiRequest();state = restoreProject(found.state);state.projectId=found.id;
+              cancelAiRequest();state = restoreProject(found.state);state.projectId=found.id;document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;
               if(composer)composer.resetProject(state.aiDraft);
               syncInputsFromState();
               renderAll();
