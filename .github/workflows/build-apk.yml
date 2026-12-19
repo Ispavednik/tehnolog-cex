@@ -27,9 +27,12 @@ jobs:
       - run: npm install
       - run: test -s www/index.html
       - run: npx cap add android
+      - run: node tests/compact-ui.test.cjs && node tests/update.test.cjs
+      - run: node scripts/prepare-android.cjs
       - run: npx cap sync android
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
       - name: Publish latest successful debug APK
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
