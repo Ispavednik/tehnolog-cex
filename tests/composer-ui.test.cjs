@@ -12,7 +12,8 @@ class Element{
  let callback,calls=[],id,stops=0,sendOK=true,draft='';
  const plugin={async addListener(_name,cb){callback=cb;return{remove(){}};},async start(x){id=x.sessionId;},async stop(x){assert.equal(x.sessionId,id);stops++;},async cancel(){}};
  const win={TechnoComposer:C,Capacitor:{isNativePlatform:()=>true,registerPlugin:()=>plugin}};
- const box={window:win,document:{getElementById:el,createElement:()=>new Element()},Date,URL,TextDecoder};
+ class MockImage{constructor(){this.width=10;this.height=10;}set src(_){this.onload();}}
+ const box={window:win,document:{getElementById:el,createElement:tag=>tag==='canvas'?{getContext:()=>({fillRect(){},drawImage(){}}),toDataURL:()=> 'data:image/jpeg;base64,AAAA'}:new Element()},Date,URL:{createObjectURL:()=> 'blob:mock',revokeObjectURL(){}},Image:MockImage,TextDecoder};
  vm.createContext(box);vm.runInContext(fs.readFileSync(path.join(__dirname,'../www/composer-ui.js'),'utf8'),box);
  const api=win.bindTechnoComposer({getPhoto:()=> 'data:image/jpeg;base64,AAAA',onDraft:t=>{draft=t;},send:async(text,files)=>{calls.push({text,files});return sendOK;}});
  el('ai-input').value='полка';await el('ai-mic-btn').fire('click');
@@ -22,7 +23,7 @@ class Element{
  await el('ai-mic-btn').fire('click');await el('ai-send-btn').fire('click');const event={sessionId:id,type:'final',text:'проверь'};
  callback(event);callback(event);await new Promise(r=>setImmediate(r));
  assert.equal(calls.length,1);assert.equal(calls[0].text,'полка 45 мм проверь');assert.equal(stops,2);assert.equal(el('ai-input').value,'');
- api.addProjectPhoto();api.stagePrompt('Фото');await el('ai-send-btn').fire('click');assert.equal(calls.length,1,'vision not confirmed');
+ el('ai-gallery-input').files=[{name:'photo.jpg',type:'image/jpeg',size:100}];await el('ai-gallery-input').fire('change');await new Promise(r=>setImmediate(r));api.stagePrompt('Фото');await el('ai-send-btn').fire('click');assert.equal(calls.length,1,'vision not confirmed');
  el('ai-vision-confirm').checked=true;sendOK=false;await el('ai-send-btn').fire('click');assert.equal(calls.length,2);assert.equal(calls[1].files.length,1);assert.equal(el('ai-input').value,'Фото');
  assert.equal(el('ai-attachments').hidden,false);
  api.resetProject('новый черновик');assert.equal(el('ai-attachments').hidden,true);assert.equal(draft,'новый черновик');
