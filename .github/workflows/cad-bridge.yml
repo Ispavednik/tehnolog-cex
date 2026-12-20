@@ -1,0 +1,38 @@
+name: CAD bridge checks
+
+on:
+  push:
+    branches: [work/compact-technocekh]
+    paths:
+      - 'cad/**'
+      - 'bridge/**'
+      - '.github/workflows/cad-bridge.yml'
+  pull_request:
+    paths:
+      - 'cad/**'
+      - 'bridge/**'
+      - '.github/workflows/cad-bridge.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  cad-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test cad/sheet-core.test.cjs bridge/drawing-cad.test.cjs
+
+  browser-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix "$RUNNER_TEMP/bridge-browser" --no-save playwright@1.51.1
+      - run: "$RUNNER_TEMP/bridge-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - run: NODE_PATH="$RUNNER_TEMP/bridge-browser/node_modules" node --test bridge/lab-browser.test.cjs
