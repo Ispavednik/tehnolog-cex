@@ -34,9 +34,9 @@ assert.equal(a.prepareDrawingBuild(commands,review,a.state).actions[0].args.kMod
 a.state.kCalibration={material:'steel',t:2,R:2,k:.43};
 assert.equal(a.prepareDrawingBuild(commands,review,a.state).actions[0].args.kMode,'auto');
 assert(a.prepareDrawingBuild(commands,null,a.state).error);
-assert(a.prepareDrawingBuild(commands,{...review,missing:['unreadable note 4']},a.state).error);
-assert(a.prepareDrawingBuild(commands,{...review,unsupported:['corner notch']},a.state).error);
-assert(a.prepareDrawingBuild(commands,{...review,parameters:{...review.parameters,dimMode:p(null,'unreadable')}},a.state).error);
+assert(a.prepareDrawingBuild(commands,{...review,missing:['unreadable note 4']},a.state).uncertainty.missing.length);
+assert(a.prepareDrawingBuild(commands,{...review,unsupported:['corner notch']},a.state).uncertainty.unsupported.length);
+assert(a.prepareDrawingBuild(commands,{...review,parameters:{...review.parameters,dimMode:p(null,'unreadable')}},a.state).uncertainty.estimates.length);
 assert(a.prepareDrawingBuild([...commands,t('set_sheet_params',{radius:10})],review,a.state).error);
 const reply=(r,actions=commands)=>({ok:true,status:200,json:async()=>({choices:[{message:{content:'Review\n<drawing_memory>'+JSON.stringify(r)+'</drawing_memory>\n'+fence+'json\n'+JSON.stringify({actions})+'\n'+fence}}]})});
 (async()=>{
@@ -44,8 +44,11 @@ const reply=(r,actions=commands)=>({ok:true,status:200,json:async()=>({choices:[
  assert(await a.sendAiMessage('Построй проект по чертежу.',[]));
  assert.equal(a.state.thickness,1.5);assert.equal(a.state.radius,2);assert.equal(a.state.dimMode,'inner');assert.equal(a.state.partWidth,496);assert.equal(a.state.kMode,'auto');assert.equal(a.effectiveK(a.state),a.suggestedK('steel',1.5,2).k);assert.equal(a.state.custom.length,5);assert.equal(a.computeCurrentProject().bendCount,4);assert.equal(a.state.cadMode,'3d');assert.match(a.state.aiMessages.at(-1).executionStatus,/Применено приложением/);assert(JSON.stringify(body).includes(photo));
  reset();a.state.kMode='manual';a.state.kUserSet=true;a.state.kfactor=.43;assert(await a.sendAiMessage('Построй проект по чертежу.',[]));assert.equal(a.effectiveK(a.state),.43);
- reset();ctx.fetch=async()=>reply({...review,unsupported:['unsupported feature']});assert(await a.sendAiMessage('Построй проект по чертежу.',[]));assert.equal(a.state.custom.length,0);assert.match(a.state.aiMessages.at(-1).executionStatus,/Не выполнено/);
+ reset();ctx.fetch=async()=>reply({...review,unsupported:['unsupported feature']});assert(await a.sendAiMessage('Построй проект по чертежу.',[]));assert.equal(a.state.custom.length,5);assert.match(a.state.aiMessages.at(-1).executionStatus,/Предварительная геометрия/);assert.equal(a.state.drawingUncertainty.unsupported[0],'unsupported feature');assert.match(a.state.aiMessages.at(-1).text,/unsupported feature/);
+ ctx.fetch=async()=>reply(review);assert(await a.sendAiMessage('Построй проект по чертежу.',[]));assert.equal(a.state.drawingUncertainty,null);
+ reset();ctx.fetch=async()=>reply({...review,estimates:['Leg A: 12 mm estimated'],missing:['verify A']});assert(await a.sendAiMessage('Построй проект по чертежу.',[]));assert.equal(a.state.custom.length,5);assert.equal(a.state.drawingUncertainty.estimates[0],'Leg A: 12 mm estimated');
  reset();ctx.fetch=async()=>reply(review,[t('set_sheet_params',{thickness:1.5})]);assert(await a.sendAiMessage('Построй проект по чертежу.',[]));assert.equal(a.state.thickness,2);
+ reset();a.aiConfig.applyMode='confirm';ctx.fetch=async()=>reply({...review,estimates:['Leg A: 12 mm estimated']});assert(await a.sendAiMessage('Построй проект по чертежу.',[]));assert.equal(a.state.custom.length,0);const pending=a.state.aiMessages.at(-1);assert(a.applyAgentActions(pending.actions,false,pending.base,pending.drawingUncertainty));assert.equal(a.state.custom.length,5);assert(a.state.drawingUncertainty.estimates.length);
  reset();ctx.fetch=async()=>reply(review);assert(await a.sendAiMessage('Перечитай чертёж проекта.',[]));assert.equal(a.state.custom.length,0);assert.equal(D.reviewFor(a.state.drawingMemory).notes.length,6);
- console.log('PASS: v3 structured evidence, automatic K, preserved manual K, inner reference, four bends, incomplete build rejection and read-only reread');
+ console.log('PASS: v3 structured evidence, automatic K, preserved manual K, inner reference, four bends, provisional build and exact rebuild and read-only reread');
 })().catch(e=>{console.error(e);process.exitCode=1});
