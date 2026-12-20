@@ -7,19 +7,21 @@
   const fail=m=>{throw new Error(m);};
   const validState=s=>!!s&&typeof s==='object'&&typeof s.photoDataUrl==='string'&&s.photoDataUrl.startsWith('data:image/')&&
     (s.projectId==null||typeof s.projectId==='string'||typeof s.projectId==='number');
+  const REVISION_KEYS=['projectId','projectName','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','kUserSet','partWidth','segments','box','plate','faceFeatures','cyl','cone','custom','sketchPrimitive','drawingUncertainty','tol','tools'];
+  const revisionOf=s=>JSON.stringify(REVISION_KEYS.map(k=>[k,s[k]===undefined?null:s[k]]));
   async function createDraft({state,evidence=null,complete,resolveK,signal}){
     if(!validState(state))fail('Сначала откройте проект и загрузите исходный чертёж');
     if(typeof complete!=='function'||typeof resolveK!=='function')fail('Не подключён существующий провайдер или локальный K-расчёт');
-    const projectId=state.projectId??null,photoDataUrl=state.photoDataUrl;
+    const projectId=state.projectId??null,photoDataUrl=state.photoDataUrl,revision=revisionOf(state);
     const draft=await Bridge.requestCandidate({photoDataUrl,evidence,complete,resolveK,signal});
-    return Object.freeze({schema:'slesar.sheet-draft/1',projectId,photoSha256:draft.photoSha256,
+    return Object.freeze({schema:'slesar.sheet-draft/1',projectId,revision,photoSha256:draft.photoSha256,
       status:draft.status,prepared:draft.prepared,summary:draft.summary,material:draft.material,
       kSource:draft.kSource,provenance:draft.provenance,uncertainties:draft.uncertainties,
       missing:draft.missing,unsupported:draft.unsupported,conflicts:draft.conflicts,warnings:draft.warnings,
       canAutoApply:false,manufacturingVerified:false});
   }
   async function isFresh(state,draft){
-    if(!validState(state)||!draft||draft.schema!=='slesar.sheet-draft/1'||(state.projectId??null)!==draft.projectId)return false;
+    if(!validState(state)||!draft||draft.schema!=='slesar.sheet-draft/1'||(state.projectId??null)!==draft.projectId||revisionOf(state)!==draft.revision)return false;
     try{return await Bridge.hashOriginal(state.photoDataUrl)===draft.photoSha256;}catch(_){return false;}
   }
   async function applyDraft({state,draft,confirmed=false}){
