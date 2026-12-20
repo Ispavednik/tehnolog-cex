@@ -4159,10 +4159,11 @@
           if(syncSavedChat&&state.projectId){
             const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
             if(entry){
-              const chat=snapshot.aiMessages,draft=snapshot.aiDraft,journal=snapshot.agentJournal;
-              if(JSON.stringify([entry.state.aiMessages,entry.state.aiDraft,entry.state.agentJournal])!==JSON.stringify([chat,draft,journal])){
+              const chat=snapshot.aiMessages,draft=snapshot.aiDraft,journal=snapshot.agentJournal,cad=snapshot.sheetCadDocument??null;
+              if(JSON.stringify([entry.state.aiMessages,entry.state.aiDraft,entry.state.agentJournal,entry.state.sheetCadDocument??null])!==JSON.stringify([chat,draft,journal,cad])){
                 Object.assign(entry.state,{aiMessages:chat,aiDraft:draft,agentJournal:journal});
-                // Only sync chat metadata; manually saved geometry and drawing stay intact.
+                if(cad)entry.state.sheetCadDocument=cad;else delete entry.state.sheetCadDocument;
+                // Sync chat and the confirmed CAD document; preserve all manual geometry and drawing data.
                 ok=StorageSafe.set(PROJ_KEY,JSON.stringify(list))&&ok;
               }
             }
