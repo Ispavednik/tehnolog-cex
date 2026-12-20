@@ -20,7 +20,7 @@ assert(!a.validateAgentArgs({tool:'set_custom_bends',items:screenshotItems,unkno
 assert.deepEqual(j(a.normalizeAgentAction(t('set_dimensions',{box:{l:153,w:150,h:10}}))),t('set_dimensions',{box:{L:153,W:150,H:10}}));
 assert(!a.validateAgentArgs(t('set_dimensions',{box:{L:153,l:150,W:150,H:10}})));
 assert(!a.validateAgentArgs(t('set_dimensions',{box:{l:'153',w:150,h:10}})));
-function reset(mode){a.state=a.createDefaultState();a.state.aiEnabled=true;a.state.thickness=1.5;Object.assign(a.aiConfig,{apiKey:'mock',model:'mock',applyMode:mode,contextMode:'project',followUp:false});}
+function reset(mode){a.state=a.createDefaultState();a.state.aiEnabled=true;a.state.thickness=1.5;a.state.kMode='manual';a.state.kfactor=.4;a.state.kUserSet=true;Object.assign(a.aiConfig,{apiKey:'mock',model:'mock',applyMode:mode,contextMode:'project',followUp:false});}
 let calls=0,body;const reply=x=>({ok:true,status:200,json:async()=>({choices:[{message:{content:x}}]})});
 const modelText='Делаю короб.\n'+fence+'json\n'+JSON.stringify({actions:packet})+'\n'+fence;
 (async()=>{
