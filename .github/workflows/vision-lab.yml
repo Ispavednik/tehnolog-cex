@@ -1,9 +1,10 @@
-name: Vision laboratory
+name: Vision and CAD laboratory
 on:
   push:
     branches: [work/slesar-pro-3-vision]
     paths:
       - 'vision/**'
+      - 'cad/**'
       - '.github/workflows/vision-lab.yml'
   workflow_dispatch:
 permissions:
@@ -21,3 +22,12 @@ jobs:
       - run: python -m pip install -r vision/requirements.txt
       - run: python -m unittest -v
         working-directory: vision
+  cad-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test cad/sheet-core.test.cjs
