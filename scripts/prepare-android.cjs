@@ -38,4 +38,8 @@ write(res+'mipmap-anydpi-v26/technocekh_launcher.xml','<?xml version="1.0" encod
 write(manifest,m);
 write('android/app/src/main/res/xml/update_paths.xml','<?xml version="1.0" encoding="utf-8"?><paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="updates" path="updates/" /></paths>\n');
 write('www/app-version.js','window.TechnoAppVersion = '+JSON.stringify(v)+';\n');
+// Ship the exact tested CAD core and bridge in Capacitor's www web directory.
+write('www/cad/sheet-core.js',read('cad/sheet-core.js'));
+write('www/bridge/drawing-cad.js',read('bridge/drawing-cad.js'));
+write('www/drawing-cad-runtime.js',read('www/drawing-cad-runtime.js'));
 console.log('Android updater bridge prepared for '+v.versionName+' / '+v.versionCode);
