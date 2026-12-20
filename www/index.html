@@ -3950,7 +3950,7 @@
         if(state.sheetCadDocument&&(!cadPreview||cadPreview.owner!==state||cadPreview.photo!==state.photoDataUrl||cadPreview.base!==agentBase())){
           try{
             const key=JSON.stringify(state.sheetCadDocument);
-            if(!cadStoredCache||cadStoredCache.key!==key){const restored=window.SlesarAndroidCADSession.restoreDocument(state.sheetCadDocument);cadStoredCache={key,result:restored.result,visuals:window.SlesarAndroidCAD.visual(restored.result)};}
+            if(!cadStoredCache||cadStoredCache.key!==key){cadStoredFoldPct=100;const restored=window.SlesarAndroidCADSession.restoreDocument(state.sheetCadDocument);cadStoredCache={key,result:restored.result,visuals:window.SlesarAndroidCAD.visual(restored.result)};}
             const d=state.sheetCadDocument,r=cadStoredCache.result,v=window.SlesarAndroidCAD.visual(r,r.prepared.bendLines.map(()=>cadStoredFoldPct/100));
             const control=v.fold?'<label class="tool-call-badge">Степень гибки · '+cadStoredFoldPct+'% <input type="range" min="0" max="100" step="1" value="'+cadStoredFoldPct+'" data-cad-fold="stored" aria-label="Степень гибки сохранённой CAD-модели" style="width:100%;accent-color:var(--cyan)"></label>':'';
             wrap.insertAdjacentHTML('beforeend','<div class="msg msg-ai"><div class="tool-call-badge">Сохранённая CAD-модель · '+r.summary.bendCount+' гиба · '+r.summary.cutoutCount+' выреза · версия '+d.version+'</div><div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div>'+control+'</div>');
