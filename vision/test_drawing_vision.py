@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 import cv2
-from drawing_vision import extract, parse_tokens, recognize
+from drawing_vision import extract, parse_tokens, recognize, paired_section_trace, thin_broken_section_trace, recognize_dimension
 
 
 class VisionEvidenceTests(unittest.TestCase):
@@ -62,6 +62,49 @@ class VisionEvidenceTests(unittest.TestCase):
     def test_ocr_unavailable_explicit(self):
         with patch("drawing_vision.shutil.which",return_value=None):
             self.assertEqual(recognize(np.zeros((50,50),np.uint8),"rus+eng",(0,0))["status"],"unavailable")
+
+    def test_tsv_quote_does_not_swallow_following_rows(self):
+        tsv='level\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t2\t3\t4\t50\t"\n5\t7\t8\t9\t10\t90\tR12\n'
+        result=parse_tokens(tsv)
+        self.assertEqual([t["text"] for t in result],['"','R12'])
+
+    def test_paired_edges_three_legs(self):
+        img=np.full((420,750),255,np.uint8)
+        for a,b in [((80,75),(230,75)),((80,99),(230,99)),
+                    ((250,120),(250,285)),((274,120),(274,285)),
+                    ((295,305),(550,305)),((295,329),(550,329))]:
+            cv2.line(img,a,b,0,5)
+        r=paired_section_trace(img,(0,0))
+        self.assertEqual(r["status"],"candidate_open_chain")
+        self.assertEqual(r["candidate_bends"],2)
+        self.assertEqual(len(r["ordered_pairs"]),3)
+
+    def test_ambiguous_or_blank_section_not_guessed(self):
+        for fn in (paired_section_trace,thin_broken_section_trace):
+            r=fn(np.full((300,500),255,np.uint8),(0,0))
+            self.assertEqual(r["status"],"unresolved")
+            self.assertIsNone(r["candidate_bends"])
+
+    def test_thin_broken_section(self):
+        img=np.full((320,180),255,np.uint8)
+        for a,b in [((25,25),(75,25)),((25,25),(25,112)),
+                    ((25,145),(25,280)),((25,280),(115,280)),
+                    ((115,280),(115,205)),((115,205),(165,205))]:
+            cv2.line(img,a,b,0,7)
+        r=thin_broken_section_trace(img,(0,0))
+        self.assertEqual(r["candidate_bends"],4)
+        self.assertEqual(len(r["collinear_merges"]),1)
+
+    def test_dimension_alternatives_keep_unverified_status(self):
+        img=np.full((60,150),255,np.uint8)
+        cv2.putText(img,"R12",(7,43),cv2.FONT_HERSHEY_SIMPLEX,1.4,0,3)
+        r=recognize_dimension(img,(100,200),0)
+        if r["status"]=="unavailable":
+            self.skipTest("tesseract unavailable")
+        self.assertEqual(r["status"],"unverified")
+        self.assertEqual(r["bbox"],[100,200,150,60])
+        self.assertEqual(len(r["alternatives"]),3)
+        self.assertTrue(any(a.get("candidate")=={"kind":"radius","value":12.0} for a in r["alternatives"]))
 
     def test_real_ocr_clean_numbers(self):
         r=extract(self.path,[{"id":"text","role":"notes","bbox":[50,390,600,100]}],languages="eng")
