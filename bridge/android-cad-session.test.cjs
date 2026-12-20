@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const CAD=require('../cad/sheet-core.js'),Drawing=require('../bridge/drawing-cad.js');
-const Session=require('./android-cad-session.js');
+const Session=require('../www/bridge/android-cad-session.js');
 const hash='c'.repeat(64);
 const candidate=()=>({
  schema:'slesar.sheet-candidate/1',photoSha256:hash,sectionId:null,material:'steel',thickness:2,
