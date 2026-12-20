@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 512f5a5ffd087e99906d3889a4b787e0dcad834b
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -17,7 +19,8 @@ jobs:
           for f in tests/*.test.cjs; do node "$f" || exit; done
       - run: |
           npm install --prefix /tmp/cad-browser playwright@1.51.1
-          /tmp/cad-browser/node_modules/.bin/playwright install --with-deps chromium
+          CHROME_PATH=$(command -v google-chrome || command -v chromium)
+          echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
       - name: Mobile source interaction
         run: |
           cat > /tmp/cad-mobile.cjs <<'JS'
@@ -26,7 +29,7 @@ jobs:
           (async()=>{
           const server=http.createServer((req,res)=>{const p=path.join(process.cwd(),'www',req.url==='/'?'index.html':req.url.split('?')[0]);try{res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':'text/html; charset=utf-8');res.end(fs.readFileSync(p))}catch{res.statusCode=404;res.end()}});
           await new Promise(r=>server.listen(0,'127.0.0.1',r));
-          const browser=await chromium.launch({args:['--no-sandbox']});
+          const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
           try{
           for(const width of [320,360,393]){
             const page=await browser.newPage({viewport:{width,height:830},isMobile:true,hasTouch:true});
