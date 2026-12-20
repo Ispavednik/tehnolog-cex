@@ -162,7 +162,7 @@ async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal}
   if(!obj(candidate)||candidate.photoSha256!==photoSha256||!['steel','stainless','aluminum','unknown'].includes(candidate.material)||
      !finite(candidate.thickness)||candidate.thickness<=0||!Array.isArray(candidate.bends)||candidate.bends.length>12||
      !candidate.bends.every(b=>exact(b,['radius','angle','dir'])&&finite(b.radius)&&b.radius>0))fail('Invalid candidate parameters for local K calculation');
-  const local=await resolveK({material:candidate.material,thickness:candidate.thickness,radii:candidate.bends.map(b=>b.radius)});
+  const local=await resolveK({material:candidate.material,thickness:candidate.thickness,radii:candidate.bends.map(b=>b.radius),angles:candidate.bends.map(b=>b.angle)});
   cancelled();
   if(!exact(local,['k','kSource']))fail('Invalid local K resolver result');
   return buildCandidate(candidate,{photoSha256,evidence,...local});
