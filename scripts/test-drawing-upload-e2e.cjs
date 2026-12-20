@@ -37,7 +37,14 @@ function candidate(hash){
   const gem=url.includes('generateContent'),data=JSON.parse(body);
   const images=gem?data.contents.at(-1).parts.filter(x=>x.inline_data).map(x=>'data:'+x.inline_data.mime_type+';base64,'+x.inline_data.data):data.messages.at(-1).content.filter(x=>x.type==='image_url').map(x=>x.image_url.url);
   assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
-  assert.equal(images.length,5);seen.push({gem,count:images.length});
+  const clarification=seen.length===2;
+  assert.equal(images.length,clarification?2:5);seen.push({gem,count:images.length});
+  if(clarification){
+   const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):data.messages.at(-1).content.filter(x=>x.type==='text').map(x=>x.text).join(' ');
+   assert.match(text,/Толщина 2 мм/);assert.match(text,/user-supplied detail/);
+   const raw=JSON.stringify({schema:'slesar.sheet-needs-input/1',photoSha256:hash,questions:['Укажите длину второй полки']});
+   return {candidates:[{content:{parts:[{text:raw}]}}]};
+  }
   const c=candidate(hash);
   // Providers can repeat source annotations or send an imprecise field name.
   c.provenance.push({...c.provenance[0]},{field:'thickness',kind:'estimated',source:'alternate reading'},{field:'bends.0.radius',kind:'drawing',source:'unknown alias'});
@@ -66,7 +73,15 @@ function candidate(hash){
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
  msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.equal((msg.match(/Неоднозначные источники/g)||[]).length,2);assert.equal(seen.length,2);
- assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5}]);
+ await p.locator('#ai-gallery-input').setInputFiles({name:'detail.png',mimeType:'image/png',buffer:bytes});
+ await p.waitForFunction(()=>document.getElementById('ai-attachments').textContent.includes('detail.png'));
+ await p.evaluate(()=>{document.getElementById('ai-vision-confirm').checked=true;});
+ await p.locator('#ai-input').fill('Построй проект по чертежу. Толщина 2 мм.');
+ await p.locator('#ai-send-btn').click();
+ await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('Ответ получен, но чертёж требует уточнения'),{},{timeout:45000});
+ assert.match(await p.locator('#ai-messages').textContent(),/Укажите длину второй полки/);
+ assert.equal(await p.locator('[data-save-cad]').count(),2);
+ assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5},{gem:true,count:2}]);
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
  assert.deepEqual(pageErrors,[]);
  console.log('PASS: actual UI buttons, restored original >8 MiB, full AnyModel and Gemini payloads, CAD preview without applying');

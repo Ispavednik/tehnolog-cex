@@ -165,7 +165,30 @@ test('tolerant source metadata must not relax real geometry or image validation'
  const state={photoDataUrl:original},hash=await Bridge.hashOriginal(original);
  const c=candidate(hash);c.provenance.push({...c.provenance[0]});
  c.bends[0].radius=-1;
- await assert.rejects(Runtime.createDraft({state,complete:async()=>JSON.stringify(c),resolveK:async()=>({k:.4,kSource:'local'})}),/parameters/);
+ await assert.rejects(Runtime.createDraft({state,complete:async()=>JSON.stringify(c),resolveK:async()=>({k:.4,kSource:'local'})}),/радиус гиба 1/);
  const wrong=candidate('b'.repeat(64));wrong.provenance.push({...wrong.provenance[0]});
  await assert.rejects(Runtime.createDraft({state,complete:async()=>JSON.stringify(wrong),resolveK:async()=>({k:.4,kSource:'local'})}),/parameters/);
+});
+
+test('CAD accepts unambiguous numeric strings and passes user-supplied drawing clarifications',async()=>{
+ const state={photoDataUrl:original};
+ const c=candidate(await Bridge.hashOriginal(original));c.thickness='2';c.straights=['20','20,0'];c.bends[0]={radius:'2',angle:'90',dir:'1'};
+ let calls=0;
+ const draft=await Runtime.createDraft({state,userText:'Построй проект по чертежу. Толщина 2 мм.',complete:async q=>{calls++;assert.match(q.user,/Толщина 2 мм/);assert.match(q.system,/straights\.length/);assert.match(q.system,/same sheet/);return JSON.stringify(c);},resolveK:async x=>{assert.equal(x.thickness,2);assert.deepEqual(x.radii,[2]);assert.deepEqual(x.angles,[90]);return {k:.4,kSource:'local'};}});
+ assert.equal(calls,1);assert.equal(draft.summary.bendCount,1);assert.equal(draft.canAutoApply,false);
+});
+test('incomplete CAD parameters report the actual failing field and do not call local K or fabricate sizes',async()=>{
+ const state={photoDataUrl:original},hash=await Bridge.hashOriginal(original);
+ for(const [patch,expected] of [[{straights:[20]},/полок: 1, требуется 2/],[{straights:[20,null]},/полка 2/],[{straights:[20,0]},/полка 2/],[{thickness:null},/толщина/],[{bends:[{radius:2,angle:0,dir:1}]},/угол гиба 1/]]){
+   const c={...candidate(hash),...patch};let calls=0;
+   await assert.rejects(Runtime.createDraft({state,complete:async()=>{calls++;return JSON.stringify(c);},resolveK:async()=>assert.fail('must not calculate local K before model parameters are valid')}),e=>e.name==='DrawingInputError'&&expected.test(e.message));
+   assert.equal(calls,1);
+ }
+});
+test('model can state unreadable drawing dimensions instead of inventing geometry',async()=>{
+ const state={photoDataUrl:original},hash=await Bridge.hashOriginal(original);
+ let calls=0;
+ await assert.rejects(Runtime.createDraft({state,complete:async()=>{calls++;return JSON.stringify({schema:'slesar.sheet-needs-input/1',photoSha256:hash,questions:['Укажите длину второй полки','Укажите толщину материала']});},resolveK:async()=>assert.fail('no K for unreadable geometry')}),e=>e.name==='DrawingInputError'&&/длину второй полки/.test(e.message)&&/толщину материала/.test(e.message));
+ assert.equal(calls,1);
+ assert.equal(state.sheetCadDocument,undefined);
 });
