@@ -27,7 +27,7 @@ Example coordinates are illustrative, not calibrated for any specific sheet.
 - A grayscale analysis copy is thresholded. Lines, contours and circle candidates use source-image pixel coordinates.
 - OCR returns raw tokens, bounding boxes, recognition confidence and tentative numeric parses.
 - A number does not become a thickness, radius, or length without association with the correct dimension arrows and physical feature.
-- Separate caller-selected regions prevent projections from being combined. Automatic region identification, text-to-dimension attachment, centerline/arc reconstruction and bend counting are **not implemented** in this baseline.
+- Separate caller-selected regions prevent projections from being combined. Automatic region identification, text-to-dimension attachment and exact arc reconstruction are **not implemented**. The optional tentative section trace is described below.
 - A circle candidate is not necessarily a hole. Multiple contours may be the inner and outer boundaries of the same feature.
 - Evidence does not contain executable agent commands. No pixel value is interpreted as millimetres.
 
@@ -39,3 +39,12 @@ Example coordinates are illustrative, not calibrated for any specific sheet.
 5. Keep experimental branch separate from release signing and APK distribution.
 
 No external AI calls, no credentials and no automatic project modification.
+
+## Phase 1 development update — actual drawing trial
+
+The section roles are opt-in and caller-selected; the algorithm never assumes a whole drawing is a section:
+- `section`: long, orthogonal, paired outline strokes. A dominant band spacing and unambiguous open-chain graph are required. The excluded spacing candidates remain visible.
+- `thin_broken_section`: a tightly isolated section with an explicitly declared break. Thick stroke fragments may be joined collinearly across a short gap; the gap does not encode physical length.
+- `dimension_text`: an explicitly isolated numerical label. Optional `rotation` of 0, 90, 180 or 270 degrees. OCR runs grayscale, Otsu and adaptive-threshold variants on a temporary enlarged analysis copy; all alternatives are unverified.
+
+Section output includes tentative bend count, ordered pixel polyline, image-direction turns, and virtual corners. These are evidence, NOT physical dimensions, CAD angles or authoritative bend counts. Neither automatic region selection nor attachment of dimension arrows is implemented. This heuristic was developed against two private samples; additional unseen samples are needed to establish generalization. No uploaded drawing bytes or identifying OCR text are committed.
