@@ -60,3 +60,5 @@ jobs:
 # Manual development trigger: conversational agent and timeout.
 
 # Manual development trigger: 2.1.1 versioned test APK.
+
+# Verify 2.1.2 manual update flow and Android build (test artifact only).
