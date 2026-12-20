@@ -11,6 +11,10 @@
   let prefs={channel:'stable'},lastCheck=0;
   try {const saved=JSON.parse(localStorage.getItem('techno.update.prefs')||'{}');prefs={channel:saved.channel==='test'?'test':'stable'};}catch(_){}
   const setStatus=s=>{el('update-status').textContent=s;};
+  function bounded(promise,ms,message){
+    let timer;
+    return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]).finally(()=>clearTimeout(timer));
+  }
   function savePrefs(){try{localStorage.setItem('techno.update.prefs',JSON.stringify(prefs));}catch(_){}}
   function showFound(m){
     found=m;permissionNeeded=false;el('update-indicator').hidden=!m;el('update-ready-btn').hidden=!m;el('update-details').hidden=!m;
@@ -31,7 +35,7 @@
   }
   async function getJson(url){
     if(http){
-      const r=await http.get({url,headers:{Accept:'application/json','Cache-Control':'no-cache'},connectTimeout:10000,readTimeout:15000});
+      const r=await bounded(http.get({url,headers:{Accept:'application/json','Cache-Control':'no-cache'},connectTimeout:10000,readTimeout:15000}),30000,'GitHub не ответил вовремя');
       if(r.status<200||r.status>=300)throw Error('HTTP '+r.status);
       return typeof r.data==='string'?JSON.parse(r.data):r.data;
     }
@@ -42,9 +46,9 @@
   async function check(quiet){
     if(checking||downloading)return;
     const my=++token;checking=true;lastCheck=Date.now();el('update-check').disabled=true;el('update-install').disabled=true;
-    if(!quiet)setStatus('Проверка…');
+    setStatus('Проверка обновлений…');
     try {
-      if(updater){try{current=await updater.getInfo();}catch(_){current=V;}}
+      if(updater)current=await bounded(updater.getInfo(),8000,'Android не ответил на запрос версии');
       if(!U.validCode(current.versionCode))throw Error('Неизвестная версия');
       el('update-current-version').textContent=current.versionName+' · '+current.versionCode;
       const result=await U.checkDetails({current:current.versionCode,channel:prefs.channel,getJson});
@@ -59,9 +63,12 @@
     if(!found||checking||downloading||!updater||!current.certificateSha256||current.certificateSha256!==found.certificateSha256)return;
     downloading=true;el('update-install').disabled=true;el('update-progress').hidden=false;el('update-progress').value=0;
     setStatus('Загрузка и проверка APK…');
-    let listener;
+    let listener,finished=false;
     try{
-      listener=await updater.addListener('updateProgress',e=>{if(e.total>0)el('update-progress').value=Math.min(100,Math.floor(e.received*100/e.total));});
+      // Progress is optional: a broken event subscription must not block installation.
+      Promise.resolve().then(()=>updater.addListener('updateProgress',e=>{if(!finished&&e.total>0)el('update-progress').value=Math.min(100,Math.floor(e.received*100/e.total));})).then(l=>{
+        if(finished){if(l)Promise.resolve(l.remove()).catch(()=>{});}else listener=l;
+      }).catch(()=>{});
       const r=await updater.downloadAndInstall({...found,wifiOnly:false});
       if(r.status==='permissionRequired'){
         permissionNeeded=true;el('update-permission').hidden=false;el('update-progress').hidden=true;
@@ -69,7 +76,7 @@
       }else if(r.status==='installerOpened'){setStatus('Открыт системный установщик. Подтвердите обновление в Android.');el('update-progress').value=100;}
       else throw Error('Неизвестный ответ установщика');
     }catch(e){setStatus((e&&e.message)||'Обновление не подготовлено');el('update-progress').hidden=true;}
-    finally{if(listener)try{await listener.remove();}catch(_){}downloading=false;el('update-install').disabled=false;}
+    finally{finished=true;downloading=false;el('update-install').disabled=false;if(listener)Promise.resolve().then(()=>listener.remove()).catch(()=>{});}
   }
   el('update-channel').value=prefs.channel;savePrefs();
   el('update-current-version').textContent=current.versionName+' · '+current.versionCode;
@@ -85,3 +92,4 @@
   setTimeout(()=>check(true),1500);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!permissionNeeded&&Date.now()-lastCheck>300000)check(true);});
 })();
+

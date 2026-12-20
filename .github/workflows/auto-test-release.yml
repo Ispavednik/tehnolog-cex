@@ -221,3 +221,11 @@ jobs:
           JS
           gh release edit "$TAG" --draft=false --prerelease --latest=false
           gh release view "$TAG" --json url,isDraft,isPrerelease
+
+          # Exercise the same unauthenticated URLs that Android uses, including CDN redirects.
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          for name in update.json app-release.apk; do
+            curl --fail --location --silent --show-error --retry 5 --retry-all-errors --connect-timeout 15 --max-time 90 "$BASE/$name" -o "$RUNNER_TEMP/public-$name"
+            cmp "dist/$name" "$RUNNER_TEMP/public-$name"
+          done
+          echo 'Public update metadata and signed APK match verified artifacts.'

@@ -40,7 +40,7 @@ function manifest(r){
  if(nextVersion[1]>999){nextVersion[1]=0;nextVersion[0]++;}
  const future=release(nextVersion.join('.'),v.versionCode+1),futureMeta=manifest(future);
  const nativeUpdater={getInfo:async()=>({...v,certificateSha256:'b'.repeat(64)}),addListener:async()=>({remove:async()=>{}}),downloadAndInstall:async m=>{downloads.push(m);return {status:'installerOpened'};}};
- const context={window:{TechnoUpdate:U,TechnoAppVersion:v,Capacitor:{isNativePlatform:()=>true,registerPlugin:n=>n==='TechnoUpdater'?nativeUpdater:{get:async({url})=>{requests.push(url);return {status:200,data:url.includes('/releases?')?[future]:futureMeta};}}}},document:{getElementById:element,addEventListener(){},visibilityState:'visible'},localStorage:{getItem:()=>JSON.stringify(legacy),setItem:(k,x)=>{assert.deepEqual(JSON.parse(x),{channel:'stable'});}},setTimeout:fn=>timers.push(fn),Date};
+ const context={window:{TechnoUpdate:U,TechnoAppVersion:v,Capacitor:{isNativePlatform:()=>true,registerPlugin:n=>n==='TechnoUpdater'?nativeUpdater:{get:async({url})=>{requests.push(url);return {status:200,data:url.includes('/releases?')?[future]:futureMeta};}}}},document:{getElementById:element,addEventListener(){},visibilityState:'visible'},localStorage:{getItem:()=>JSON.stringify(legacy),setItem:(k,x)=>{assert.deepEqual(JSON.parse(x),{channel:'stable'});}},setTimeout:(fn,ms)=>ms===1500?timers.push(fn):setTimeout(fn,ms),clearTimeout,Date};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../www/update-ui.js'),'utf8'),context);
  assert.equal(timers.length,1);assert.equal(downloads.length,0);
  await timers[0]();
@@ -83,3 +83,4 @@ function manifest(r){
  assert(!fs.readFileSync(path.join(__dirname,'../native/android/TechnoUpdater.java'),'utf8').includes('wifiOnly'));
  console.log('PASS: update channels, downgrade rejection, malicious metadata, offline, SHA-256, version/manifest injection and UI wiring');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
