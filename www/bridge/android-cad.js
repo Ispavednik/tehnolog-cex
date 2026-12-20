@@ -50,13 +50,15 @@ function svgFit(points,w=320,h=160){
 }
 const path=(p,fit)=>'M'+p.map(v=>fit(v).join(',')).join('L')+'Z';
 const svg=(content,title)=>'<svg viewBox="0 0 320 160" width="100%" role="img" aria-label="'+title+'">'+content+'</svg>';
-function visual(result){
-  const p=result.prepared,rings=[p.blank.outer,...p.blank.holes].map(r=>r.map(v=>[v.u,v.v])),fit=svgFit(rings[0]);
+function visual(result,fractions){
+  const p=result.prepared,foldFractions=fractions===undefined?p.bendLines.map(()=>1):fractions;
+  if(!Array.isArray(foldFractions)||foldFractions.length!==p.bendLines.length||!foldFractions.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1))throw Error('Invalid CAD fold fractions');
+  const rings=[p.blank.outer,...p.blank.holes].map(r=>r.map(v=>[v.u,v.v])),fit=svgFit(rings[0]);
   const flat=svg('<path d="'+rings.map(r=>path(r,fit)).join('')+'" fill="#236d87" stroke="#91e0ed" fill-rule="evenodd"/>'+
     p.bendLines.flatMap(l=>l.intervals.map(([a,b])=>'<path d="M'+fit([l.u,a]).join(',')+'L'+fit([l.u,b]).join(',')+'" stroke="#ffba56" stroke-dasharray="4 3"/>')).join(''),'Развёртка');
   // Keep the inline phone preview bounded. Never discard parts of the mesh.
   if(p.flat.cells.length>2500)return {flat,fold:'',limited:true};
-  const mesh=CAD.buildMesh(p,p.bendLines.map(()=>1));
+  const mesh=CAD.buildMesh(p,foldFractions);
   if(mesh.triangles.length>12000)return {flat,fold:'',limited:true};
   const ca=Math.cos(.72),sa=Math.sin(.72),cl=Math.cos(.57),sl=Math.sin(.57);
   const rotate=([x,y,z])=>{const a=x*ca-y*sa,b=x*sa+y*ca;return [a,b*sl-z*cl,b*cl+z*sl];};
