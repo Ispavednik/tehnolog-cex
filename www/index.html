@@ -4740,7 +4740,7 @@
             if(state!==target||gen!==photoGeneration)return;
             const ref=await D.storeOriginal(window.indexedDB,data);
             if(state!==target||gen!==photoGeneration)return;
-            D.replacePhoto(state,data,ref);renderAll();
+            D.replacePhoto(state,data,ref);state.sheetCadDocument=null;cadPreview=null;cadUndo=null;cadUndoBase=null;cadStoredCache=null;cadStoredFoldPct=100;renderAll();
             if(persistWorkspace())showToast('Оригинал чертежа сохранён без сжатия');
           }catch(err){showToast(err.message||'Не удалось загрузить чертёж');}
           finally{URL.revokeObjectURL(url);}
@@ -4753,7 +4753,7 @@
         });
         document.getElementById('clear-photo-btn').addEventListener('click', function () {
           if(!window.confirm('Удалить постоянный чертёж из проекта?'))return;
-          photoGeneration++;window.TechnoDrawing.replacePhoto(state,'');
+          photoGeneration++;window.TechnoDrawing.replacePhoto(state,'');state.sheetCadDocument=null;cadPreview=null;cadUndo=null;cadUndoBase=null;cadStoredCache=null;cadStoredFoldPct=100;
           renderAll();persistWorkspace();
         });
         document.getElementById('send-photo-ai-btn').addEventListener('click', function () {
@@ -4980,6 +4980,7 @@
               if(current!==state||gen!==projectOpenGeneration)return;
               if(composer)composer.cancelVoice();
               cancelAiRequest();state=next;state.projectId=found.id;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));
+              cadPreview=null;cadUndo=null;cadUndoBase=null;cadStoredCache=null;cadStoredFoldPct=100;
               if(composer)composer.resetProject(state.aiDraft);
               syncInputsFromState();
               renderAll();
