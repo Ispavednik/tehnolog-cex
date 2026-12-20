@@ -19,7 +19,7 @@ for(const [tab,expected] of [['metric','M10'],['fine','M10×1.0'],['bsp','G 1/2'
  a.state.tapQuery='not a thread';a.renderTaps();assert.match(element('tap-tbody').innerHTML,/Ничего не найдено/);
 }
 for(const [name,rows] of Object.entries(a.TAP_TABLES)){assert(rows.length>0,name);for(const row of rows){assert.equal(row.length,4);assert(Number(row[2])>0);}}
-a.state=a.createDefaultState();a.state.profile='L';a.state.segments.L=[40,60];
+a.state=a.createDefaultState();a.state.profile='L';a.state.segments.L=[40,60];a.state.kMode='manual';a.state.kfactor=.4;a.state.kUserSet=true;
 const ref=a.computeCurrentProject();close(ref.flatLength,40+60-2*(2.5+2)+Math.PI/2*(2.5+.4*2));
 close(ref.bendLines[0],40-(2.5+2)+Math.PI/4*(2.5+.4*2));assert(ref.valid);
 for(const profile of ['L','U','C','G','S','OMEGA','BOX','CYL','CONE']){
