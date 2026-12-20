@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
 let s=html.match(/<script>([\s\S]*?)<\/script>/)[1];const end=s.lastIndexOf('})();');
 s=s.slice(0,end)+'globalThis.check=validateProjectImport;'+s.slice(end);
-const ctx={document:{readyState:'loading',addEventListener(){}},window:{localStorage:{getItem(){return null}},addEventListener(){}},console};
+const ctx={document:{readyState:'loading',addEventListener(){}},window:{TechnoComposer:require('../www/composer-core.js'),localStorage:{getItem(){return null}},addEventListener(){}},console};
 vm.createContext(ctx);vm.runInContext(s,ctx);
 const entry={id:'p_12345',name:'Дно',date:'2026-12-20',state:{profile:'CUSTOM',custom:[{len:40,angle:90,dir:1}],photoDataUrl:'data:image/jpeg;base64,YQ=='}};
 assert.equal(ctx.check([entry]).length,1);
