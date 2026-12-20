@@ -17,6 +17,7 @@ assert.equal(C.classify('drawing.jpg','image/jpeg',100),'image');
 assert.equal(C.classify('drawing.dxf','',100),'text');
 assert.equal(C.classify('params.csv','text/csv',100),'text');
 for(const a of [['big.jpg','image/jpeg',C.MAX_FILE+1],['doc.pdf','application/pdf',100],['run.exe','application/octet-stream',100],['empty.txt','text/plain',0]])assert.throws(()=>C.classify(...a));
+const projectImage=C.originalImageAttachment('data:image/png;base64,AAAA');assert.deepEqual(projectImage,{kind:'image',name:'Чертёж проекта.png',dataUrl:'data:image/png;base64,AAAA'});assert.equal(C.openAiContent('Build',[],projectImage)[1].image_url.url,projectImage.dataUrl);assert.equal(C.geminiParts('Build',[],projectImage)[1].inline_data.mime_type,'image/png');assert.throws(()=>C.originalImageAttachment('https://example.test/image'),/Некорректный оригинал/);
 const img={name:'photo.jpg',kind:'image',dataUrl:'data:image/jpeg;base64,AAAA'};
 const doc={name:'sizes.txt',kind:'text',text:'A=45'};
 const ai=C.openAiContent('проверь',[img,doc]);assert.equal(ai[1].image_url.url,img.dataUrl);assert(ai[0].text.includes('A=45'));
