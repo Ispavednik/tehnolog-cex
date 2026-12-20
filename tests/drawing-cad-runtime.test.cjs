@@ -108,6 +108,14 @@ test('manual CAD refinement regenerates geometry and preserves the source docume
  assert.equal(revised.manufacturingVerified,false);
  assert.ok(Runtime.buildFoldedMesh(revised.prepared).triangles.length>0);
 });
+test('manual CAD refinement requires an explicit K when material or thickness changes',async()=>{
+ const state={projectId:'p-edit-k',photoDataUrl:original};
+ const draft=await Runtime.createDraft({state,complete:async()=>JSON.stringify(candidate(await Bridge.hashOriginal(original))),
+  resolveK:async()=>({k:.4,kSource:'calibration'})});
+ const doc=await Runtime.applyDraft({state,draft,confirmed:true});
+ assert.throws(()=>Runtime.reviseDocument({document:doc,edits:{thickness:3}}),/K-фактор/);
+ assert.throws(()=>Runtime.reviseDocument({document:doc,edits:{material:'aluminum'}}),/K-фактор/);
+});
 test('manual CAD refinement refuses to add or remove bends without a new drawing interpretation',async()=>{
  const state={projectId:'p-edit-count',photoDataUrl:original};
  const draft=await Runtime.createDraft({state,complete:async()=>JSON.stringify(candidate(await Bridge.hashOriginal(original))),
