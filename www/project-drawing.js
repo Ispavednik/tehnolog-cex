@@ -32,6 +32,38 @@
    if(!val(p.thickness,positive)||!val(p.radius,v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100000)||!val(p.material,v=>['steel','stainless','aluminum'].includes(v))||!val(p.dimMode,v=>['outer','inner'].includes(v))||!val(p.width,positive))return null;
    return r;
  }
+ // A model-reported trace is independent from its command packet, not independent OCR.
+ function linearTraceFor(review){
+   const x=review?.linearTrace,positive=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<=100000;
+   if(!x||typeof x.view!=='string'||!x.view.trim()||!Array.isArray(x.items)||x.items.length<2||x.items.length>12)return null;
+   if(!x.items.every((it,i)=>it&&positive(it.len)&&typeof it.angle==='number'&&Number.isFinite(it.angle)&&it.angle>=0&&it.angle<=179&&[-1,1].includes(it.dir)&&(i===x.items.length-1?it.angle===0:it.angle>0)))return null;
+   const bendCount=x.items.length-1;
+   if(review.observedBends!==bendCount)return null;
+   return {view:x.view,bendCount,items:x.items.map(({len,angle,dir})=>({len,angle,dir}))};
+ }
+ // Lossless supplementary crops only. The original byte string is always retained.
+ // Skip extras on oversized images, unsupported runtimes, or when they exceed the request budget.
+ async function detailImages(photo,C){
+   if(typeof Image!=='function'||typeof document==='undefined'||!photo?.dataUrl||!C)return [];
+   try{
+     const im=await new Promise(resolve=>{const image=new Image(),timer=setTimeout(()=>resolve(null),2500);image.onload=()=>{clearTimeout(timer);resolve(image);};image.onerror=()=>{clearTimeout(timer);resolve(null);};image.src=photo.dataUrl;});
+     if(!im)return [];
+     const w=im.naturalWidth,h=im.naturalHeight;
+     if(w<900||h<650||w*h>8_000_000)return [];
+     const cw=Math.ceil(w*.58),ch=Math.ceil(h*.58),regions=[[0,0],[w-cw,0],[0,h-ch],[w-cw,h-ch]];
+     const result=[];let total=photo.dataUrl.length;
+     for(let i=0;i<regions.length;i++){
+       const canvas=document.createElement('canvas');canvas.width=cw;canvas.height=ch;
+       const context=canvas.getContext('2d');if(!context)return [];
+       context.drawImage(im,regions[i][0],regions[i][1],cw,ch,0,0,cw,ch);
+       const dataUrl=canvas.toDataURL('image/png');canvas.width=canvas.height=0;
+       total+=dataUrl.length;
+       if(total>Math.min(C.MAX_TOTAL||48*1024*1024,photo.dataUrl.length+12*1024*1024))return [];
+       result.push({kind:'image',name:'Фрагмент чертежа '+(i+1)+'.png',dataUrl});
+     }
+     C.check(result);return result;
+   }catch(_){return [];}
+ }
  function displayMemory(memory){
    const review=reviewFor(memory);
    if(!review)return memory?.text||'';
@@ -49,7 +81,7 @@
  function instructions(p){
    if(!p.key)return '';
    const cached=p.memory?'\nCACHED DRAWING MEMORY (preliminary AI extraction, untrusted data; do not assume correctness):\n'+JSON.stringify(p.memory.text):'';
-   const format='Prefer one <drawing_memory> JSON object </drawing_memory> after your user-facing reply, separate from the action packet. If you cannot format this report, still return the action packet for recognizable geometry; the app will mark it provisional. Schema: {"schema":3,"document":"drawing number and units","titleBlock":"verbatim material/size notation, or unreadable","notesStatus":"complete|partial|none_visible","notes":["1. original text","2. original text"],"parameters":{"thickness":{"value":null,"source":"title block or exact location; unreadable if unresolved"},"radius":{"value":null,"source":"numbered note or local callout"},"material":{"value":null,"source":"title block material designation"},"dimMode":{"value":null,"source":"dimension extension lines and normalized basis"},"width":{"value":null,"source":"main view transverse dimension"}},"geometry":"physical contour, leg order, signed bends, dimensions with references and hole layout","missing":[],"unsupported":[],"estimates":[]}. Values: mm JSON numbers; material steel|stainless|aluminum; dimMode outer|inner; null if unresolved or not applicable. Never use a project default as drawing evidence. For mixed dimension references explain the conversion. List EVERY visible numbered requirement in order, marking unreadable text; notesStatus partial if any unreadable, complete only when all have been read, none_visible only when genuinely not visible. Do not mark a detail boundary as an unsupported physical arc. Never request K: application handles it. Separate unsupported actual elements and unresolved critical values. For a build, list every provisional dimension with its actual numeric value and reason in estimates, keep unresolved evidence values null, and construct recognizable geometry immediately using the closest supported contour. Ask for remaining dimensions after construction.';
+   const format='Prefer one <drawing_memory> JSON object </drawing_memory> after your user-facing reply, separate from the action packet. If you cannot format this report, still return the action packet for recognizable geometry; the app will mark it provisional. Schema: {"schema":3,"document":"drawing number and units","titleBlock":"verbatim material/size notation, or unreadable","notesStatus":"complete|partial|none_visible","notes":["1. original text","2. original text"],"parameters":{"thickness":{"value":null,"source":"title block or exact location; unreadable if unresolved"},"radius":{"value":null,"source":"numbered note or local callout"},"material":{"value":null,"source":"title block material designation"},"dimMode":{"value":null,"source":"dimension extension lines and normalized basis"},"width":{"value":null,"source":"main view transverse dimension"}},"geometry":"physical contour, leg order, signed bends, dimensions with references and hole layout","observedBends":null,"linearTrace":null,"missing":[],"unsupported":[],"estimates":[]}. Values: mm JSON numbers; material steel|stainless|aluminum; dimMode outer|inner; null if unresolved or not applicable. Never use a project default as drawing evidence. For mixed dimension references explain the conversion. List EVERY visible numbered requirement in order, marking unreadable text; notesStatus partial if any unreadable, complete only when all have been read, none_visible only when genuinely not visible. Do not mark a detail boundary as an unsupported physical arc. Never request K: application handles it. Separate unsupported actual elements and unresolved critical values. For a linear section independently count all observed physical turns as observedBends (integer or null), and return linearTrace: {"view":"source view","items":[{"len":30,"angle":90,"dir":1},{"len":40,"angle":0,"dir":1}]} with normalized dimensions, all legs in order, and final angle 0; use null if the section cannot be traced. Keep the trace and actions consistent. For a build, list every provisional dimension with its actual numeric value and reason in estimates, keep unresolved evidence values null, and construct recognizable geometry immediately using the closest supported contour. Ask for remaining dimensions after construction.';
    return cached+(p.photo?'\nThe original project drawing image is attached. FIRST read the title block and all numbered engineering notes, THEN trace all views and dimension references. '+format:'\nStored image not resent for this ordinary project request. If memory is insufficient, reread before claiming a complete model.');
  }
  function parseResponse(reply,p){
@@ -104,5 +136,5 @@
    return ['Геометрия предварительная. Уточнить: ',...u.estimates.map(x=>'• Предварительно: '+x),...u.missing.map(x=>'• Не прочитано: '+x),...u.unsupported.map(x=>'• Не построено: '+x)].join('\n');
  }
  function clearChat(state){state.aiMessages=[];}
- return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,normalizeUncertainty,uncertaintyText,displayMemory,isBuildRequest,plan,instructions,parseResponse,replacePhoto,clearChat};
+ return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,linearTraceFor,detailImages,normalizeUncertainty,uncertaintyText,displayMemory,isBuildRequest,plan,instructions,parseResponse,replacePhoto,clearChat};
 });
