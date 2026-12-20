@@ -11,6 +11,12 @@ assert.equal(a.extractActionsFromText(JSON.stringify({actions:packet}))[0].args.
 assert.equal(a.extractActionsFromText(fence+'\n'+JSON.stringify({actions:packet})+'\n'+fence)[0].args.profile,'BOX');
 assert.equal(a.extractActionsFromText(fence+'json\n'+JSON.stringify({actions:packet})+'\n'+fence+'\n'+fence+'json\n'+JSON.stringify({actions:packet})+'\n'+fence),null);
 assert(a.agentContract().includes('BOX'));
+const screenshotItems=[{len:40,angle:90,dir:1},{len:215,angle:90,dir:-1},{len:16.5,angle:0,dir:1}];
+assert.deepEqual(j(a.normalizeAgentAction({tool:'set_custom_bends',items:screenshotItems})),t('set_custom_bends',{items:screenshotItems}));
+assert(a.validateAgentArgs({tool:'set_custom_bends',items:screenshotItems}));
+assert(!a.validateAgentArgs({tool:'set_custom_bends',items:screenshotItems,args:{items:screenshotItems}}));
+assert(!a.validateAgentArgs({tool:'set_custom_bends',items:[{len:'21,5',angle:0,dir:1}]}));
+assert(!a.validateAgentArgs({tool:'set_custom_bends',items:screenshotItems,unknown:1}));
 assert.deepEqual(j(a.normalizeAgentAction(t('set_dimensions',{box:{l:153,w:150,h:10}}))),t('set_dimensions',{box:{L:153,W:150,H:10}}));
 assert(!a.validateAgentArgs(t('set_dimensions',{box:{L:153,l:150,W:150,H:10}})));
 assert(!a.validateAgentArgs(t('set_dimensions',{box:{l:'153',w:150,h:10}})));
@@ -22,7 +28,7 @@ const modelText='Делаю короб.\n'+fence+'json\n'+JSON.stringify({action
  assert(await a.sendAiMessage('Построй короб 153 на 150, четыре борта 10 мм',[]));
  assert.equal(calls,1);assert.equal(a.state.profile,'BOX');assert.deepEqual(j(a.state.box),{L:153,W:150,H:10});assert.equal(a.state.thickness,1.5);assert.equal(a.state.radius,2.5);assert.equal(a.state.dimMode,'outer');assert.equal(a.state.cadMode,'3d');
  const fp=a.computeCurrentProject();assert.equal(fp.bendCount,4);assert(fp.valid);assert(Math.abs(fp.flatLength-166.738937226)<1e-6);assert(Math.abs(fp.flatY-163.738937226)<1e-6);assert.match(a.state.aiMessages.at(-1).executionStatus,/Применено приложением: BOX/);assert.equal(a.state.aiMessages.at(-1).actions,null);
- assert(body.messages[0].content.includes('высота борта'));
+ assert(body.messages[0].content.includes('H is wall height'));
  reset('confirm');assert(await a.sendAiMessage('Построй короб',[]));let m=a.state.aiMessages.at(-1);assert.equal(a.state.profile,'CUSTOM');assert.match(m.executionStatus,/ожидает подтверждения/);assert.ifError(a.agentPreview(m).error);assert.match(a.agentHistoryMessage(m).content,/НЕ применён/);assert(a.applyAgentActions(m.actions,false,m.base));assert.equal(a.state.profile,'BOX');
  reset('auto');ctx.fetch=async()=>reply('Делаю. Всё готово.');assert(await a.sendAiMessage('Построй короб',[]));m=a.state.aiMessages.at(-1);assert.equal(a.state.profile,'CUSTOM');assert.match(m.executionStatus,/не передала исполнимых команд/);assert(m.retryPrompt);
  ctx.fetch=async()=>reply(JSON.stringify({actions:[t('set_profile',{profile:'BOX'}),t('set_dimensions',{box:{L:153,W:150}})]}));assert(await a.sendAiMessage('Построй короб',[]));assert.equal(a.state.profile,'CUSTOM');assert.match(a.state.aiMessages.at(-1).executionStatus,/явно заданные L, W и H/);
