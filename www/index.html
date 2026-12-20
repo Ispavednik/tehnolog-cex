@@ -1024,6 +1024,9 @@
   <script src="connection-store.js"></script>
   <script src="composer-core.js"></script>
   <script src="composer-ui.js"></script>
+  <script src="cad/sheet-core.js"></script>
+  <script src="bridge/drawing-cad.js"></script>
+  <script src="bridge/android-cad.js"></script>
   <script>
     (function () {
       'use strict';
@@ -1305,6 +1308,7 @@
 
       let state = createDefaultState();
       let composer = null, activeAiRequest=null;
+      let cadPreview=null; // one session-only preview, never stored in the project or chat backup
       let aiConfig = {
         provider: 'anymodel',
         endpoint: 'https://anymodel.org/v1',
@@ -3366,6 +3370,7 @@
       }
       async function sendAiMessage(userText,attachments,onAccepted) {
         const q=(userText||'').trim(), items=attachments||[], C=window.TechnoComposer,D=window.TechnoDrawing;
+        const CAD=window.SlesarAndroidCAD,cadIntent=CAD?.isPreviewRequest(q)===true;
         const drawingBuild=!!state.photoDataUrl&&D.isBuildRequest(q), rereadOnly=q==='Перечитай чертёж проекта.';
         let requestText=drawingBuild?q+' First read the title block and every numbered technical requirement. Return the structured drawing review, including thickness and radius evidence and the dimension basis. Trace every leg from free edge to free edge using the section view. Count each physical radius/turn and return observedBends and linearTrace independently from the action packet. Do not omit supported bends because the transverse outline has a notch or slot. Reconcile dimension endpoints, the clear gaps and outer extents, and distinguish width from height. If the contour is recognizable, return executable actions now, using confirmed dimensions, derived dimensions and reasonable explicitly recorded provisional sizes for remaining gaps. Keep observed topology and omit unsupported features. List actual estimates, omissions and questions after construction. Do not wait for clarification unless the contour itself cannot be recognized. Use inspect_project after geometry, then report only locally confirmed results.':rereadOnly?q+' Read the original drawing again; update drawing memory only. Do not return project-changing actions.':q;
         if(!state.aiEnabled||!q)return false;
@@ -3373,6 +3378,7 @@
         if(!aiConfig.apiKey||!aiConfig.model){showToast('Укажите API-ключ и модель');return false;}
         const kind=agentContextMode(q,aiConfig.contextMode),projectContext=kind==='project',buildIntent=projectContext&&agentBuildIntent(q);
         const drawing=projectContext?D.plan(state,q):{key:'',photo:null,memory:null};
+        if(cadIntent&&(!projectContext||!drawing.photo||items.length)){showToast('CAD-предпросмотр: нужен чертёж проекта и контекст Авто/Проект, без дополнительных вложений');return false;}
         try{C.check(items);if(drawing.photo)C.check([drawing.photo]);}catch(e){showToast(e.message);return false;}
         const requestState=state, requestSnapshot=agentBase(), cfg={...aiConfig};
         const history=state.aiMessages.filter(m=>!m.pending&&!m.failed&&['user','assistant'].includes(m.role)).slice(-12).map(agentHistoryMessage);
@@ -3380,23 +3386,42 @@
         const timeout=agentTimeoutSeconds(cfg),pendingIdx=state.aiMessages.push({role:'assistant',text:(drawing.photo?'Читаю чертёж':projectContext?'Готовлю ответ по проекту':'Ожидаю ответ модели')+'… · до '+timeout+' с',pending:true})-1;
         if(typeof onAccepted==='function')onAccepted();
         renderAiMessages();
-        const sysPrompt=agentSystemPrompt(cfg,kind,drawing);
+        const sysPrompt=cadIntent?'':agentSystemPrompt(cfg,kind,drawing);
         const ctrl=new AbortController(),run={ctrl,cancelled:false,timedOut:false,timeout};activeAiRequest=run;
         const timer=setTimeout(()=>{run.timedOut=true;ctrl.abort();},timeout*1000);
         try{
           let resp,replyText,requestItems=items,originalText=requestText;
-          if(drawingBuild&&drawing.photo&&!items.length){
+          if(!cadIntent&&drawingBuild&&drawing.photo&&!items.length){
             const details=await D.detailImages(drawing.photo,C);
             if(details.length){requestItems=details;requestText+='\nImage 1 is the unchanged complete original. Images 2–5 are overlapping lossless crops: upper-left, upper-right, lower-left, lower-right. They depict exactly the same sheet; inspect the original for layout and crops for small dimension digits, line continuity, section details and technical requirements.';}
           }
-          const request=async()=>{
+          const request=async(system=sysPrompt,user=requestText,files=requestItems,image=drawing.photo,prior=history)=>{
             if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
             if(cfg.provider==='gemini'){
               const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
-              return fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:sysPrompt}]},contents:geminiHistory(history,C.geminiParts(requestText,requestItems,drawing.photo))})});
+              return fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:geminiHistory(prior,C.geminiParts(user,files,image))})});
             }
-            return fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:sysPrompt}].concat(history,[{role:'user',content:C.openAiContent(requestText,requestItems,drawing.photo)}])})});
+            return fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system}].concat(prior,[{role:'user',content:C.openAiContent(user,files,image)}])})});
           };
+          if(cadIntent){
+            cadPreview=null;
+            const photo=drawing.photo.dataUrl;
+            const current=()=>state===requestState&&state.photoDataUrl===photo&&state.aiEnabled&&sameAgentConfig(cfg)&&agentBase()===requestSnapshot;
+            const resolveK=CAD.localResolver({material:state.material,kMode:state.kMode,kUserSet:state.kUserSet,kfactor:state.kfactor,kCalibration:state.kCalibration},suggestedK,calibrationMatches);
+            const result=await CAD.preview({photoDataUrl:photo,signal:ctrl.signal,isCurrent:current,resolveK,complete:async packet=>{
+              const details=await D.detailImages(drawing.photo,C);
+              if(!current()||ctrl.signal.aborted)throw Error('Проект изменился или запрос остановлен');
+              const system=packet.system+(details.length?'\nImage 1 is the unchanged original. Images 2–5 are overlapping lossless crops of the same drawing. Use them for small labels and technical notes; do not count repeated geometry.':'');
+              const response=await request(system,packet.user,details,{...drawing.photo,dataUrl:packet.originalImage},[]);
+              if(!response.ok)throw Error(agentHttpMessage(response.status));
+              const data=await response.json();
+              return cfg.provider==='gemini'?data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\n'):data.choices?.[0]?.message?.content;
+            }});
+            const visuals=CAD.visual(result);
+            const msg=state.aiMessages[pendingIdx]={role:'assistant',text:CAD.describe(result)+(visuals.limited?'\n3D-предпросмотр слишком сложен для окна чата.':''),executionStatus:'CAD-предпросмотр · проект не изменён'};
+            cadPreview={message:msg,visuals,base:requestSnapshot,photo,owner:state};
+            renderAiMessages();return true;
+          }
           resp=await request();
           if(!resp.ok&&requestItems!==items&&[400,413,415,422].includes(resp.status)){
             requestItems=items;requestText=originalText;resp=await request();
@@ -3898,6 +3923,11 @@
         } else {
           wrap.innerHTML = state.aiMessages.map(function (m, idx) {
             let toolsHtml = '';
+            const cad=cadPreview?.message===m?cadPreview:null;
+            if(cad&&cad.owner===state&&cad.base===agentBase()&&cad.photo===state.photoDataUrl){
+              const v=cad.visuals;
+              toolsHtml='<div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div>';
+            }
             if (m.actions && m.actions.length) {
               const evaluation=agentPreview(m),preview=evaluation.error?null:evaluation;
               toolsHtml = '<div class="msg-tools">' + (preview ? '<div class="agent-preview"><strong>Предпросмотр · L = '+fmt(preview.length)+' мм</strong>'+preview.svg+'<div>'+escapeHtml(preview.tool)+'</div>'+agentResultHtml(preview.results)+'</div>' : '<div>'+escapeHtml(evaluation.error||'Предпросмотр недоступен')+'</div>') +

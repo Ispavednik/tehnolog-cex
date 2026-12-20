@@ -8,6 +8,10 @@ on:
       - 'cad/**'
       - 'bridge/drawing-cad.js'
       - 'bridge/drawing-cad.test.cjs'
+      - 'www/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'native/**'
       - '.github/workflows/slesar-cad-integration.yml'
   pull_request:
     branches:
@@ -16,6 +20,10 @@ on:
       - 'cad/**'
       - 'bridge/drawing-cad.js'
       - 'bridge/drawing-cad.test.cjs'
+      - 'www/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'native/**'
       - '.github/workflows/slesar-cad-integration.yml'
 
 permissions:
@@ -29,5 +37,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Run CAD kernel and drawing bridge tests
-        run: node --test cad/sheet-core.test.cjs bridge/drawing-cad.test.cjs
+      - name: Run CAD kernel, drawing bridge and Android regression tests
+        run: node --test cad/sheet-core.test.cjs bridge/drawing-cad.test.cjs tests/*.test.cjs
+  mobile-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/test-android-cad-preview-browser.cjs
+      - run: node scripts/test-cad-render-browser.cjs
+      - run: node scripts/test-original-drawing-browser.cjs
