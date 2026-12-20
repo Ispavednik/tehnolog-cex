@@ -1,13 +1,17 @@
 (function(root,factory){const c=factory();if(typeof module==='object'&&module.exports)module.exports=c;else root.TechnoDrawing=c;})(typeof globalThis!=='undefined'?globalThis:this,function(){
  'use strict';
- const MAX_MEMORY=7000, MAX_PHOTO_LENGTH=1200000;
+ const MAX_MEMORY=7000, MAX_PHOTO_LENGTH=Math.ceil(25*1024*1024/3)*4+64;
+ let lastPhoto='',lastKey='';
  function key(photo){
    if(typeof photo!=='string'||!photo)return '';
+   if(photo===lastPhoto)return lastKey;
    let h=2166136261;for(let i=0;i<photo.length;i++){h^=photo.charCodeAt(i);h=Math.imul(h,16777619);}
-   return photo.length+':'+(h>>>0).toString(16);
+   lastPhoto=photo;return lastKey=photo.length+':'+(h>>>0).toString(16);
  }
+ function validRef(r){return !!r&&Number.isSafeInteger(r.id)&&r.id>0&&typeof r.key==='string'&&/^\d+:[0-9a-f]+$/.test(r.key);}
+ function photoKey(state){return key(state.photoDataUrl)||(validRef(state.photoRef)?state.photoRef.key:'');}
  function memoryFor(state){
-   const m=state.drawingMemory,k=key(state.photoDataUrl);
+   const m=state.drawingMemory,k=photoKey(state);
    return k&&m&&m.photoKey===k&&typeof m.text==='string'&&m.text.trim()&&m.text.length<=MAX_MEMORY?m:null;
  }
  function isBuildRequest(q){
@@ -40,7 +44,7 @@
    if(!k)return {key:'',photo:null,memory:null};
    const reread=/(перечитай|перечитать|прочитай заново|снова прочитай|повторно (прочитай|распознай)|заново (прочитай|распознай|проанализируй))/i.test(String(question));
    // A deliberate drawing build rechecks the original, not a previous model's OCR.
-   return {key:k,photo:!memory||reread||isBuildRequest(question)?{kind:'image',name:'Чертёж проекта.jpg',dataUrl:photo}:null,memory};
+   return {key:k,photo:!memory||reread||isBuildRequest(question)?{kind:'image',name:'Чертёж проекта.'+({jpeg:'jpg',png:'png',webp:'webp'}[/^data:image\/(jpeg|png|webp);/.exec(photo)?.[1]]||'jpg'),dataUrl:photo}:null,memory};
  }
  function instructions(p){
    if(!p.key)return '';
@@ -58,7 +62,39 @@
    if(!text||text.length>MAX_MEMORY||/<\/?drawing_memory>/i.test(text))return {reply:cleaned,memory:null};
    return {reply:cleaned,memory:{photoKey:p.key,text}};
  }
- function replacePhoto(state,photo){state.photoDataUrl=photo||'';state.drawingMemory=null;}
+ // Large original bytes stay outside localStorage; the record stores a reference only.
+ function transaction(dbApi,mode,operation){
+   if(!dbApi)return Promise.reject(Error('Хранилище оригиналов недоступно'));
+   return new Promise((resolve,reject)=>{
+     const open=dbApi.open('technolog-original-drawings',1);
+     open.onupgradeneeded=()=>{if(!open.result.objectStoreNames.contains('photos'))open.result.createObjectStore('photos',{autoIncrement:true});};
+     open.onerror=()=>reject(Error('Не удалось открыть хранилище оригиналов'));
+     open.onblocked=()=>reject(Error('Закройте другие окна приложения'));
+     open.onsuccess=()=>{
+       const db=open.result;let tx,req;
+       try{tx=db.transaction('photos',mode);req=operation(tx.objectStore('photos'));}
+       catch(e){db.close();reject(e);return;}
+       tx.oncomplete=()=>{db.close();resolve(req.result);};
+       tx.onabort=tx.onerror=()=>{db.close();reject(Error('Не удалось сохранить или прочитать оригинал чертежа'));};
+     };
+   });
+ }
+ async function storeOriginal(dbApi,data){
+   if(typeof data!=='string'||!data||data.length>MAX_PHOTO_LENGTH)throw Error('Недопустимый оригинал');
+   const id=await transaction(dbApi,'readwrite',s=>s.add(data));
+   return {id,key:key(data)};
+ }
+ async function hydratePhoto(state,dbApi){
+   if(!state.photoRef)return state;
+   if(!validRef(state.photoRef))throw Error('Некорректная ссылка на оригинал');
+   if(state.photoDataUrl&&key(state.photoDataUrl)===state.photoRef.key)return state;
+   const data=await transaction(dbApi,'readonly',s=>s.get(state.photoRef.id));
+   if(typeof data!=='string'||data.length>MAX_PHOTO_LENGTH||key(data)!==state.photoRef.key)throw Error('Оригинал чертежа недоступен');
+   state.photoDataUrl=data;return state;
+ }
+ function snapshotPhoto(state){return validRef(state.photoRef)?{...state,photoDataUrl:''}:state;}
+ function replacePhoto(state,photo,ref=null){state.photoDataUrl=photo||'';state.photoRef=ref;state.drawingMemory=null;}
+
  function clearChat(state){state.aiMessages=[];}
- return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,memoryFor,reviewFor,displayMemory,isBuildRequest,plan,instructions,parseResponse,replacePhoto,clearChat};
+ return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,displayMemory,isBuildRequest,plan,instructions,parseResponse,replacePhoto,clearChat};
 });
