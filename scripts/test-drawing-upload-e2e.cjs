@@ -38,7 +38,10 @@ function candidate(hash){
   const images=gem?data.contents.at(-1).parts.filter(x=>x.inline_data).map(x=>'data:'+x.inline_data.mime_type+';base64,'+x.inline_data.data):data.messages.at(-1).content.filter(x=>x.type==='image_url').map(x=>x.image_url.url);
   assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
   assert.equal(images.length,5);seen.push({gem,count:images.length});
-  const raw=JSON.stringify(candidate(hash));
+  const c=candidate(hash);
+  // Providers can repeat source annotations or send an imprecise field name.
+  c.provenance.push({...c.provenance[0]},{field:'thickness',kind:'estimated',source:'alternate reading'},{field:'bends.0.radius',kind:'drawing',source:'unknown alias'});
+  const raw=JSON.stringify(c);
   return gem?{candidates:[{content:{parts:[{text:raw}]}}]}:{choices:[{message:{content:raw}}]};
  });
  await p.evaluate(()=>{const prior=window.fetch;window.fetch=async(url,options)=>{if(String(url).includes('chat/completions')||String(url).includes('generateContent'))return new Response(JSON.stringify(await window.mockDrawingProvider(String(url),options.body)),{status:200,headers:{'Content-Type':'application/json'}});return prior(url,options);};});
@@ -58,14 +61,15 @@ function candidate(hash){
  await configure('anymodel');
  await p.evaluate(()=>document.getElementById('photo-build-3d').click());
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('CAD-предпросмотр подготовлен')||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
- let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.equal(seen.length,1);
+ let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.match(msg,/Неоднозначные источники/);assert.equal(seen.length,1);
  await configure('gemini');
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
- msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.equal(seen.length,2);
+ msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.equal((msg.match(/Неоднозначные источники/g)||[]).length,2);assert.equal(seen.length,2);
  assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5}]);
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
  assert.deepEqual(pageErrors,[]);
  console.log('PASS: actual UI buttons, restored original >8 MiB, full AnyModel and Gemini payloads, CAD preview without applying');
  }finally{await b.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
+
