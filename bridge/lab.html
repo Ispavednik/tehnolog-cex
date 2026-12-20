@@ -68,7 +68,7 @@ $('build').addEventListener('click',async()=>{
  const evidence=ef?JSON.parse(await ef.text()):null;
  result=B.parseCandidate(await packet.text(),{photoSha256:hash,k:Number($('k').value),kSource:'Ручное значение в лаборатории',evidence});
  const s=result.summary;
- $('status').textContent=(result.conflicts.length?'Противоречие с распознанным контуром':'Предварительная модель')+' · '+s.flatLength.toFixed(2)+' × '+s.flatWidth.toFixed(2)+' мм · гибов '+s.bendCount+' · вырезов '+s.cutoutCount+'\n'+[...result.conflicts.map(x=>x.kind==='bend_count'?'Число гибов: распознано '+x.observed+', предложено '+x.proposed:'Не совпала последовательность гибов'),...result.warnings,...result.missing,...result.unsupported,'Не подтверждённых полей: '+result.uncertainties.length].join('\n');
+ $('status').textContent=(result.conflicts.length?'Противоречие с распознанным контуром':'Предварительная модель')+' · '+s.flatLength.toFixed(2)+' × '+s.flatWidth.toFixed(2)+' мм · гибов '+s.bendCount+' · вырезов '+s.cutoutCount+'\n'+[...result.conflicts.map(x=>x.kind==='bend_count'?'Число гибов: распознано '+x.observed+', предложено '+x.proposed:'Не совпала последовательность гибов'),...result.warnings,...result.missing,...result.unsupported,'Полей без источника или с оценкой: '+result.uncertainties.length].join('\n');
  $('fraction').disabled=false;redraw();
  }catch(e){$('status').textContent='Не построено: '+e.message;}
  finally{$('build').disabled=false;}
