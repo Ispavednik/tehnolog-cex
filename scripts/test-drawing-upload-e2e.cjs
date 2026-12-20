@@ -46,6 +46,10 @@ function candidate(hash){
    const raw=JSON.stringify({schema:'slesar.sheet-needs-input/1',photoSha256:hash,questions:['Укажите длину второй полки']});
    return {candidates:[{content:{parts:[{text:raw}]}}]};
   }
+  if(gem){
+   const flat={schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,bendLines:[8.7,30.5,74.8,89.7],bends:[-1,1,1,-1].map(dir=>({radius:1.5,angle:90,dir})),holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),foldedSpans:[74,24.5],missing:[],unsupported:[]};
+   return {candidates:[{content:{parts:[{text:JSON.stringify(flat)}]}}]};
+  }
   const c=candidate(hash);
   // Providers can repeat source annotations or send an imprecise field name.
   c.provenance.push({...c.provenance[0]},{field:'thickness',kind:'estimated',source:'alternate reading'},{field:'bends.0.radius',kind:'drawing',source:'unknown alias'});
@@ -75,7 +79,7 @@ function candidate(hash){
  await configure('gemini');
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
- msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.equal((msg.match(/Неоднозначные источники/g)||[]).length,2);assert.equal(seen.length,2);
+ msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.equal(seen.length,2);
  await p.locator('#ai-gallery-input').setInputFiles({name:'detail.png',mimeType:'image/png',buffer:bytes});
  await p.waitForFunction(()=>document.getElementById('ai-attachments').textContent.includes('detail.png'));
  await p.evaluate(()=>{document.getElementById('ai-vision-confirm').checked=true;});
@@ -83,6 +87,7 @@ function candidate(hash){
  await p.locator('#ai-send-btn').click();
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('Ответ получен, но чертёж требует уточнения'),{},{timeout:45000});
  assert.match(await p.locator('#ai-messages').textContent(),/Укажите длину второй полки/);
+ assert.match(await p.locator('[data-build-retry]').last().textContent(),/Исправить/);
  assert.equal(await p.locator('[data-save-cad]').count(),2);
  assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5},{gem:true,count:2}]);
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
@@ -91,15 +96,18 @@ function candidate(hash){
  const beforeManual=await p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k)).state;return [s.profile,s.thickness,s.radius,s.custom];},wk);
  await p.locator('[data-save-cad]').last().click();
  await p.waitForFunction(()=>!document.getElementById('sheet-cad-card').hidden&&document.getElementById('sheet-cad-details').open&&document.getElementById('ai-drawer').hidden);
- assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=2/);
+ assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=1.50/);
  assert.equal(await p.evaluate(()=>{const c=document.getElementById('sheet-cad-folded');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);}),true);
  assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.manufacturingVerified,wk),false);
  assert.deepEqual(await p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k)).state;return [s.profile,s.thickness,s.radius,s.custom];},wk),beforeManual);
  await p.reload();
  await p.waitForFunction(()=>!document.getElementById('sheet-cad-card').hidden);
+ assert.equal(await p.locator('.cad-primary').isHidden(),true);
+ await p.locator('#cad-back-manual').click();
+ assert.equal(await p.locator('.cad-primary').isVisible(),true);
  await p.locator('#open-saved-cad').click();
  await p.waitForFunction(()=>document.getElementById('sheet-cad-details').open);
- assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=2/);
+ assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=1.50/);
  assert.deepEqual(pageErrors,[]);
  console.log('PASS: actual UI buttons, restored original >8 MiB, full AnyModel and Gemini payloads, CAD preview without applying');
  }finally{await b.close();server.close();}

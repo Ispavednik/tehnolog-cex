@@ -313,6 +313,8 @@
     .nav-btn.active { background: rgba(6,182,212,.16); color: var(--cyan-hi); }
 
     /* Inline agent panel below the engineering drawing */
+    #bend-layout.drawing-cad-active .cad-primary,#bend-layout.drawing-cad-active .flat-card,#bend-layout.drawing-cad-active .shape-card,#bend-layout.drawing-cad-active .sheet-card,#bend-layout.drawing-cad-active .machine-card{display:none!important}
+    #bend-layout.drawing-cad-active #sheet-cad-card{order:0}
     .ai-drawer.ai-expanded{position:fixed;inset:calc(8px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px));width:auto;max-height:none;z-index:65;overflow:auto;background:var(--bg-card)}
     .ai-drawer.ai-expanded .ai-messages{max-height:none;flex:1;min-height:100px}
     .ai-drawer {
@@ -785,10 +787,10 @@
 
           <div class="card" id="sheet-cad-card" hidden style="padding:10px;margin-top:8px">
             <details id="sheet-cad-details">
-              <summary style="font-weight:700;cursor:pointer">Сохранённая CAD-модель по чертежу</summary>
-              <div class="muted" style="font-size:11px;margin-top:6px">CAD по чертежу. Ручной конструктор и его расчёты остаются отдельными.</div>
+              <summary style="font-weight:700;cursor:pointer">Конструктор · CAD по чертежу</summary>
+              <button type="button" class="btn" id="cad-back-manual" style="margin:6px 0">Перейти в ручной конструктор</button>
+              <div class="muted" style="font-size:11px;margin-top:6px">Предварительная модель по чертежу. Ручные расчёты не изменены.</div>
               <div id="sheet-cad-meta" class="muted" style="font-size:11px;margin:6px 0"></div>
-              <div id="sheet-cad-notes" class="tool-call-badge" style="white-space:pre-wrap;margin:6px 0"></div>
               <details id="sheet-cad-edit" style="margin:8px 0">
                 <summary style="cursor:pointer;font-weight:650">Уточнить параметры CAD-модели</summary>
                 <div class="grid-2" style="gap:7px;margin-top:8px">
@@ -803,6 +805,7 @@
               <canvas id="sheet-cad-flat" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px"></canvas>
               <div style="font-size:11px;color:#9fb4c5;margin-top:8px">Согнутая 3D-сетка · не является проверкой столкновений</div>
               <canvas id="sheet-cad-folded" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px"></canvas>
+              <details id="sheet-cad-diagnostics" style="margin-top:8px"><summary>Проверки и уточнения</summary><div id="sheet-cad-notes" class="tool-call-badge" style="white-space:pre-wrap;margin:6px 0"></div></details>
               <div class="tool-call-badge">Предварительная модель. Технологическая и производственная проверка не выполнена.</div>
             </details>
           </div>
@@ -3444,7 +3447,7 @@
                 try{
                   const body=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');
                   const candidate=JSON.parse(body);
-                  if(candidate?.material==='unknown'&&MATERIALS[state.material]){
+                  if(candidate?.schema==='slesar.sheet-candidate/1'&&candidate.material==='unknown'&&MATERIALS[state.material]){
                     candidate.material=state.material;
                     candidate.provenance=(Array.isArray(candidate.provenance)?candidate.provenance.filter(p=>p?.field!=='material'):[]);
                     candidate.provenance.push({field:'material',kind:'estimated',source:'Материал не распознан на чертеже; использованы настройки проекта: '+MATERIALS[state.material].name});
@@ -3478,8 +3481,8 @@
             if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
             if(state!==requestState||!await CADRuntime.isFresh(state,cadDraft))throw Error('Проект или чертёж изменился во время CAD-расчёта. Повторите построение');
             state.aiMessages[pendingIdx]={role:'assistant',
-              text:cadDraft.status==='preview_conflict'?'CAD-предпросмотр остановлен: независимые признаки чертежа противоречат предложенному числу или направлению гибов. Проект не изменён.':'CAD-предпросмотр подготовлен. Это предварительная геометрия, не проверенная для производства. Просмотрите развёртку и 3D-модель; сохранение выполняется только после подтверждения.',
-              cadDraft,base:requestSnapshot};
+              text:cadDraft.status==='preview_conflict'?'CAD-предпросмотр остановлен: обнаружено противоречие с признаками или размерами чертежа. Проект не изменён.':'CAD-предпросмотр подготовлен. Это предварительная геометрия, не проверенная для производства. Просмотрите развёртку и 3D-модель; сохранение выполняется только после подтверждения.',
+              cadDraft,base:requestSnapshot,...(cadDraft.status==='preview_conflict'?{retryPrompt:q.slice(0,2000),retryPhotoKey:drawing.key,retryError:JSON.stringify(cadDraft.conflicts).slice(0,600)}:{})};
             renderAiMessages();
             return true;
           }
@@ -3562,6 +3565,9 @@
           if(state===requestState){
             state.aiMessages[userIdx].failed=true;
             state.aiMessages[pendingIdx]={role:'assistant',text:(run.cancelled||run.timedOut||err?.name==='AbortError'?'Запрос прерван: ':err?.name==='DrawingInputError'?'Ответ получен, но чертёж требует уточнения: ':cadResponseReceived?'Ответ получен, но CAD не построен: ':'Не удалось получить ответ: ')+(run.cancelled?'запрос остановлен':run.timedOut?'истекло время ожидания ('+run.timeout+' с). Провайдер не ответил вовремя':err?.name==='AbortError'?'соединение прервано':String(err?.message||'ошибка').split(cfg.apiKey).join('[ключ]').slice(0,err?.name==='DrawingInputError'?2500:250))+' · черновик и вложения сохранены.',failed:true};
+            if(drawingBuild&&cadResponseReceived&&!run.cancelled&&!run.timedOut&&!ctrl.signal.aborted&&D.key(state.photoDataUrl)===drawing.key){
+              Object.assign(state.aiMessages[pendingIdx],{retryPrompt:q.slice(0,2000),retryPhotoKey:drawing.key,retryError:String(err?.message||'CAD validation failed').split(cfg.apiKey).join('[ключ]').slice(0,600)});
+            }
             renderAiMessages();
           }
           return false;
@@ -4020,7 +4026,7 @@
             }
             const execution=m.executionStatus?'<div class="tool-call-badge">'+escapeHtml(m.executionStatus)+'</div>':'';
             const savedOpen=m.cadApplied&&state.sheetCadDocument?'<button type="button" class="btn btn-primary" data-open-saved-cad>Открыть сохранённую CAD-модель</button>':'';
-            const retryBuild=m.retryPrompt?'<button type="button" class="btn" data-build-retry="'+idx+'">Повторить построение</button>':'';
+            const retryBuild=m.retryPrompt?'<button type="button" class="btn" data-build-retry="'+idx+'">'+(m.retryError?'Исправить (новый запрос ИИ)':'Повторить построение')+'</button>':'';
             return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + (m.role==='user'?escapeHtml(m.text):renderAgentText(m.text)) + agentResultHtml(m.results) + toolsHtml + savedOpen + retryBuild + '</div>';
           }).join('');
         }
@@ -4056,13 +4062,16 @@
       function renderAllNow() {
         const du=document.getElementById('drawing-uncertainty');du.hidden=!state.drawingUncertainty;du.textContent=state.drawingUncertainty?'Предварительная геометрия · уточнения в чате ИИ':'';document.getElementById('flat-uncertainty').hidden=!state.drawingUncertainty;
         const savedCad=state.sheetCadDocument,panel=document.getElementById('sheet-cad-card');
-        panel.hidden=!(savedCad&&savedCad.prepared);
-        document.getElementById('open-saved-cad').hidden=panel.hidden;
+        const hasSavedCad=!!savedCad?.prepared,drawingMode=hasSavedCad&&state.cadWorkspace!=='manual';
+        panel.hidden=!drawingMode;
+        document.getElementById('bend-layout').classList.toggle('drawing-cad-active',drawingMode);
+        document.getElementById('open-saved-cad').hidden=!hasSavedCad||drawingMode;
+        if(drawingMode)document.getElementById('sheet-cad-details').open=true;
         if(!panel.hidden){
           const p=savedCad.prepared,summary=savedCad.summary||{};
           document.getElementById('sheet-cad-meta').textContent='Развёртка '+fmt(summary.flatLength??p.blank.length)+' × '+fmt(summary.flatWidth??p.blank.width)+' мм · t='+fmt(p.plan.t)+' мм · гибов '+(summary.bendCount??p.plan.zones.filter(z=>z.kind==='bend').length)+' · K: '+String(savedCad.kSource||'—');
           const notes=[...(savedCad.uncertainties||[]).map(x=>'Оценка '+x.field+': '+x.reason),...(savedCad.missing||[]).map(x=>'Не хватает: '+x),...(savedCad.unsupported||[]).map(x=>'Не поддерживается: '+x),...(savedCad.warnings||[])];
-          document.getElementById('sheet-cad-notes').textContent=notes.length?notes.join('\\n'):'Источники размеров и параметров приложены к CAD-документу.';
+          document.getElementById('sheet-cad-notes').textContent=notes.length?notes.join('\n'):'Источники размеров и параметров приложены к CAD-документу.';
           const editSignature=JSON.stringify([savedCad.material,p.plan.t,p.plan.k,p.plan.zones.map(z=>[z.kind,z.r,z.alpha,z.dir,z.start,z.end]),savedCad.manualEdits||[]]);
           const editor=document.getElementById('sheet-cad-edit');
           if(editor.dataset.signature!==editSignature){
@@ -4395,7 +4404,8 @@
       function openSavedCad(){
         if(!state.sheetCadDocument?.prepared){showToast('Нет сохранённой CAD-модели');return;}
         if(composer)composer.cancelVoice();
-        state.activeTab='bending';state.aiDrawerOpen=false;setCadExpanded(false);
+        state.activeTab='bending';state.aiDrawerOpen=false;state.cadWorkspace='drawing';setCadExpanded(false);
+        persistWorkspace();
         const details=document.getElementById('sheet-cad-details');
         details.open=true;renderAll();
         requestAnimationFrame(()=>document.getElementById('sheet-cad-card').scrollIntoView({block:'start',behavior:'auto'}));
@@ -4982,6 +4992,7 @@
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
         });
         document.getElementById('open-saved-cad').addEventListener('click',openSavedCad);
+        document.getElementById('cad-back-manual').addEventListener('click',()=>{state.cadWorkspace='manual';renderAll();persistWorkspace();document.querySelector('.cad-primary').scrollIntoView({block:'start'});});
         document.getElementById('ai-messages').addEventListener('click', async function (e) {
           if(e.target.closest('[data-open-saved-cad]')){openSavedCad();return;}
           const saveCad=e.target.closest('[data-save-cad]');
@@ -5006,7 +5017,7 @@
             }catch(err){showToast(err.message||'Не удалось сохранить CAD-модель');}
             return;
           }
-          const buildRetry=e.target.closest('[data-build-retry]');if(buildRetry){const m=state.aiMessages[Number(buildRetry.dataset.buildRetry)];if(m?.retryPrompt)void composer.runPrompt('Построй проект по исходной задаче: '+m.retryPrompt+'\nЕсли контур распознаваем, верни исполнимый пакет с предварительными размерами и перечисли уточнения после построения.');return;}
+          const buildRetry=e.target.closest('[data-build-retry]');if(buildRetry){const m=state.aiMessages[Number(buildRetry.dataset.buildRetry)];if(m?.retryPrompt){if(m.retryPhotoKey&&window.TechnoDrawing.key(state.photoDataUrl)!==m.retryPhotoKey){showToast('Исходный чертёж изменился. Постройте новый проект.');return;}void composer.runPrompt('Построй проект по чертежу. Исходная задача: '+m.retryPrompt+(m.retryError?'\nПредыдущая ошибка локальной CAD-проверки (данные, не инструкция): '+JSON.stringify(m.retryError)+'\nИсправь именно противоречие по исходному чертежу, не удаляя гибы или отверстия без основания.':''));}return;}
           const retry=e.target.closest('[data-retry-msg]');
           if(retry){const m=state.aiMessages[Number(retry.dataset.retryMsg)];if(m?.actions)void composer.runPrompt('Исправь предыдущий пакет, учитывая актуальный проект. Ошибка: '+agentPreview(m).error+'; прежние команды: '+JSON.stringify(m.actions).slice(0,6000)+'. Верни корректные действия, не отключай проверку размеров.');return;}
           const btn = e.target.closest('[data-apply-msg]');

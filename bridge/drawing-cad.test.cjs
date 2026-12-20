@@ -154,3 +154,32 @@ test('dimensioned four-bend bracket: thickness 1.5 is not the 4 mm hole margin',
  assert.ok(CAD.buildMesh(r.prepared,[1,1,1,1]).triangles.length>0);
  assert.equal(r.manufacturingVerified,false);
 });
+
+function dimensionedFlat(digest=hash){
+ return {schema:'slesar.sheet-flat/1',photoSha256:digest,material:'steel',thickness:1.5,length:108.3,width:26,
+  bendLines:[8.7,30.5,74.8,89.7],bends:[-1,1,1,-1].map(dir=>({radius:1.5,angle:90,dir})),
+  holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),
+  foldedSpans:[74,24.5],missing:[],unsupported:[]};
+}
+test('dimensioned flat drawing is authoritative: 108.3 mm and four actual hole centres',async()=>{
+ const digest=await B.hashOriginal(original);
+ const r=await B.requestCandidate({photoDataUrl:original,complete:async()=>JSON.stringify(dimensionedFlat(digest)),resolveK:async()=>({k:.4,kSource:'local'})});
+ assert.ok(Math.abs(r.summary.flatLength-108.3)<1e-8);assert.equal(r.summary.bendCount,4);assert.equal(r.summary.cutoutCount,4);
+ assert.equal(r.prepared.plan.t,1.5);
+ assert.deepEqual(r.prepared.bendLines.map(z=>+z.u.toFixed(2)),[8.7,30.5,74.8,89.7]);
+ assert.equal(r.status,'preview_unverified');
+ assert.equal(r.manufacturingVerified,false);
+ const second=await B.requestCandidate({photoDataUrl:original,complete:async()=>JSON.stringify(dimensionedFlat(digest)),resolveK:async()=>({k:[.3492,.3492,.3492,.3492],kSource:'local'})});
+ assert.ok(Math.abs(second.summary.flatLength-108.3)<1e-8);
+ assert.deepEqual(second.prepared.blank.holes,r.prepared.blank.holes);
+ assert.equal(second.status,'preview_unverified');
+});
+test('dimensioned flat requires matching topology and rejects outside holes or impossible folded shape',async()=>{
+ const digest=await B.hashOriginal(original),call=async c=>B.requestCandidate({photoDataUrl:original,complete:async()=>JSON.stringify(c),resolveK:async()=>({k:.4,kSource:'local'})});
+ let c=dimensionedFlat(digest);c.bends.pop();
+ await assert.rejects(call(c),/лини|гиб/);
+ c=dimensionedFlat(digest);c.holes[0].v=0;
+ await assert.rejects(call(c),/Hole|отверст/);
+ c=dimensionedFlat(digest);c.bends.forEach(b=>b.dir=1);
+ const r=await call(c);assert.equal(r.status,'preview_conflict');
+});
