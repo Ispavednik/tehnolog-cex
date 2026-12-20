@@ -164,9 +164,11 @@ def stroke_pattern(mask, start, end, samples=120):
     h, w = mask.shape
     x1, y1 = start
     x2, y2 = end
+    segment_length = math.hypot(x2-x1, y2-y1)
+    effective_samples = min(1000, max(samples, int(math.ceil(segment_length * 1.5)) + 1))
     values = []
-    for i in range(samples):
-        t = i / max(1, samples - 1)
+    for i in range(effective_samples):
+        t = i / max(1, effective_samples - 1)
         x = int(round(x1 + (x2-x1)*t))
         y = int(round(y1 + (y2-y1)*t))
         x0, xh = max(0, x-1), min(w, x+2)
