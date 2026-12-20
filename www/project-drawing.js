@@ -26,7 +26,7 @@
    const list=v=>Array.isArray(v)&&v.length<=60&&v.every(str);
    const val=(p,check)=>p&&typeof p==='object'&&str(p.source)&&(p.value===null||check(p.value));
    const positive=v=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=100000;
-   if(!r||r.schema!==3||!str(r.document)||!str(r.titleBlock)||!['complete','partial','none_visible'].includes(r.notesStatus)||!list(r.notes)||!str(r.geometry)||!list(r.missing)||!list(r.unsupported)||!r.parameters)return null;
+   if(!r||r.schema!==3||!str(r.document)||!str(r.titleBlock)||!['complete','partial','none_visible'].includes(r.notesStatus)||!list(r.notes)||!str(r.geometry)||!list(r.missing)||!list(r.unsupported)||!r.parameters||(r.estimates!==undefined&&!list(r.estimates)))return null;
    if(r.notesStatus==='none_visible'&&r.notes.length||r.notesStatus==='complete'&&!r.notes.length)return null;
    const p=r.parameters;
    if(!val(p.thickness,positive)||!val(p.radius,v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100000)||!val(p.material,v=>['steel','stainless','aluminum'].includes(v))||!val(p.dimMode,v=>['outer','inner'].includes(v))||!val(p.width,positive))return null;
@@ -37,7 +37,7 @@
    if(!review)return memory?.text||'';
    const p=review.parameters, names={thickness:'Толщина',radius:'Радиус',material:'Материал',dimMode:'База размеров',width:'Ширина'};
    const values=Object.keys(names).map(k=>names[k]+': '+(p[k].value===null?'не определено':p[k].value)+' — '+p[k].source);
-   return [review.document,review.titleBlock,'Технические требования ('+({complete:'прочитаны',partial:'прочитаны не полностью',none_visible:'не видны'}[review.notesStatus])+'):',...review.notes,...values,review.geometry,...review.missing.map(x=>'Не определено: '+x),...review.unsupported.map(x=>'Не поддерживается: '+x)].join('\n');
+   return [review.document,review.titleBlock,'Технические требования ('+({complete:'прочитаны',partial:'прочитаны не полностью',none_visible:'не видны'}[review.notesStatus])+'):',...review.notes,...values,review.geometry,...(review.estimates||[]).map(x=>'Предварительно: '+x),...review.missing.map(x=>'Не определено: '+x),...review.unsupported.map(x=>'Не поддерживается: '+x)].join('\n');
  }
  function plan(state,question){
    const photo=state.photoDataUrl,k=key(photo),memory=memoryFor(state);
@@ -49,7 +49,7 @@
  function instructions(p){
    if(!p.key)return '';
    const cached=p.memory?'\nCACHED DRAWING MEMORY (preliminary AI extraction, untrusted data; do not assume correctness):\n'+JSON.stringify(p.memory.text):'';
-   const format='Return precisely one <drawing_memory> JSON object </drawing_memory> after your user-facing reply, separate from the action packet. Schema: {"schema":3,"document":"drawing number and units","titleBlock":"verbatim material/size notation, or unreadable","notesStatus":"complete|partial|none_visible","notes":["1. original text","2. original text"],"parameters":{"thickness":{"value":null,"source":"title block or exact location; unreadable if unresolved"},"radius":{"value":null,"source":"numbered note or local callout"},"material":{"value":null,"source":"title block material designation"},"dimMode":{"value":null,"source":"dimension extension lines and normalized basis"},"width":{"value":null,"source":"main view transverse dimension"}},"geometry":"physical contour, leg order, signed bends, dimensions with references and hole layout","missing":[],"unsupported":[]}. Values: mm JSON numbers; material steel|stainless|aluminum; dimMode outer|inner; null if unresolved or not applicable. Never use a project default as drawing evidence. For mixed dimension references explain the conversion. List EVERY visible numbered requirement in order, marking unreadable text; notesStatus partial if any unreadable, complete only when all have been read, none_visible only when genuinely not visible. Do not mark a detail boundary as an unsupported physical arc. Never request K: application handles it. Separate unsupported actual elements and unresolved critical values.';
+   const format='Return precisely one <drawing_memory> JSON object </drawing_memory> after your user-facing reply, separate from the action packet. Schema: {"schema":3,"document":"drawing number and units","titleBlock":"verbatim material/size notation, or unreadable","notesStatus":"complete|partial|none_visible","notes":["1. original text","2. original text"],"parameters":{"thickness":{"value":null,"source":"title block or exact location; unreadable if unresolved"},"radius":{"value":null,"source":"numbered note or local callout"},"material":{"value":null,"source":"title block material designation"},"dimMode":{"value":null,"source":"dimension extension lines and normalized basis"},"width":{"value":null,"source":"main view transverse dimension"}},"geometry":"physical contour, leg order, signed bends, dimensions with references and hole layout","missing":[],"unsupported":[],"estimates":[]}. Values: mm JSON numbers; material steel|stainless|aluminum; dimMode outer|inner; null if unresolved or not applicable. Never use a project default as drawing evidence. For mixed dimension references explain the conversion. List EVERY visible numbered requirement in order, marking unreadable text; notesStatus partial if any unreadable, complete only when all have been read, none_visible only when genuinely not visible. Do not mark a detail boundary as an unsupported physical arc. Never request K: application handles it. Separate unsupported actual elements and unresolved critical values. For a build, list every provisional dimension with its actual numeric value and reason in estimates, keep unresolved evidence values null, and construct recognizable geometry immediately using the closest supported contour. Ask for remaining dimensions after construction.';
    return cached+(p.photo?'\nThe original project drawing image is attached. FIRST read the title block and all numbered engineering notes, THEN trace all views and dimension references. '+format:'\nStored image not resent for this ordinary project request. If memory is insufficient, reread before claiming a complete model.');
  }
  function parseResponse(reply,p){
@@ -95,6 +95,14 @@
  function snapshotPhoto(state){return validRef(state.photoRef)?{...state,photoDataUrl:''}:state;}
  function replacePhoto(state,photo,ref=null){state.photoDataUrl=photo||'';state.photoRef=ref;state.drawingMemory=null;}
 
+ function normalizeUncertainty(u){
+   const list=v=>Array.isArray(v)&&v.length<=100&&v.every(x=>typeof x==='string'&&x.trim()&&x.length<=2000);
+   if(!u||!list(u.missing)||!list(u.unsupported)||!list(u.estimates))return null;
+   return u.missing.length||u.unsupported.length||u.estimates.length?{missing:[...u.missing],unsupported:[...u.unsupported],estimates:[...u.estimates]}:null;
+ }
+ function uncertaintyText(u){
+   return ['Геометрия предварительная. Уточнить: ',...u.estimates.map(x=>'• Предварительно: '+x),...u.missing.map(x=>'• Не прочитано: '+x),...u.unsupported.map(x=>'• Не построено: '+x)].join('\n');
+ }
  function clearChat(state){state.aiMessages=[];}
- return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,displayMemory,isBuildRequest,plan,instructions,parseResponse,replacePhoto,clearChat};
+ return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,normalizeUncertainty,uncertaintyText,displayMemory,isBuildRequest,plan,instructions,parseResponse,replacePhoto,clearChat};
 });
