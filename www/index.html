@@ -1311,7 +1311,7 @@
       let state = createDefaultState();
       let composer = null, activeAiRequest=null;
       let cadPreview=null; // one session-only preview, never stored in the project or chat backup
-      let cadUndo=null,cadUndoBase=null,cadStoredCache=null;
+      let cadUndo=null,cadUndoBase=null,cadStoredCache=null,cadStoredFoldPct=100;
       let aiConfig = {
         provider: 'anymodel',
         endpoint: 'https://anymodel.org/v1',
@@ -3423,7 +3423,7 @@
             }});
             const visuals=CAD.visual(result);
             const msg=state.aiMessages[pendingIdx]={role:'assistant',text:CAD.describe(result)+(visuals.limited?'\n3D-предпросмотр слишком сложен для окна чата.':''),executionStatus:'CAD-предпросмотр · проект не изменён'};
-            cadPreview={message:msg,visuals,result,base:requestSnapshot,photo,owner:state};
+            cadPreview={message:msg,visuals,result,foldPct:100,base:requestSnapshot,photo,owner:state};
             renderAiMessages();return true;
           }
           resp=await request();
@@ -3932,7 +3932,8 @@
               const v=cad.visuals;
               const canApply=!!cad.result&&!cad.result.conflicts.length&&!v.limited;
               const applied=state.sheetCadDocument?.photoSha256===cad.photo&&cadUndo&&cadUndoBase===agentBase();
-              toolsHtml='<div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div>'+
+              const foldControl=v.fold?'<label class="tool-call-badge">Степень гибки · '+(cad.foldPct??100)+'% <input type="range" min="0" max="100" step="1" value="'+(cad.foldPct??100)+'" data-cad-fold="preview" aria-label="Степень гибки CAD-модели" style="width:100%;accent-color:var(--cyan)"></label>':'';
+              toolsHtml='<div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div>'+foldControl+
                 (applied?'<button type="button" class="btn" data-undo-cad-preview="1">↩ Отменить сохранение CAD-модели</button>':canApply&&!state.sheetCadDocument?'<button type="button" class="btn btn-primary" data-apply-cad-preview="1">Сохранить CAD-модель в проект</button>':canApply?'<button type="button" class="btn btn-primary" data-apply-cad-preview="1">Заменить CAD-модель в проекте</button>':'<div class="tool-call-badge">Сохранение заблокировано: есть противоречия или превышен лимит геометрии.</div>');
             }
             if (m.actions && m.actions.length) {
@@ -3950,8 +3951,9 @@
           try{
             const key=JSON.stringify(state.sheetCadDocument);
             if(!cadStoredCache||cadStoredCache.key!==key){const restored=window.SlesarAndroidCADSession.restoreDocument(state.sheetCadDocument);cadStoredCache={key,result:restored.result,visuals:window.SlesarAndroidCAD.visual(restored.result)};}
-            const d=state.sheetCadDocument,r=cadStoredCache.result,v=cadStoredCache.visuals;
-            wrap.insertAdjacentHTML('beforeend','<div class="msg msg-ai"><div class="tool-call-badge">Сохранённая CAD-модель · '+r.summary.bendCount+' гиба · '+r.summary.cutoutCount+' выреза · версия '+d.version+'</div><div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div></div>');
+            const d=state.sheetCadDocument,r=cadStoredCache.result,v=window.SlesarAndroidCAD.visual(r,r.prepared.bendLines.map(()=>cadStoredFoldPct/100));
+            const control=v.fold?'<label class="tool-call-badge">Степень гибки · '+cadStoredFoldPct+'% <input type="range" min="0" max="100" step="1" value="'+cadStoredFoldPct+'" data-cad-fold="stored" aria-label="Степень гибки сохранённой CAD-модели" style="width:100%;accent-color:var(--cyan)"></label>':'';
+            wrap.insertAdjacentHTML('beforeend','<div class="msg msg-ai"><div class="tool-call-badge">Сохранённая CAD-модель · '+r.summary.bendCount+' гиба · '+r.summary.cutoutCount+' выреза · версия '+d.version+'</div><div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div>'+control+'</div>');
           }catch(_){wrap.insertAdjacentHTML('beforeend','<div class="msg msg-ai"><div class="tool-call-badge">Сохранённая CAD-модель не прошла повторную проверку. Её геометрия не используется.</div></div>');}
         }
         wrap.scrollTop = wrap.scrollHeight;
@@ -4868,6 +4870,18 @@
           const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
           if(entry){entry.state.aiMessages=[];const m=window.TechnoDrawing.memoryFor(state);if(m&&window.TechnoDrawing.photoKey(entry.state)===m.photoKey)entry.state.drawingMemory=m;if(!saveProjects(list))return;}
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
+        });
+        document.getElementById('ai-messages').addEventListener('input', function (e) {
+          const slider=e.target.closest('[data-cad-fold]');if(!slider)return;
+          const pct=Math.max(0,Math.min(100,Number(slider.value)||0));
+          try{
+            if(slider.dataset.cadFold==='preview'&&cadPreview?.owner===state){
+              cadPreview.foldPct=pct;cadPreview.visuals=window.SlesarAndroidCAD.visual(cadPreview.result,cadPreview.result.prepared.bendLines.map(()=>pct/100));
+            }else if(slider.dataset.cadFold==='stored'&&state.sheetCadDocument&&cadStoredCache){
+              cadStoredFoldPct=pct;
+            }else return;
+            renderAiMessages();
+          }catch(err){showToast('Не удалось обновить 3D-положение: '+String(err.message||err));}
         });
         document.getElementById('ai-messages').addEventListener('click', function (e) {
           const applyCad=e.target.closest('[data-apply-cad-preview]');
