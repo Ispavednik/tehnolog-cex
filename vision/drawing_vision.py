@@ -156,6 +156,47 @@ def relate_numeric_tokens(tokens, lines, max_distance_px=48):
     return output
 
 
+
+def stroke_pattern(mask, start, end, samples=120):
+    """Describe raster continuity along a candidate segment; not semantic line type."""
+    if not isinstance(samples, int) or samples < 20 or samples > 1000:
+        raise ValueError("Invalid stroke sample count")
+    h, w = mask.shape
+    x1, y1 = start
+    x2, y2 = end
+    values = []
+    for i in range(samples):
+        t = i / max(1, samples - 1)
+        x = int(round(x1 + (x2-x1)*t))
+        y = int(round(y1 + (y2-y1)*t))
+        x0, xh = max(0, x-1), min(w, x+2)
+        y0, yh = max(0, y-1), min(h, y+2)
+        values.append(bool(np.any(mask[y0:yh, x0:xh] > 0)))
+    runs = []
+    begin = None
+    for i, present in enumerate(values + [False]):
+        if present and begin is None:
+            begin = i
+        elif not present and begin is not None:
+            runs.append([begin, i-1])
+            begin = None
+    coverage = sum(values) / len(values)
+    gaps = [runs[i+1][0]-runs[i][1]-1 for i in range(len(runs)-1)]
+    if coverage >= .82 and len(runs) <= 2:
+        candidate = "continuous"
+    elif len(runs) >= 5 and coverage < .55:
+        candidate = "dotted" if sum((b-a+1) for a,b in runs)/len(runs) <= 2.5 else "dashed"
+    elif len(runs) >= 2 and gaps and coverage < .82:
+        candidate = "interrupted"
+    else:
+        candidate = "uncertain"
+    return {"pattern_candidate": candidate,
+            "ink_coverage": round(coverage, 3),
+            "visible_runs": len(runs),
+            "median_gap_samples": round(float(np.median(gaps)), 2) if gaps else None,
+            "status": "raster_style_evidence_only"}
+
+
 def geometry(mask, origin):
     h, w = mask.shape
     scale = min(h, w)
@@ -170,7 +211,8 @@ def geometry(mask, origin):
         lines.append({"start": [x1+origin[0], y1+origin[1]],
                       "end": [x2+origin[0], y2+origin[1]],
                       "length_px": round(length, 2),
-                      "angle_deg": round(math.degrees(math.atan2(y2-y1, x2-x1)) % 180, 2)})
+                      "angle_deg": round(math.degrees(math.atan2(y2-y1, x2-x1)) % 180, 2),
+                      "stroke_evidence": stroke_pattern(mask, (x1,y1), (x2,y2))})
     lines.sort(key=lambda x: -x["length_px"])
     contours, hierarchy = cv2.findContours(mask, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
     regions = []
