@@ -80,3 +80,11 @@ test('rounded transitions and open slot arcs respect declared chord tolerance',(
  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];assert.ok(r-Math.hypot((a.u+b.u)/2-20,(a.v+b.v)/2-10)<=tol+1e-8);}
  assert.throws(()=>C.arc(0,0,6,0,1000));
 });
+test('local K may vary per bend without changing full-fold inside radii',()=>{
+ const p=C.schedule({thickness:2,k:[.31,.45],straights:[15,20,25],bends:[{radius:2,angle:90,dir:1},{radius:5,angle:90,dir:-1}]});
+ const bs=p.zones.filter(z=>z.kind==='bend');
+ near(bs[0].ba,(2+.31*2)*Math.PI/2);near(bs[1].ba,(5+.45*2)*Math.PI/2);
+ const f=C.foldMap(p,[1,1]);
+ for(const z of bs){const a=f(z.start,0),b=f(z.end,0);near(Math.hypot(...a.map((x,i)=>x-b[i])),Math.SQRT2*(z.r+1),1e-6);}
+ assert.throws(()=>C.schedule({thickness:2,k:[.2],straights:[15,20,25],bends:[{radius:2,angle:90,dir:1},{radius:5,angle:90,dir:-1}]}));
+});
