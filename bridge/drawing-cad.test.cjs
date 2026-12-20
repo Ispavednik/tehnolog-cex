@@ -97,3 +97,46 @@ test('local K resolver may supply separate bend factors; model cannot choose the
  assert.deepEqual(r.prepared.plan.zones.filter(z=>z.kind==='bend').map(z=>z.k),[.3,.4,.5]);
  assert.throws(()=>B.buildCandidate(candidate(),{...ctx,k:[.3]}),/sheet parameters/);
 });
+
+
+test('dimensioned three-bend bracket: partial flat-pattern reference 90 is not the complete blank length',()=>{
+ const P=(op,u,v)=>({op,u,v}),end={zone:6,at:'end',offset:0},end6={...end,offset:-6};
+ const c={schema:'slesar.sheet-candidate/1',photoSha256:hash,sectionId:null,material:'steel',thickness:6,
+  // Derived from section: overall 130, internal gap 80, outer heights 45/55;
+  // R12 inside, R18 outside. The drawing has three parallel 90 degree bends.
+  straights:[26,9,56,37],bends:[{radius:12,angle:90,dir:-1},{radius:12,angle:90,dir:1},{radius:12,angle:90,dir:1}],
+  blank:{outer:[P('M',0,11),P('L',84,11),{op:'A',u:84,v:5,radius:6,start:90,sweep:-90},P('L',90,0),
+   P('L',end6,0),{op:'A',u:end6,v:6,radius:6,start:-90,sweep:90},P('L',end,49),
+   {op:'A',u:end6,v:49,radius:6,start:0,sweep:90},P('L',90,55),P('L',90,50),{op:'A',u:84,v:50,radius:6,start:0,sweep:-90},
+   P('L',0,44),P('L',0,34.5),P('L',48.5,34.5),{op:'A',u:48.5,v:27.5,radius:7,start:90,sweep:-180},P('L',0,20.5),{op:'Z'}],
+   holes:[{kind:'circle',u:110,v:27.5,diameter:12},{kind:'circle',u:135,v:27.5,diameter:12}]},
+  provenance:[{field:'thickness',kind:'drawing',source:'6 mm callout'},{field:'blank.outer',kind:'estimated',source:'partial flat outline plus projections, assumed centred width and rounded far edge'}],
+  missing:['Check actual narrow width and hole position near final bend against original'],unsupported:[]};
+ const r=B.buildCandidate(c,ctx),p=r.prepared.plan;
+ assert.equal(r.summary.bendCount,3);assert.equal(r.summary.cutoutCount,2);
+ assert.ok(Math.abs(r.summary.flatLength-195.85840131753952)<1e-8);
+ assert.equal(r.summary.flatWidth,55);
+ assert.equal(r.prepared.bendLines[0].intervals.length,2,'open slot divides first bend');
+ assert.equal(r.canAutoApply,false);assert.equal(r.manufacturingVerified,false);
+ assert.equal(r.prepared.blank.holes.length,2);
+ // Folded section check is independent of the flat-pattern reference dimensions.
+ const map=CAD.foldMap(p,[1,1,1]),pts=[];
+ for(let i=0;i<=1000;i++)for(const n of [-3,3])pts.push(map(p.length*i/1000,0,n));
+ const extent=i=>Math.max(...pts.map(a=>a[i]))-Math.min(...pts.map(a=>a[i]));
+ assert.ok(Math.abs(extent(0)-130)<.001);assert.ok(Math.abs(extent(2)-55)<.001);
+ assert.ok(CAD.buildMesh(r.prepared,[1,1,1]).triangles.length>0);
+ const second=B.buildCandidate(c,{...ctx,k:.45});
+ assert.ok(second.summary.flatLength>r.summary.flatLength);
+ assert.equal(second.prepared.blank.holes[0][0].u,r.prepared.blank.holes[0][0].u,'fixed hole must not be automatically stretched');
+});
+test('bad flat length reports both numbers, never automatically scales the outline',()=>{
+ const c=candidate();
+ const plan=CAD.schedule({thickness:c.thickness,k:ctx.k,straights:c.straights,bends:c.bends});
+ c.blank.outer[3].u=plan.length+10;c.blank.outer[4].u=plan.length+10;
+ assert.throws(()=>B.buildCandidate(c,ctx),e=>e.message.includes((plan.length+10).toFixed(2))&&e.message.includes(plan.length.toFixed(2)));
+});
+test('reference-only partial blank cannot be accepted as the complete bracket',()=>{
+ const spec={thickness:6,k:.4,straights:[26,9,56,37],bends:[{radius:12,angle:90,dir:-1},{radius:12,angle:90,dir:1},{radius:12,angle:90,dir:1}]};
+ const outer=[{u:0,v:0},{u:90,v:0},{u:90,v:55},{u:0,v:55}];
+ assert.throws(()=>CAD.prepare({outer,holes:[]},spec),e=>e.message.includes('90.00')&&e.message.includes('195.86'));
+});

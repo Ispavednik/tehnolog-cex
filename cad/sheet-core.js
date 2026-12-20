@@ -97,7 +97,8 @@ function slabIntervals(rings,u){
 }
 function flatCells(blank,plan,maxAngleStep=8){
   if(!isNum(maxAngleStep)||maxAngleStep<1||maxAngleStep>20)fail('Invalid mesh resolution');
-  if(Math.abs(blank.length-plan.length)>1e-5*Math.max(1,plan.length))fail('Flat contour length does not agree with straights and bend allowances');
+  if(Math.abs(blank.length-plan.length)>1e-5*Math.max(1,plan.length))
+    fail('Flat contour length: контур '+blank.length.toFixed(2)+' мм, расчёт по полкам и гибам '+plan.length.toFixed(2)+' мм, разница '+(blank.length-plan.length).toFixed(2)+' мм. Проверьте полную длину, линию обрыва и справочные размеры.');
   const rings=[blank.outer,...blank.holes];
   let xs=rings.flatMap(r=>r.map(p=>p.u));
   for(const z of plan.zones){
@@ -176,3 +177,4 @@ function buildMesh(prepared,fractions){
 }
 return {arc,circle,validateBlank,schedule,prepare,buildMesh,foldMap,area};
 });
+

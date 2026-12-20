@@ -83,6 +83,7 @@ jobs:
           for test in tests/*.test.cjs; do
             node "$test"
           done
+          node --test cad/sheet-core.test.cjs bridge/drawing-cad.test.cjs
 
       - name: Verify real browser drawing and CAD scenarios
         run: |
