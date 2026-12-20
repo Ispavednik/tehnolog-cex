@@ -136,7 +136,13 @@ jobs:
           node scripts/prepare-android.cjs
           npx cap sync android
           chmod +x android/gradlew
-          (cd android && ./gradlew assembleRelease --no-daemon --max-workers=2)
+          cd android
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon --max-workers=2 2>&1 | tee "$RUNNER_TEMP/gradle-release.log"; then exit 0; fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eq '429|Too Many Requests' "$RUNNER_TEMP/gradle-release.log"; then exit 1; fi
+            echo "Maven rate limit; retrying after backoff ($attempt/3)"
+            sleep $((attempt * 30))
+          done
       - name: Sign new release APK
         if: steps.plan.outputs.reuse == 'false'
         env:
