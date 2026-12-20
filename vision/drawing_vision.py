@@ -184,18 +184,24 @@ def stroke_pattern(mask, start, end, samples=120):
             begin = None
     coverage = sum(values) / len(values)
     gaps = [runs[i+1][0]-runs[i][1]-1 for i in range(len(runs)-1)]
+    run_lengths = [b-a+1 for a,b in runs]
+    median_run = float(np.median(run_lengths)) if run_lengths else 0.0
+    median_gap = float(np.median(gaps)) if gaps else 0.0
     if coverage >= .82 and len(runs) <= 2:
         candidate = "continuous"
-    elif len(runs) >= 5 and coverage < .55:
-        candidate = "dotted" if sum((b-a+1) for a,b in runs)/len(runs) <= 2.5 else "dashed"
-    elif len(runs) >= 2 and gaps and coverage < .82:
+    elif len(runs) >= 5 and median_gap >= 1:
+        # Classify repeated short marks by their run length, not total ink coverage:
+        # thick raster strokes can have high coverage even when clearly dashed.
+        candidate = "dotted" if median_run <= 3.5 else "dashed"
+    elif len(runs) >= 2 and gaps:
         candidate = "interrupted"
     else:
         candidate = "uncertain"
     return {"pattern_candidate": candidate,
             "ink_coverage": round(coverage, 3),
             "visible_runs": len(runs),
-            "median_gap_samples": round(float(np.median(gaps)), 2) if gaps else None,
+            "median_run_samples": round(median_run, 2),
+            "median_gap_samples": round(median_gap, 2) if gaps else None,
             "status": "raster_style_evidence_only"}
 
 
