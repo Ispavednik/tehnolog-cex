@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const CAD=require('../cad/sheet-core.js'),Drawing=require('../bridge/drawing-cad.js');
-const Session=require('../www/bridge/android-cad-session.js');
+const Session=require('../www/bridge/android-cad-session.js'),AndroidCAD=require('../www/bridge/android-cad.js');
 const hash='c'.repeat(64);
 const candidate=()=>({
  schema:'slesar.sheet-candidate/1',photoSha256:hash,sectionId:null,material:'steel',thickness:2,
@@ -48,4 +48,11 @@ test('document builder never accepts preview without source candidate and local 
  assert.throws(()=>Session.makeDocument({...r,candidate:null}),/предпросмотра/);
  assert.throws(()=>Session.makeDocument({...r,photoSha256:'d'.repeat(64)}),/другому чертежу/);
  assert.throws(()=>Session.makeDocument({...r,localK:NaN}),/предпросмотра/);
+});
+
+test('3D preview responds to intermediate fold fractions and rejects malformed slider values',()=>{
+ const r=result(),flat=AndroidCAD.visual(r,[0]),folded=AndroidCAD.visual(r,[1]);
+ assert.ok(flat.fold&&folded.fold);assert.notEqual(flat.fold,folded.fold);
+ assert.throws(()=>AndroidCAD.visual(r,[1,0]),/fractions/);
+ assert.throws(()=>AndroidCAD.visual(r,[1.1]),/fractions/);
 });
