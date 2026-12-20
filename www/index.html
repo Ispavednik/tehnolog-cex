@@ -3378,12 +3378,12 @@
         if(profile==='CUSTOM')state.custom=[];
         sketchChanged();
       }
-      function sketchPoint(x,y,rect){
-        const scale=Math.min(rect.width/320,rect.height/180);
+      function sketchPoint(x,y,rect,height=180){
+        const scale=Math.min(rect.width/320,rect.height/height);
         if(!(scale>0))return null;
-        const qx=(x-rect.left-(rect.width-320*scale)/2)/scale,qy=(y-rect.top-(rect.height-180*scale)/2)/scale;
-        if(qx<0||qx>320||qy<0||qy>180)return null;
-        return {x:Math.max(0,Math.min(320,Math.round(qx/5)*5)),y:Math.max(0,Math.min(180,Math.round(qy/5)*5))};
+        const qx=(x-rect.left-(rect.width-320*scale)/2)/scale,qy=(y-rect.top-(rect.height-height*scale)/2)/scale;
+        if(qx<0||qx>320||qy<0||qy>height)return null;
+        return {x:Math.max(0,Math.min(320,Math.round(qx/5)*5)),y:Math.max(0,Math.min(height,Math.round(qy/5)*5))};
       }
       function addSketchPoint(p){
         sketchSync();const ed=sketchEditor;
@@ -3398,8 +3398,9 @@
         let primitive;try{primitive=sketchPrimitiveFromPoints(ed.tool,ed.anchor,p);}catch(e){showToast(e.message);return;}
         rememberSketch();state.profile='CUSTOM';state.custom=[];state.sketchPrimitive=primitive;ed.tool='select';ed.anchor=null;ed.hover=null;ed.points=[];ed.started=false;sketchChanged();
       }
-      function sketchGraphic(points,primitive,anchor,hover,tool){
-        const parts=['<svg data-sketch-surface="1" viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><path d="M160 0V180 M0 90H320" stroke="#405361" stroke-dasharray="4 4"/>'];
+      function sketchGraphic(points,primitive,anchor,hover,tool,height=180){
+        const mid=height/2;
+        const parts=['<svg data-sketch-surface="1" viewBox="0 0 320 '+height+'" xmlns="http://www.w3.org/2000/svg"><path d="M160 0V'+height+' M0 '+mid+'H320" stroke="#405361" stroke-dasharray="4 4"/>'];
         if(primitive){
           if(primitive.kind==='rect'){const s=Math.min(210/Math.max(1,primitive.width),112/Math.max(1,primitive.height)),w=primitive.width*s,h=primitive.height*s;parts.push('<rect x="'+(160-w/2)+'" y="'+(90-h/2)+'" width="'+w+'" height="'+h+'" fill="none" stroke="#38bdf8" stroke-width="2"/><text x="160" y="'+(82-h/2)+'" fill="#dbeafe" font-size="11" text-anchor="middle">'+fmt(primitive.width)+' мм</text><text x="'+(168+w/2)+'" y="94" fill="#dbeafe" font-size="10">'+fmt(primitive.height)+'</text>');}
           if(primitive.kind==='circle')parts.push('<circle cx="160" cy="90" r="58" fill="none" stroke="#38bdf8" stroke-width="2"/><path d="M102 90H218" stroke="#64748b" stroke-dasharray="3 3"/><text x="160" y="84" fill="#dbeafe" font-size="11" text-anchor="middle">Ø '+fmt(primitive.diameter)+' мм</text>');
@@ -3418,8 +3419,9 @@
       function renderSketchEditor(fp){
         sketchSync();const ed=sketchEditor,wrap=document.getElementById('section-preview');
         const drawing=ed.tool!=='select';
+        const rect=wrap.getBoundingClientRect();ed.viewHeight=drawing&&rect.width>0?Math.max(180,Math.min(800,Math.round(rect.height/rect.width*320/5)*5)):180;
         wrap.classList.toggle('sketch-input',drawing);wrap.classList.toggle('sketch-edit',!drawing&&state.profile==='CUSTOM'&&fp.kind==='linear'&&fp.valid);
-        wrap.innerHTML=drawing||state.sketchPrimitive?sketchGraphic(ed.points,state.sketchPrimitive,ed.anchor,ed.hover,ed.tool):renderSection2D(fp);
+        wrap.innerHTML=drawing||state.sketchPrimitive?sketchGraphic(ed.points,state.sketchPrimitive,ed.anchor,ed.hover,ed.tool,ed.viewHeight):renderSection2D(fp);
         document.querySelectorAll('[data-sketch-tool]').forEach(b=>{const active=b.dataset.sketchTool===ed.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
         document.getElementById('sketch-undo').disabled=!ed.history.length;
         document.getElementById('sketch-close').hidden=!(ed.tool==='line'&&ed.points.length>=3);
@@ -3521,16 +3523,16 @@
             drag={id:e.pointerId,vertex:true,index,points:cadNominalVertices(fp),matrix:matrix.inverse(),scale,ox,oy,x:e.clientX,y:e.clientY,node};
             wrap.setPointerCapture(e.pointerId);e.preventDefault();return;
           }
-          const point=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());if(!point)return;
+          const point=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect(),sketchEditor.viewHeight||180);if(!point)return;
           drag={id:e.pointerId,point,x:e.clientX,y:e.clientY};wrap.setPointerCapture(e.pointerId);e.preventDefault();
         });
         wrap.addEventListener('pointermove',e=>{
           if(!drag||drag.id!==e.pointerId)return;
           if(drag.vertex){const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(drag.matrix);drag.node.setAttribute('cx',q.x);drag.node.setAttribute('cy',q.y);return;}
-          sketchEditor.hover=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());
+          sketchEditor.hover=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect(),sketchEditor.viewHeight||180);
           if(sketchEditor.hover){
             const ed=sketchEditor,points=ed.points.length?ed.points:ed.tool==='line'?[drag.point]:[],anchor=ed.anchor||(ed.tool==='line'?null:drag.point);
-            wrap.innerHTML=sketchGraphic(points,null,anchor,ed.hover,ed.tool);
+            wrap.innerHTML=sketchGraphic(points,null,anchor,ed.hover,ed.tool,ed.viewHeight||180);
           }
         });
         wrap.addEventListener('pointerup',e=>{
@@ -3539,7 +3541,7 @@
             if(Math.hypot(e.clientX-from.x,e.clientY-from.y)>5){const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(from.matrix);if(cadMoveVertex(from.points,from.index,{x:(q.x-from.ox)/from.scale,y:(q.y-from.oy)/from.scale}))return;}
             renderAll();return;
           }
-          const to=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());if(!to){sketchEditor.hover=null;renderAll();return;}
+          const to=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect(),sketchEditor.viewHeight||180);if(!to){sketchEditor.hover=null;renderAll();return;}
           const moved=Math.hypot(e.clientX-from.x,e.clientY-from.y)>8,ed=sketchEditor;
           if(moved&&!ed.points.length&&!ed.anchor){addSketchPoint(from.point);if(from.point.x===to.x&&from.point.y===to.y)return;}
           addSketchPoint(to);
