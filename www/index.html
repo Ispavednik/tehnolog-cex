@@ -399,6 +399,7 @@
     .main-menu summary{list-style:none;min-width:36px;font-size:18px}
     .main-menu summary::-webkit-details-marker{display:none}
     .menu-items{position:absolute;z-index:55;right:0;top:calc(100% + 4px);min-width:180px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:6px;display:grid;gap:6px}
+    #update-ready-btn{margin-top:6px;width:100%;color:var(--green)}
     #update-indicator{color:var(--green);font-size:12px;line-height:1}
     #update-notes{white-space:pre-wrap;overflow-wrap:anywhere}
     #update-progress{width:100%;accent-color:var(--cyan)}
@@ -475,6 +476,7 @@
         </div>
       </details>
     </div>
+    <button type="button" class="btn" id="update-ready-btn" hidden>↑ Доступно обновление</button>
   </header>
 
   <main class="app-main">
@@ -961,10 +963,9 @@
       <div class="card-head"><div class="card-title">Обновления</div><button type="button" class="btn" id="update-close" aria-label="Закрыть">✕</button></div>
       <div class="modal-body">
         <div class="row-between"><span class="muted">Текущая версия</span><strong id="update-current-version">—</strong></div>
-        <label class="row-between">Автоматическая проверка<input type="checkbox" id="update-auto" checked></label>
-        <label class="row-between">Загрузка только по Wi-Fi<input type="checkbox" id="update-wifi" checked></label>
-        <label class="field-label" for="update-channel">Канал обновлений</label>
-        <select class="input-plain" id="update-channel"><option value="stable">Стабильные версии</option><option value="test">Тестовые и стабильные</option></select>
+        <details><summary class="muted">Канал обновлений</summary>
+          <select class="input-plain" id="update-channel" aria-label="Канал обновлений"><option value="stable">Стабильные версии</option><option value="test">Тестовые и стабильные</option></select>
+        </details>
         <button class="btn" type="button" id="update-check">Проверить обновления</button>
         <div id="update-status" class="muted" role="status" aria-live="polite"></div>
         <div id="update-details" hidden>
@@ -974,7 +975,7 @@
         </div>
         <progress id="update-progress" value="0" max="100" hidden></progress>
         <button type="button" class="btn" id="update-permission" hidden>Разрешение установки Android</button>
-        <button type="button" class="btn btn-primary" id="update-install" hidden>Установить обновление</button>
+        <button type="button" class="btn btn-primary" id="update-install" hidden>Обновить</button>
       </div>
     </div>
   </div>
