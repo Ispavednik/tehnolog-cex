@@ -34,6 +34,48 @@
       unsupported:draft.unsupported,conflicts:draft.conflicts,warnings:draft.warnings,manufacturingVerified:false};
     return {...state,sheetCadDocument:document};
   }
+  function reviseDocument({document,edits}){
+    if(!document||document.schema!=='slesar.sheet-cad-document/1'||!document.prepared||!edits||typeof edits!=='object'||Array.isArray(edits))fail('Нет сохранённой CAD-модели или параметров уточнения');
+    const allowed=['material','thickness','k','bends'];
+    if(Object.keys(edits).some(k=>!allowed.includes(k)))fail('Недопустимое поле ручного уточнения');
+    const old=document.prepared,oldZones=old.plan?.zones;
+    if(!Array.isArray(oldZones)||!old.blank||!Array.isArray(old.blank.outer)||!Array.isArray(old.blank.holes))fail('CAD-модель не поддерживает параметрическое уточнение');
+    const straights=oldZones.filter(z=>z.kind==='straight').map(z=>z.end-z.start);
+    const bends=oldZones.filter(z=>z.kind==='bend').map(z=>({radius:z.r,angle:z.alpha*180/Math.PI,dir:z.dir}));
+    if(!bends.length||straights.length!==bends.length+1)fail('Неполная последовательность гибов');
+    if(edits.bends!==undefined){
+      if(!Array.isArray(edits.bends)||edits.bends.length!==bends.length)fail('Число гибов нельзя менять при уточнении параметров');
+      bends.forEach((b,i)=>{
+        const patch=edits.bends[i];if(patch==null)return;
+        if(typeof patch!=='object'||Array.isArray(patch)||Object.keys(patch).some(k=>!['radius','angle','dir'].includes(k)))fail('Недопустимые параметры гиба');
+        bends[i]={radius:patch.radius??b.radius,angle:patch.angle??b.angle,dir:patch.dir??b.dir};
+      });
+    }
+    const thickness=edits.thickness??old.plan.t,k=edits.k??old.plan.k,material=edits.material??document.material;
+    if(!['steel','stainless','aluminum','unknown'].includes(material))fail('Неизвестный материал');
+    const nextPlan=CAD.schedule({thickness,k,straights,bends});
+    if(oldZones.length!==nextPlan.zones.length)fail('Структура гибов изменилась');
+    const mapU=u=>{
+      const index=oldZones.findIndex((z,i)=>u<=z.end+1e-7&&(u>=z.start-1e-7||i===0));
+      if(index<0)fail('Координата контура вне исходной развёртки');
+      const a=oldZones[index],b=nextPlan.zones[index],span=a.end-a.start;
+      const t=span>1e-9?Math.max(0,Math.min(1,(u-a.start)/span)):0;
+      return b.start+(b.end-b.start)*t;
+    };
+    const remap=ring=>ring.map(p=>({u:mapU(p.u),v:p.v}));
+    const blank={outer:remap(old.blank.outer),holes:old.blank.holes.map(remap)};
+    const prepared=CAD.prepare(blank,{thickness,k,straights,bends});
+    const changed=[];
+    if(edits.material!==undefined&&material!==document.material)changed.push('material');
+    if(edits.thickness!==undefined&&thickness!==old.plan.t)changed.push('thickness');
+    if(edits.k!==undefined)changed.push('k');
+    if(edits.bends!==undefined)changed.push('bends');
+    const manualEdits=[...(document.manualEdits||[]),...changed.map(field=>({field,kind:'manual',source:'Пользовательское уточнение',at:new Date().toISOString()}))];
+    return {...document,material,prepared,summary:{flatLength:prepared.blank.length,flatWidth:prepared.blank.width,
+      flatArea:prepared.blank.netArea,bendCount:bends.length,cutoutCount:prepared.blank.holes.length},
+      kSource:edits.k!==undefined?'ручной K пользователя':document.kSource,
+      manualEdits,manufacturingVerified:false};
+  }
   function drawFlat(ctx,prepared,width,height){
     if(!ctx||!prepared||!prepared.blank||!prepared.flat)fail('Нет подготовленной развёртки');
     const b=prepared.blank,scale=Math.min((width-24)/Math.max(1,b.length),(height-24)/Math.max(1,b.width));
@@ -69,5 +111,5 @@
     }
     ctx.restore();return {triangles:mesh.triangles.length};
   }
-  return {createDraft,isFresh,applyDraft,drawFlat,buildFoldedMesh,drawFolded};
+  return {createDraft,isFresh,applyDraft,reviseDocument,drawFlat,buildFoldedMesh,drawFolded};
 });
