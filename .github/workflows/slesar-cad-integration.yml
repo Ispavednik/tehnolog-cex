@@ -1,0 +1,33 @@
+name: Slesar PRO CAD integration tests
+
+on:
+  push:
+    branches:
+      - work/slesar-pro-3-android-integration
+    paths:
+      - 'cad/**'
+      - 'bridge/drawing-cad.js'
+      - 'bridge/drawing-cad.test.cjs'
+      - '.github/workflows/slesar-cad-integration.yml'
+  pull_request:
+    branches:
+      - work/slesar-pro-3-android-integration
+    paths:
+      - 'cad/**'
+      - 'bridge/drawing-cad.js'
+      - 'bridge/drawing-cad.test.cjs'
+      - '.github/workflows/slesar-cad-integration.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  cad-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run CAD kernel and drawing bridge tests
+        run: node --test cad/sheet-core.test.cjs bridge/drawing-cad.test.cjs
