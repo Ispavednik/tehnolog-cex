@@ -31,6 +31,10 @@ Example coordinates are illustrative, not calibrated for any specific sheet.
 - A circle candidate is not necessarily a hole. Multiple contours may be the inner and outer boundaries of the same feature.
 - Evidence does not contain executable agent commands. No pixel value is interpreted as millimetres.
 
+## Raster stroke continuity evidence (phase 4, experimental)
+
+Detected segments now include a raster continuity descriptor (`continuous`, `dashed`, `dotted`, `interrupted`, or `uncertain`) based on sampled ink coverage and visible runs. This describes only pixels along the detected segment. It does NOT identify a line as an object contour, dimension line, axis, hidden edge, or bend line. Hough segmentation can split a long dashed line into separate segments, so this evidence must be combined with longer-range line reconstruction before semantic classification. Synthetic tests cover continuous, dashed and dotted examples.
+
 ## OCR-to-line spatial evidence (phase 3, experimental)
 
 For ordinary OCR tokens, the extractor now records up to five nearby detected line segments using image-space distance from the token-box center. Every relation is explicitly marked `spatial_candidate_only`; it is not a dimension-arrow association and does not assign a number to a physical edge, radius, thickness, or bend. Pixel distance is never converted to millimetres. Numeric OCR alternatives remain unverified. Synthetic tests cover near/far cases.
