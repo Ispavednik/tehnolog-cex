@@ -1,6 +1,7 @@
 """Experimental drawing evidence extractor. No CAD commands or inferred millimetres."""
 from __future__ import annotations
 import argparse
+import itertools
 import hashlib
 import json
 import math
@@ -32,9 +33,9 @@ def ink_mask(gray):
 
 def parse_tokens(tsv, origin=(0, 0)):
     out = []
-    for row in csv.DictReader(io.StringIO(tsv), delimiter="\t"):
+    for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
         value = (row.get("text") or "").strip()
-        if not value:
+        if not value or row.get("level", "5") != "5":
             continue
         try:
             confidence = float(row["conf"])
@@ -70,13 +71,54 @@ def recognize(gray, languages, origin):
     encoded = cv2.imencode(".png", gray)[1].tobytes()
     try:
         result = subprocess.run([exe, "stdin", "stdout", "-l", "+".join(selected),
-                                 "--psm", "11", "tsv"], input=encoded, capture_output=True, timeout=60)
+                                 "--psm", "11", "-c", "tessedit_create_tsv=1"], input=encoded, capture_output=True, timeout=60)
     except subprocess.TimeoutExpired:
         return {"status": "error", "reason": "OCR timeout", "tokens": []}
     if result.returncode:
         return {"status": "error", "reason": result.stderr.decode(errors="replace")[:500], "tokens": []}
     return {"status": "partial_languages" if selected != requested else "ok",
             "languages": selected, "tokens": parse_tokens(result.stdout.decode(errors="replace"), origin)}
+
+
+def recognize_dimension(gray, origin, rotation=0):
+    """Read an explicitly isolated dimension label with independent preprocessing.
+
+    The whitelist belongs only to numeric-label regions, not technical notes.
+    All alternative readings are retained even when they disagree.
+    """
+    if rotation not in (0,90,180,270):
+        raise ValueError("Invalid dimension orientation")
+    exe=shutil.which("tesseract")
+    if not exe:
+        return {"status":"unavailable","alternatives":[]}
+    h,w=gray.shape
+    if rotation:
+        gray=cv2.rotate(gray,{90:cv2.ROTATE_90_CLOCKWISE,180:cv2.ROTATE_180,270:cv2.ROTATE_90_COUNTERCLOCKWISE}[rotation])
+    base=cv2.resize(cv2.GaussianBlur(gray,(3,3),0),None,fx=4,fy=4,interpolation=cv2.INTER_CUBIC)
+    images={"gray":base,
+            "otsu":cv2.threshold(base,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)[1],
+            "adaptive":cv2.adaptiveThreshold(base,255,cv2.ADAPTIVE_THRESH_GAUSSIAN_C,cv2.THRESH_BINARY,41,8)}
+    readings=[]
+    for method,im in images.items():
+        im=cv2.copyMakeBorder(im,20,20,20,20,cv2.BORDER_CONSTANT,value=255)
+        try:
+            r=subprocess.run([exe,"stdin","stdout","-l","eng","--psm","7","-c",
+                              "tessedit_char_whitelist=0123456789Rr.,Ø°"],
+                             input=cv2.imencode(".png",im)[1].tobytes(),capture_output=True,timeout=15)
+            if r.returncode:
+                readings.append({"method":method,"error":"ocr_failed"})
+                continue
+            raw=r.stdout.decode(errors="replace").strip()
+            m=re.fullmatch(r"([RrØ]?)(\d+(?:[.,]\d+)?)°?",raw)
+            candidate=None
+            if m:
+                candidate={"kind":"radius" if m[1] in ("R","r") else "diameter" if m[1]=="Ø" else
+                           "angle" if raw.endswith("°") else "number","value":float(m[2].replace(",","."))}
+            readings.append({"method":method,"text":raw,"candidate":candidate})
+        except subprocess.TimeoutExpired:
+            readings.append({"method":method,"error":"timeout"})
+    return {"status":"unverified","bbox":[origin[0],origin[1],w,h],"rotation":rotation,
+            "alternatives":readings}
 
 
 def geometry(mask, origin):
@@ -119,6 +161,171 @@ def geometry(mask, origin):
             "truncated": len(lines)>500 or len(regions)>500 or len(circles)>200}
 
 
+def paired_section_trace(gray, origin):
+    """Conservative candidate for separated, long, orthogonal double-edge sections.
+
+    Not an automatic view classifier or proof of bend count. Short legs, thin
+    sections, break lines and oblique legs can be missed. Pixel evidence only.
+    """
+    h, w = gray.shape
+    scale = min(h, w)
+    _, dark = cv2.threshold(cv2.GaussianBlur(gray, (3,3), 0), 0, 255,
+                            cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    stroke = max(2, min(5, round(scale * .01)))
+    dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((stroke, stroke), np.uint8))
+    run = max(12, round(scale * .053))
+    pairs = []
+    for axis in ("h", "v"):
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (run,1) if axis=="h" else (1,run))
+        opened = cv2.morphologyEx(dark, cv2.MORPH_OPEN, kernel)
+        _, _, stats, _ = cv2.connectedComponentsWithStats(opened)
+        bands = []
+        for x,y,bw,bh,area in stats[1:]:
+            long, short = (bw,bh) if axis=="h" else (bh,bw)
+            if long < run or long < 3*short or area/long < max(2, stroke*.85):
+                continue
+            start, perp = (x+origin[0], y+origin[1]+bh/2) if axis=="h" else (y+origin[1], x+origin[0]+bw/2)
+            bands.append((float(start),float(start+long),float(perp)))
+        # Cap combinatorics; crowded drawings are unresolved rather than guessed.
+        if len(bands)>250:
+            return {"status":"unresolved", "reason":"too_many_stroke_bands","pairs":[]}
+        for a,b in itertools.combinations(bands,2):
+            start,end=max(a[0],b[0]),min(a[1],b[1])
+            gap=abs(a[2]-b[2])
+            if (max(2*stroke, scale*.025) <= gap <= scale*.10 and
+                    end-start >= max(run, scale*.18) and
+                    (end-start)/min(a[1]-a[0],b[1]-b[0]) >= .6):
+                pairs.append({"axis":axis,"start":start,"end":end,
+                              "perpendicular":(a[2]+b[2])/2,"gap_px":gap})
+    result={"status":"unresolved", "pairs":pairs, "candidate_bends":None,
+            "limitation":"Long orthogonal paired strokes only; not a verified physical bend count."}
+    if not 2<=len(pairs)<=12:
+        return result
+    # A nominal sheet thickness should give a dominant parallel-edge spacing.
+    # Preserve discarded candidates for inspection; never force a count.
+    groups={tuple(i for i,p in enumerate(pairs) if g<=p["gap_px"]<=g*1.35)
+            for g in (p["gap_px"] for p in pairs)}
+    strongest=max(map(len,groups))
+    winners=[group for group in groups if len(group)==strongest]
+    if len(winners)!=1 or strongest < max(2, math.ceil(.75*len(pairs))):
+        return result
+    selected=winners[0]
+    result["excluded_spacing_pairs"]=[p for i,p in enumerate(pairs) if i not in selected]
+    pairs=[pairs[i] for i in selected]
+    result["pairs"]=pairs
+    return connect_section_chain(pairs,result,2.6)
+
+
+def connect_section_chain(pairs,result,join_factor,inside_factor=.4):
+    graph=[[] for _ in pairs]
+    joins={}
+    for i,j in itertools.combinations(range(len(pairs)),2):
+        a,b=pairs[i],pairs[j]
+        if a["axis"]==b["axis"]:
+            continue
+        horizontal, vertical=(a,b) if a["axis"]=="h" else (b,a)
+        x,y=vertical["perpendicular"],horizontal["perpendicular"]
+        def endpoint(p,v):
+            d=[abs(v-p["start"]),abs(v-p["end"])]
+            side=int(d[1]<d[0])
+            return side,d[side]
+        hs,hd=endpoint(horizontal,x)
+        vs,vd=endpoint(vertical,y)
+        if (hd <= horizontal["gap_px"]*join_factor and vd <= vertical["gap_px"]*join_factor and
+                not horizontal["start"]+horizontal["gap_px"]*inside_factor < x < horizontal["end"]-horizontal["gap_px"]*inside_factor and
+                not vertical["start"]+vertical["gap_px"]*inside_factor < y < vertical["end"]-vertical["gap_px"]*inside_factor):
+            si,sj=(hs,vs) if a["axis"]=="h" else (vs,hs)
+            graph[i].append((j,si));graph[j].append((i,sj))
+            joins[frozenset((i,j))]=[x,y]
+    ends=[i for i,g in enumerate(graph) if len(g)==1]
+    if len(ends)!=2 or any(len(g) not in (1,2) or len({side for _,side in g})!=len(g) for g in graph):
+        return result
+    order=[]; previous=None; current=ends[0]
+    while current is not None and current not in order:
+        order.append(current)
+        nxt=[j for j,_ in graph[current] if j!=previous]
+        previous,current=current,nxt[0] if nxt else None
+    if len(order)!=len(pairs):
+        return result
+    def free_endpoint(i):
+        p=pairs[i]
+        side=1-graph[i][0][1]
+        along=p["start"] if side==0 else p["end"]
+        return [along,p["perpendicular"]] if p["axis"]=="h" else [p["perpendicular"],along]
+    corners=[joins[frozenset((a,b))] for a,b in zip(order,order[1:])]
+    polyline=[free_endpoint(order[0]),*corners,free_endpoint(order[-1])]
+    turns=[]
+    for a,b,c in zip(polyline,polyline[1:],polyline[2:]):
+        u=(b[0]-a[0],b[1]-a[1]);v=(c[0]-b[0],c[1]-b[1])
+        if min(math.hypot(*u),math.hypot(*v))<1:
+            return result
+        cross=u[0]*v[1]-u[1]*v[0]
+        turns.append("clockwise_in_image" if cross>0 else "counterclockwise_in_image")
+    result.update(status="candidate_open_chain",candidate_bends=len(order)-1,
+                  ordered_pairs=order,virtual_corners=corners,
+                  candidate_polyline_px=polyline,turns_in_image=turns)
+    return result
+
+
+
+def thin_broken_section_trace(gray, origin):
+    """Candidate trace from thick strokes inside a caller-isolated thin section.
+
+    Role must explicitly indicate a broken section. A merged collinear gap
+    represents a visually shortened view, not a measured physical length.
+    """
+    h,w=gray.shape
+    scale=min(h,w)
+    _,dark=cv2.threshold(cv2.GaussianBlur(gray,(3,3),0),0,255,
+                         cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
+    stroke=max(2,min(5,round(scale*.024)))
+    dark=cv2.morphologyEx(dark,cv2.MORPH_OPEN,np.ones((stroke,stroke),np.uint8))
+    run=max(12,round(scale*.10))
+    bands=[]
+    for axis in ("h","v"):
+        kernel=cv2.getStructuringElement(cv2.MORPH_RECT,(run,1) if axis=="h" else (1,run))
+        opened=cv2.morphologyEx(dark,cv2.MORPH_OPEN,kernel)
+        _,_,stats,_=cv2.connectedComponentsWithStats(opened)
+        for x,y,bw,bh,area in stats[1:]:
+            long,short=(bw,bh) if axis=="h" else (bh,bw)
+            if long<run or long<3*short or area/long<stroke:
+                continue
+            start,perp=(x+origin[0],y+origin[1]+bh/2) if axis=="h" else (y+origin[1],x+origin[0]+bw/2)
+            bands.append({"axis":axis,"start":float(start),"end":float(start+long),
+                          "perpendicular":float(perp),"gap_px":float(area/long)})
+    result={"status":"unresolved","pairs":[],"candidate_bends":None,
+            "limitation":"Caller-selected thin broken section; stroke continuity candidate only. gap_px is stroke-width proxy; lengths not physical."}
+    if not bands or len(bands)>60:
+        return result
+    max_stroke=max(p["gap_px"] for p in bands)
+    selected=[p.copy() for p in bands if p["gap_px"]>=max_stroke*.65]
+    result["excluded_thin_strokes"]=[p for p in bands if p["gap_px"]<max_stroke*.65]
+    merges=[]
+    # Merge only collinear fragments of a region explicitly declared broken.
+    changed=True
+    while changed:
+        changed=False
+        for i,j in itertools.combinations(range(len(selected)),2):
+            a,b=selected[i],selected[j]
+            if a["axis"]!=b["axis"] or abs(a["perpendicular"]-b["perpendicular"])>max_stroke*.5:
+                continue
+            gap=max(a["start"],b["start"])-min(a["end"],b["end"])
+            if gap>max_stroke*4:
+                continue
+            merges.append({"fragments":[a,b],"gap_px":max(0,gap)})
+            merged={"axis":a["axis"],"start":min(a["start"],b["start"]),
+                    "end":max(a["end"],b["end"]),"perpendicular":(a["perpendicular"]+b["perpendicular"])/2,
+                    "gap_px":(a["gap_px"]+b["gap_px"])/2}
+            selected=[v for k,v in enumerate(selected) if k not in (i,j)]+[merged]
+            changed=True
+            break
+    result["pairs"]=selected
+    result["collinear_merges"]=merges
+    if not 2<=len(selected)<=12:
+        return result
+    return connect_section_chain(selected,result,2.6,.9)
+
+
 def extract(path, regions=None, languages="rus+eng", ocr=True):
     image, digest = load_original(path)
     h, w = image.shape
@@ -128,13 +335,15 @@ def extract(path, regions=None, languages="rus+eng", ocr=True):
     for region in regions:
         x, y, rw, rh = region["bbox"]
         if (not all(isinstance(v, int) and not isinstance(v, bool) for v in (x,y,rw,rh)) or
-                min(x,y)<0 or min(rw,rh)<32 or x+rw>w or y+rh>h or region["id"] in ids):
+                min(x,y)<0 or min(rw,rh)<(8 if region["role"]=="dimension_text" else 32) or x+rw>w or y+rh>h or region["id"] in ids):
             raise ValueError("Invalid or duplicate region")
         ids.add(region["id"])
         crop = image[y:y+rh,x:x+rw]
         results.append({"id": region["id"], "role": region["role"], "bbox": [x,y,rw,rh],
                         "geometry": geometry(ink_mask(crop), (x,y)),
-                        "ocr": recognize(crop,languages,(x,y)) if ocr else {"status":"disabled","tokens":[]}})
+                        "ocr": (recognize_dimension(crop,(x,y),region.get("rotation",0)) if region["role"]=="dimension_text" else recognize(crop,languages,(x,y))) if ocr else {"status":"disabled","tokens":[]},
+                        **({"section_trace":paired_section_trace(crop,(x,y))} if region["role"]=="section" else
+                           {"section_trace":thin_broken_section_trace(crop,(x,y))} if region["role"]=="thin_broken_section" else {})})
     return {"schema": "slesar.drawing-evidence/1", "image": {"sha256": digest,"width_px":w,"height_px":h},
             "regions": results, "status": "evidence_only", "bend_count": None,
             "limitations": ["Regions are caller-labelled, not automatically identified.",
