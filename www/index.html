@@ -3387,6 +3387,48 @@
         const ctrl=new AbortController(),run={ctrl,cancelled:false,timedOut:false,timeout};activeAiRequest=run;
         const timer=setTimeout(()=>{run.timedOut=true;ctrl.abort();},timeout*1000);
         try{
+          if(drawingBuild&&drawing.photo&&window.SlesarDrawingCadRuntime){
+            const CADRuntime=window.SlesarDrawingCadRuntime;
+            const cadDraft=await CADRuntime.createDraft({
+              state:requestState,evidence:null,signal:ctrl.signal,
+              complete:async({system,user,originalImage})=>{
+                if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
+                let response;
+                if(cfg.provider==='gemini'){
+                  const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
+                  response=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
+                    body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:C.geminiParts(user,[],{dataUrl:originalImage})}]})});
+                }else{
+                  response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
+                    body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(user,[],{dataUrl:originalImage})}]})});
+                }
+                if(!response.ok)throw Error(agentHttpMessage(response.status));
+                const data=await response.json();
+                const raw=cfg.provider==='gemini'?data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\\n'):data.choices?.[0]?.message?.content;
+                if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула CAD-кандидат');
+                return raw;
+              },
+              resolveK:async({material,thickness,radii})=>{
+                const effectiveMaterial=material==='unknown'?state.material:material;
+                if(!MATERIALS[effectiveMaterial])throw Error('Материал не распознан: выберите материал в проекте и повторите построение');
+                const profiles=calibrationProfiles();
+                const values=radii.map(radius=>{
+                  const saved=profiles.find(c=>c.material===effectiveMaterial&&Math.abs(c.t-thickness)<1e-6&&Math.abs(c.R-radius)<1e-6&&Math.abs(c.angle-90)<1e-6);
+                  return saved?Math.max(.05,Math.min(.8,Number(saved.k))):suggestedK(effectiveMaterial,thickness,radius).k;
+                });
+                if(values.some(v=>!Number.isFinite(v)||v<0||v>.8))throw Error('Локальный расчёт K не дал допустимого результата');
+                const calibrated=radii.every(radius=>profiles.some(c=>c.material===effectiveMaterial&&Math.abs(c.t-thickness)<1e-6&&Math.abs(c.R-radius)<1e-6&&Math.abs(c.angle-90)<1e-6));
+                return {k:values,kSource:(calibrated?'локальная калибровка 90°':'локальная оценка K по материалу, толщине и радиусу')+' · '+effectiveMaterial+' · t='+thickness+' мм'};
+              }
+            });
+            if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
+            if(state!==requestState||!await CADRuntime.isFresh(state,cadDraft))throw Error('Проект или чертёж изменился во время CAD-расчёта. Повторите построение');
+            state.aiMessages[pendingIdx]={role:'assistant',
+              text:cadDraft.status==='preview_conflict'?'CAD-предпросмотр остановлен: независимые признаки чертежа противоречат предложенному числу или направлению гибов. Проект не изменён.':'CAD-предпросмотр подготовлен. Это предварительная геометрия, не проверенная для производства. Просмотрите развёртку и 3D-модель; сохранение выполняется только после подтверждения.',
+              cadDraft,base:requestSnapshot};
+            renderAiMessages();
+            return true;
+          }
           let resp,replyText,requestItems=items,originalText=requestText;
           if(drawingBuild&&drawing.photo&&!items.length){
             const details=await D.detailImages(drawing.photo,C);
@@ -3901,6 +3943,21 @@
         } else {
           wrap.innerHTML = state.aiMessages.map(function (m, idx) {
             let toolsHtml = '';
+            if(m.cadDraft){
+              const d=m.cadDraft,summary=d.summary||{},conflict=d.status==='preview_conflict';
+              const notes=[...(d.missing||[]).map(x=>'Не хватает: '+x),...(d.unsupported||[]).map(x=>'Не поддерживается: '+x),...(d.uncertainties||[]).map(x=>x.field+': '+x.reason),...(d.warnings||[])];
+              toolsHtml='<div class="msg-tools"><div class="agent-preview"><strong>CAD · '+(conflict?'конфликт — применение запрещено':'предварительный черновик')+'</strong>'+
+                '<div>Развёртка: '+fmt(summary.flatLength)+' × '+fmt(summary.flatWidth)+' мм · гибов: '+(summary.bendCount??'—')+' · вырезов: '+(summary.cutoutCount??'—')+'</div>'+
+                '<canvas id="cad-flat-'+idx+'" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px;margin-top:8px"></canvas>'+
+                '<div style="font-size:11px;color:#9fb4c5;margin-top:5px">Плоская развёртка · пунктиром отмечены линии гиба</div>'+
+                '<canvas id="cad-folded-'+idx+'" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px;margin-top:8px"></canvas>'+
+                '<div style="font-size:11px;color:#9fb4c5">Согнутая 3D-сетка · визуализация, не проверка столкновений</div>'+
+                '<div class="tool-call-badge">K: '+escapeHtml(d.kSource||'не указан')+'</div>'+
+                (notes.length?'<div class="tool-call-badge">'+notes.map(escapeHtml).join('<br>')+'</div>':'')+
+                '<div class="tool-call-badge">Проверка производства: не выполнена. Автоматическое применение отключено.</div>'+
+                (conflict?'':'<button type="button" class="btn btn-primary" data-save-cad="'+idx+'" style="min-height:32px">Подтвердить и сохранить CAD-модель в проект</button>')+
+                (m.cadApplied?'<div class="tool-call-badge">CAD-модель сохранена в проекте</div>':'')+'</div></div>';
+            }
             if (m.actions && m.actions.length) {
               const evaluation=agentPreview(m),preview=evaluation.error?null:evaluation;
               toolsHtml = '<div class="msg-tools">' + (preview ? '<div class="agent-preview"><strong>Предпросмотр · L = '+fmt(preview.length)+' мм</strong>'+preview.svg+'<div>'+escapeHtml(preview.tool)+'</div>'+agentResultHtml(preview.results)+'</div>' : '<div>'+escapeHtml(evaluation.error||'Предпросмотр недоступен')+'</div>') +
@@ -3912,6 +3969,14 @@
             return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + (m.role==='user'?escapeHtml(m.text):renderAgentText(m.text)) + agentResultHtml(m.results) + toolsHtml + retryBuild + '</div>';
           }).join('');
         }
+        state.aiMessages.forEach((m,idx)=>{
+          if(!m.cadDraft)return;
+          try{
+            const flat=document.getElementById('cad-flat-'+idx),folded=document.getElementById('cad-folded-'+idx);
+            if(flat)window.SlesarDrawingCadRuntime.drawFlat(flat.getContext('2d'),m.cadDraft.prepared,flat.width,flat.height);
+            if(folded){const mesh=window.SlesarDrawingCadRuntime.buildFoldedMesh(m.cadDraft.prepared);window.SlesarDrawingCadRuntime.drawFolded(folded.getContext('2d'),mesh,folded.width,folded.height);}
+          }catch(e){m.cadRenderError=String(e.message||e);}
+        });
         wrap.scrollTop = wrap.scrollHeight;
         document.getElementById('ai-undo-btn').hidden = !state.undoSnapshot;
       }
@@ -4828,6 +4893,20 @@
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
         });
         document.getElementById('ai-messages').addEventListener('click', function (e) {
+          const saveCad=e.target.closest('[data-save-cad]');
+          if(saveCad){
+            const index=Number(saveCad.dataset.saveCad),m=state.aiMessages[index];
+            if(!m?.cadDraft||m.cadApplied)return;
+            if(m.base!==agentBase()){showToast('Параметры проекта изменились. Постройте CAD-черновик заново.');return;}
+            if(!window.confirm('Сохранить предварительную CAD-модель в проект? Она не проверена для производства.'))return;
+            try{
+              const applied=window.SlesarDrawingCadRuntime.applyDraft({state,draft:m.cadDraft,confirmed:true});
+              state.sheetCadDocument=applied.sheetCadDocument;m.cadApplied=true;
+              m.executionStatus='CAD-модель сохранена в проекте · производство не подтверждено';
+              persistWorkspace(true);renderAiMessages();showToast('CAD-модель сохранена в проекте');
+            }catch(err){showToast(err.message||'Не удалось сохранить CAD-модель');}
+            return;
+          }
           const buildRetry=e.target.closest('[data-build-retry]');if(buildRetry){const m=state.aiMessages[Number(buildRetry.dataset.buildRetry)];if(m?.retryPrompt)void composer.runPrompt('Построй проект по исходной задаче: '+m.retryPrompt+'\nЕсли контур распознаваем, верни исполнимый пакет с предварительными размерами и перечисли уточнения после построения.');return;}
           const retry=e.target.closest('[data-retry-msg]');
           if(retry){const m=state.aiMessages[Number(retry.dataset.retryMsg)];if(m?.actions)void composer.runPrompt('Исправь предыдущий пакет, учитывая актуальный проект. Ошибка: '+agentPreview(m).error+'; прежние команды: '+JSON.stringify(m.actions).slice(0,6000)+'. Верни корректные действия, не отключай проверку размеров.');return;}
