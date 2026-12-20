@@ -1,5 +1,8 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const root=path.resolve(__dirname,'../www');
+const appSource=fs.readFileSync(path.join(root,'index.html'),'utf8');
+assert.match(appSource,/addEventListener\\('click',\\s*async function \\(e\\)/,'CAD confirmation handler must await asynchronous actions');
+assert.match(appSource,/await window\\.SlesarDrawingCadRuntime\\.applyDraft\\(/,'CAD save must await freshness validation before reading the document');
 const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
