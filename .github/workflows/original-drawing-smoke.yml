@@ -7,6 +7,12 @@ on:
       - 'www/project-drawing.js'
       - 'www/composer-core.js'
       - 'www/composer-ui.js'
+      - 'www/drawing-cad-runtime.js'
+      - 'www/cad/**'
+      - 'www/bridge/**'
+      - 'bridge/**'
+      - 'cad/**'
+      - 'tests/drawing-cad-runtime.test.cjs'
       - 'scripts/test-original-drawing-browser.cjs'
       - 'scripts/test-cad-render-browser.cjs'
       - '.github/workflows/original-drawing-smoke.yml'
@@ -26,3 +32,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node scripts/test-original-drawing-browser.cjs
       - run: node scripts/test-cad-render-browser.cjs
+      - run: node tests/drawing-cad-runtime.test.cjs
