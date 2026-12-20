@@ -47,6 +47,23 @@ class VisionEvidenceTests(unittest.TestCase):
             self.assertTrue(any(abs(c["center"][0]-target[0])<5 and abs(c["center"][1]-target[1])<5 and abs(c["radius_px"]-25)<5 for c in circles))
         self.assertTrue(all(c["status"]=="candidate_not_hole" for c in circles))
 
+    def test_automatic_region_proposals_remain_unclassified(self):
+        from drawing_vision import propose_regions
+        img = np.full((900, 1400), 255, dtype=np.uint8)
+        # Two separated drawing groups with dimensions/outline-like strokes.
+        cv2.rectangle(img, (90, 100), (500, 360), 0, 3)
+        cv2.line(img, (70, 400), (520, 400), 0, 2)
+        cv2.putText(img, "80 40 R12", (130, 450), cv2.FONT_HERSHEY_SIMPLEX, 1.2, 0, 2)
+        cv2.rectangle(img, (850, 130), (1280, 520), 0, 3)
+        cv2.circle(img, (960, 300), 35, 0, 3)
+        cv2.circle(img, (1160, 300), 35, 0, 3)
+        regions = propose_regions(img)
+        self.assertGreaterEqual(len(regions), 2)
+        self.assertTrue(all(r["role"] == "unclassified" for r in regions))
+        self.assertTrue(all(r["status"] == "candidate_region" for r in regions))
+        self.assertTrue(all(0 <= r["bbox"][0] < 1400 and 0 <= r["bbox"][1] < 900 for r in regions))
+        self.assertLessEqual(len(propose_regions(img, max_regions=1)), 1)
+
     def test_invalid_region(self):
         with self.assertRaises(ValueError):
             extract(self.path,[{"id":"x","role":"section","bbox":[850,0,100,100]}],ocr=False)
