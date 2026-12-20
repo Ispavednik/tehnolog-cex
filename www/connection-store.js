@@ -19,7 +19,7 @@
   const name=string(v.name,60,'название').trim();if(!name)throw Error('Введите название подключения');
   const ep=endpoint(v.provider,v.endpoint);
   const out={id:v.id,name,provider:v.provider,endpoint:ep,model:string(v.model||'',256,'модель').trim(),apiKey:string(v.apiKey||'',8192,'API-ключ').trim(),applyMode:['analysis','confirm','auto'].includes(v.applyMode)?v.applyMode:'confirm',followUp:v.followUp===true,contextMode:['auto','chat','project'].includes(v.contextMode)?v.contextMode:'auto',timeoutSec:[60,120,180,300].includes(v.timeoutSec)?v.timeoutSec:120,skill:string(v.skill||'',32768,'скилл')};
-  if(typeof defaults.legacySkill==='string'&&out.skill.trim()===defaults.legacySkill.trim())out.skill=defaults.skill||'';
+  if([defaults.legacySkill,...(Array.isArray(defaults.previousSkills)?defaults.previousSkills:[])].some(v=>typeof v==='string'&&out.skill.trim()===v.trim()))out.skill=defaults.skill||'';
   if(!ep&&out.apiKey)throw Error('Сначала укажите URL');
   return out;
  }
