@@ -27,6 +27,25 @@ function manifest(r){
  assert.equal(checked.versionCode,20100);assert.equal(calls.length,2);
  assert.equal(await U.check({current:20100,getJson:async()=>[a]}),null);
  await assert.rejects(()=>U.check({current:1,getJson:async()=>{throw Error('offline');}}));
+ assert.equal((await U.checkDetails({current:20100,getJson:async()=>[a,b]})).status,'test-only');
+ assert.equal((await U.checkDetails({current:20000,getJson:async()=>[{...a,assets:[]}]})).status,'incomplete');
+ assert.equal((await U.checkDetails({current:20101,getJson:async()=>[a,b]})).status,'up-to-date');
+ // Run the actual update UI with a simulated native bridge and legacy preferences.
+ const nodes=new Map(), timers=[], requests=[], downloads=[];
+ const element=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,disabled:false,handlers:{},addEventListener(event,fn){this.handlers[event]=fn;}});return nodes.get(id);};
+ const legacy={auto:false,wifi:true,channel:'stable'};
+ const future=release('2.1.3',20103),futureMeta=manifest(future);
+ const nativeUpdater={getInfo:async()=>({...v,certificateSha256:'b'.repeat(64)}),addListener:async()=>({remove:async()=>{}}),downloadAndInstall:async m=>{downloads.push(m);return {status:'installerOpened'};}};
+ const context={window:{TechnoUpdate:U,TechnoAppVersion:v,Capacitor:{isNativePlatform:()=>true,registerPlugin:n=>n==='TechnoUpdater'?nativeUpdater:{get:async({url})=>{requests.push(url);return {status:200,data:url.includes('/releases?')?[future]:futureMeta};}}}},document:{getElementById:element,addEventListener(){},visibilityState:'visible'},localStorage:{getItem:()=>JSON.stringify(legacy),setItem:(k,x)=>{assert.deepEqual(JSON.parse(x),{channel:'stable'});}},setTimeout:fn=>timers.push(fn),Date};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../www/update-ui.js'),'utf8'),context);
+ assert.equal(timers.length,1);assert.equal(downloads.length,0);
+ await timers[0]();
+ assert.equal(requests.length,2);assert.equal(downloads.length,0);
+ assert.equal(element('update-ready-btn').hidden,false);
+ assert.equal(element('update-install').disabled,false);
+ await element('update-install').handlers.click();
+ assert.equal(downloads.length,1);assert.equal(downloads[0].wifiOnly,false);
+
  for(const file of ['update-core.js','update-ui.js','app-version.js'])new vm.Script(fs.readFileSync(path.join(__dirname,'../www',file),'utf8'));
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'techno-update-'));
  try{
@@ -55,6 +74,8 @@ function manifest(r){
    assert(fs.readFileSync(path.join(temp,'android/app/src/main/java/ru/tehnolog/ceh/MainActivity.java'),'utf8').includes('registerPlugin(TechnoSecrets.class)'));
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
  const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
- for(const id of ['main-menu','update-menu-btn','update-indicator','update-modal','update-check','update-install','update-permission','update-progress'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+ for(const id of ['main-menu','update-menu-btn','update-ready-btn','update-indicator','update-modal','update-check','update-install','update-permission','update-progress'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+ assert(!html.includes('id="update-auto"')&&!html.includes('id="update-wifi"'));
+ assert(!fs.readFileSync(path.join(__dirname,'../native/android/TechnoUpdater.java'),'utf8').includes('wifiOnly'));
  console.log('PASS: update channels, downgrade rejection, malicious metadata, offline, SHA-256, version/manifest injection and UI wiring');
 })().catch(e=>{console.error(e);process.exitCode=1;});
