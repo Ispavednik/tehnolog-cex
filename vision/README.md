@@ -33,7 +33,7 @@ Example coordinates are illustrative, not calibrated for any specific sheet.
 
 ## Raster stroke continuity evidence (phase 4, experimental)
 
-Detected segments now include a raster continuity descriptor (`continuous`, `dashed`, `dotted`, `interrupted`, or `uncertain`) based on sampled ink coverage and visible runs. This describes only pixels along the detected segment. It does NOT identify a line as an object contour, dimension line, axis, hidden edge, or bend line. Hough segmentation can split a long dashed line into separate segments, so this evidence must be combined with longer-range line reconstruction before semantic classification. Synthetic tests cover continuous, dashed and dotted examples.
+Detected segments now include a raster continuity descriptor (`continuous`, `dashed`, `dotted`, `interrupted`, or `uncertain`) based on sampled ink coverage and visible runs. Sampling density adapts to segment length to avoid aliasing short dash gaps. This describes only pixels along the detected segment. It does NOT identify a line as an object contour, dimension line, axis, hidden edge, or bend line. Hough segmentation can split a long dashed line into separate segments, so this evidence must be combined with longer-range line reconstruction before semantic classification. Synthetic tests cover continuous, dashed and dotted examples.
 
 ## OCR-to-line spatial evidence (phase 3, experimental)
 
