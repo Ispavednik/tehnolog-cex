@@ -2,9 +2,16 @@ name: Android APK
 on:
   push:
     branches: [main]
+    paths:
+      - 'www/**'
+      - 'native/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'version.json'
+      - 'capacitor.config.*'
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,15 +36,14 @@ jobs:
       - run: npx cap add android
       - run: npx cap sync android
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
-      - name: Publish latest successful debug APK
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify debug artifact
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -tq "$APK"
-          if gh release view latest-debug >/dev/null 2>&1; then
-            gh release upload latest-debug "$APK" --clobber
-          else
-            gh release create latest-debug "$APK" --title 'Технолог ЦЕХ — Debug APK' --notes 'Latest successfully compiled debug APK' --prerelease --target "$GITHUB_SHA"
-          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TechnoCekh-debug-${{ github.run_id }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
