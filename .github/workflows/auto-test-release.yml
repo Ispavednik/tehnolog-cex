@@ -1,0 +1,223 @@
+name: Verified TechnoCekh test updates
+on:
+  push:
+    branches: [work/compact-technocekh]
+    paths:
+      - 'version.json'
+      - 'release/test-publication.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: technocekh-signed-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/work/compact-technocekh'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check requested version and select signed candidate or new build
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERT_PIN: ${{ vars.TECHNO_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/release-tags"
+          node - <<'JS'
+          const fs=require('node:fs'),U=require('./www/update-core.js'),v=require('./version.json');
+          if(v.schema!==1||v.packageName!==U.PKG||!U.validCode(v.versionCode)||!U.validVersionName(v.versionName)||!/^[a-f0-9]{64}$/.test(process.env.CERT_PIN||''))throw Error('Invalid version or certificate pin');
+          const tags=fs.readFileSync(process.env.RUNNER_TEMP+'/release-tags','utf8').trim().split(/\r?\n/);
+          if(tags.some(tag=>U.tagInfo(tag)?.versionCode>=v.versionCode))throw Error('Version already exists or is older than a published release');
+          const r=JSON.parse(fs.readFileSync('release/test-publication.json','utf8'));
+          const matching=r.versionCode===v.versionCode;
+          const reuse=matching&&r.candidateRunId!==undefined;
+          if(reuse&&(!Number.isSafeInteger(r.candidateRunId)||r.candidateRunId<1||!/^[a-f0-9]{40}$/.test(r.candidateSha||'')))throw Error('Invalid candidate reference');
+          const notes=matching?r.notes:'Тестовая версия '+v.versionName+'. Автоматические проверки пройдены.';
+          if(typeof notes!=='string'||!notes.trim()||notes.length>4000)throw Error('Invalid release notes');
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/techno-notes.txt',notes);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'reuse='+reuse+'\n'+(reuse?'run_id='+r.candidateRunId+'\nsha='+r.candidateSha+'\n':''));
+          JS
+      - name: Install and verify Tesseract OCR (English and Russian)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus
+          tesseract --version
+          tesseract --list-langs | grep -Fx eng
+          tesseract --list-langs | grep -Fx rus
+      - name: Run drawing vision laboratory tests (no skips allowed)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r vision/requirements.txt
+          python - <<'PY'
+          import sys
+          import unittest
+
+          suite = unittest.defaultTestLoader.discover("vision", pattern="test_*.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped:
+              print(f"CI requires every vision test to run; skipped: {result.skipped}", file=sys.stderr)
+          if not result.testsRun:
+              print("CI requires a nonempty vision test suite", file=sys.stderr)
+          sys.exit(0 if result.wasSuccessful() and result.testsRun and not result.skipped else 1)
+          PY
+      - name: Run local regression suites
+        run: |
+          set -e
+          for test in tests/*.test.cjs; do
+            node "$test"
+          done
+
+      - name: Verify real browser drawing and CAD scenarios
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          cp cad/sheet-core.js www/cad/sheet-core.js
+          cp bridge/drawing-cad.js www/bridge/drawing-cad.js
+          node scripts/test-original-drawing-browser.cjs
+          node scripts/test-drawing-upload-e2e.cjs
+          node scripts/test-cad-render-browser.cjs
+      - name: Verify Android SDK
+        run: |
+          set -euo pipefail
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          "$SDKMANAGER" 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Retrieve already signed candidate from verified source
+        if: steps.plan.outputs.reuse == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ steps.plan.outputs.run_id }}
+          CANDIDATE_SHA: ${{ steps.plan.outputs.sha }}
+          CERT_PIN: ${{ vars.TECHNO_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          gh run view "$CANDIDATE_RUN" --json conclusion,event,headBranch,headSha,workflowName,status > "$RUNNER_TEMP/candidate-run.json"
+          node - <<'JS'
+          const fs=require('node:fs'),r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/candidate-run.json','utf8'));
+          if(r.status!=='completed'||r.conclusion!=='success'||r.event!=='push'||r.headBranch!=='work/compact-technocekh'||r.headSha!==process.env.CANDIDATE_SHA||r.workflowName!=='Signed Technocekh candidate')throw Error('Candidate is not a successful signed run for this branch');
+          JS
+          git merge-base --is-ancestor "$CANDIDATE_SHA" "$GITHUB_SHA"
+          git diff --name-only "$CANDIDATE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/candidate-diff"
+          node - <<'JS'
+          const fs=require('node:fs'),paths=fs.readFileSync(process.env.RUNNER_TEMP+'/candidate-diff','utf8').trim().split(/\r?\n/).filter(Boolean);
+          const allowed=new Set(['PLAN.md','docs/updates.md','.github/workflows/auto-test-release.yml','release/test-publication.json']);
+          if(paths.some(p=>!allowed.has(p)))throw Error('Candidate source differs from tested source: '+paths.join(', '));
+          JS
+          mkdir -p dist
+          gh run download "$CANDIDATE_RUN" --name "TechnoCekh-signed-candidate-$CANDIDATE_RUN" --dir dist
+          node - <<'JS'
+          const fs=require('node:fs'),crypto=require('node:crypto'),U=require('./www/update-core.js'),v=require('./version.json'),m=require('./dist/update.json');
+          const tag=U.tagFor(v.versionName,v.versionCode,'test'),apk=fs.readFileSync('dist/app-release.apk');
+          U.validateManifest(m,{...U.tagInfo(tag),tag},0);
+          if(m.certificateSha256!==process.env.CERT_PIN||m.size!==apk.length||m.sha256!==crypto.createHash('sha256').update(apk).digest('hex'))throw Error('Candidate APK does not match signed metadata');
+          JS
+      - name: Build new unsigned release
+        if: steps.plan.outputs.reuse == 'false'
+        run: |
+          set -euo pipefail
+          npm install
+          npx cap add android
+          node scripts/prepare-android.cjs
+          npx cap sync android
+          chmod +x android/gradlew
+          (cd android && ./gradlew assembleRelease --no-daemon --max-workers=2)
+      - name: Sign new release APK
+        if: steps.plan.outputs.reuse == 'false'
+        env:
+          CHANNEL: test
+          KEYSTORE_B64: ${{ secrets.TECHNO_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.TECHNO_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.TECHNO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TECHNO_KEY_ALIAS }}
+          CERT_PIN: ${{ vars.TECHNO_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KS="$RUNNER_TEMP/techno-signing.jks"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          mkdir -p dist
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/techno-aligned.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out dist/app-release.apk "$RUNNER_TEMP/techno-aligned.apk"
+      - name: Verify release APK and generate update metadata
+        env:
+          CERT_PIN: ${{ vars.TECHNO_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/apksigner" verify --verbose --print-certs dist/app-release.apk > "$RUNNER_TEMP/techno-cert.txt"
+          CERT=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/techno-cert.txt")
+          test "$CERT" = "$CERT_PIN"
+          "$BT/aapt" dump badging dist/app-release.apk > "$RUNNER_TEMP/techno-badging.txt"
+          node scripts/verify-apk-badging.cjs "$RUNNER_TEMP/techno-badging.txt"
+          node scripts/release-metadata.cjs dist/app-release.apk test "$CERT" dist/update.json "$RUNNER_TEMP/techno-notes.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-test-update
+          path: |
+            dist/app-release.apk
+            dist/update.json
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-test-update
+          path: dist
+      - name: Verify metadata and upload complete draft before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERT_PIN: ${{ vars.TECHNO_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/release-tags"
+          TAG=$(node - <<'JS'
+          const fs=require('node:fs'),crypto=require('node:crypto'),U=require('./www/update-core.js'),v=require('./version.json'),m=require('./dist/update.json');
+          const tag=U.tagFor(v.versionName,v.versionCode,'test'),apk=fs.readFileSync('dist/app-release.apk');
+          U.validateManifest(m,{...U.tagInfo(tag),tag},0);
+          if(m.certificateSha256!==process.env.CERT_PIN||m.size!==apk.length||m.sha256!==crypto.createHash('sha256').update(apk).digest('hex'))throw Error('Verified APK metadata mismatch');
+          if(fs.readFileSync(process.env.RUNNER_TEMP+'/release-tags','utf8').trim().split(/\r?\n/).some(t=>U.tagInfo(t)?.versionCode>=v.versionCode))throw Error('Refusing overwrite or downgrade');
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/techno-notes.txt',m.notes);
+          console.log(tag);
+          JS
+          )
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/git-tags"
+          if grep -Fxq "$TAG" "$RUNNER_TEMP/git-tags"; then echo 'Refusing to reuse an existing Git tag'; exit 1; fi
+          gh release create "$TAG" dist/app-release.apk dist/update.json --target "$GITHUB_SHA" --title "ТехноЦех $TAG" --notes-file "$RUNNER_TEMP/techno-notes.txt" --draft --prerelease --latest=false
+          gh release view "$TAG" --json isDraft,isPrerelease,assets > "$RUNNER_TEMP/draft.json"
+          node - <<'JS'
+          const fs=require('node:fs'),r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/draft.json','utf8'));
+          if(!r.isDraft||!r.isPrerelease||!['app-release.apk','update.json'].every(name=>r.assets.some(a=>a.name===name&&a.size===fs.statSync('dist/'+name).size)))throw Error('Incomplete draft release');
+          JS
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --json url,isDraft,isPrerelease
