@@ -57,7 +57,7 @@ function manifest(r){
    assert.equal(meta.sha256,crypto.createHash('sha256').update('test bytes').digest('hex'));
    assert.equal(meta.versionCode,v.versionCode);assert.equal(meta.size,10);
    // Android generation fixture based on the Capacitor Gradle/manifest layout.
-   const files=['scripts/prepare-android.cjs','www/update-core.js','version.json','native/android/TechnoUpdater.java','native/android/TechnoSpeech.java','native/android/TechnoSecrets.java'];
+   const files=['scripts/prepare-android.cjs','www/update-core.js','www/drawing-cad-runtime.js','cad/sheet-core.js','bridge/drawing-cad.js','version.json','native/android/TechnoUpdater.java','native/android/TechnoSpeech.java','native/android/TechnoSecrets.java'];
    for(const f of files){const dest=path.join(temp,f);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(__dirname,'..',f),dest);}
    const grad=path.join(temp,'android/app/build.gradle'),mf=path.join(temp,'android/app/src/main/AndroidManifest.xml');
    fs.mkdirSync(path.dirname(mf),{recursive:true});fs.writeFileSync(grad,'android { defaultConfig { versionCode 1\n versionName "1.0" } }');
