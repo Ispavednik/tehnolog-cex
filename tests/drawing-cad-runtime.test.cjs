@@ -20,6 +20,15 @@ test('draft is isolated, uses one provider call and does not mutate project',asy
  assert.equal(draft.canAutoApply,false);assert.equal(JSON.stringify(state),before);
  assert.equal(await Runtime.isFresh(state,draft),true);
 });
+test('draft becomes stale if the saved CAD document changes while AI is working',async()=>{
+ const state={projectId:'p1',photoDataUrl:original,sheetCadDocument:null};
+ const draft=await Runtime.createDraft({state,complete:async()=>JSON.stringify(candidate(await Bridge.hashOriginal(original))),
+  resolveK:async()=>({k:.4,kSource:'local'})});
+ assert.equal(await Runtime.isFresh(state,draft),true);
+ state.sheetCadDocument={schema:'slesar.sheet-cad-document/1',summary:{bendCount:2}};
+ assert.equal(await Runtime.isFresh(state,draft),false);
+ await assert.rejects(Runtime.applyDraft({state,draft,confirmed:true}),/изменился/);
+});
 test('application requires explicit confirmation and fresh image/project',async()=>{
  const state={projectId:'p1',photoDataUrl:original};
  const draft=await Runtime.createDraft({state,complete:async()=>JSON.stringify(candidate(await Bridge.hashOriginal(original))),
