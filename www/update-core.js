@@ -35,10 +35,18 @@
        typeof m.notes!=='string'||m.notes.length>4000)throw Error('Метаданные обновления неполные или не совпадают с релизом');
     return {...m,releaseUrl:assetsFor(candidate.tag).release};
   }
-  async function check({current,channel='stable',getJson}){
+  async function checkDetails({current,channel='stable',getJson}){
     const releases=await getJson(RELEASES);
     const candidate=chooseRelease(releases,current,channel);
-    return candidate?validateManifest(await getJson(candidate.manifest),candidate,current):null;
+    if(candidate)return {manifest:validateManifest(await getJson(candidate.manifest),candidate,current),status:'available'};
+    const newer=releases.filter(r=>{const t=tagInfo(r&&r.tag_name);return r&&r.draft===false&&t&&t.versionCode>current&&r.prerelease===(t.channel==='test');});
+    if(newer.some(r=>channel==='test'||!r.prerelease))return {manifest:null,status:'incomplete'};
+    if(channel==='stable'&&chooseRelease(releases,current,'test'))return {manifest:null,status:'test-only'};
+    if(newer.length)return {manifest:null,status:'incomplete'};
+    return {manifest:null,status:'up-to-date'};
   }
-  return {REPO,PKG,MAX_BYTES,tagFor,tagInfo,assetsFor,validCode,validVersionName,chooseRelease,validateManifest,check};
+  async function check(options){
+    return (await checkDetails(options)).manifest;
+  }
+  return {REPO,PKG,MAX_BYTES,tagFor,tagInfo,assetsFor,validCode,validVersionName,chooseRelease,validateManifest,check,checkDetails};
 });
