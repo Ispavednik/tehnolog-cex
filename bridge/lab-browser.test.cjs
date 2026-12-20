@@ -30,7 +30,7 @@ test('standalone browser preview works at phone width',async()=>{
   await page.locator('#evidence').setInputFiles({name:'evidence.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(evidence))});
   await page.locator('#candidate').setInputFiles({name:'candidate.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(candidate))});
   await page.locator('#build').click();
-  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Не подтверждённых полей'));
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Полей без источника или с оценкой'));
   assert.match(await page.locator('#status').innerText(),/гибов 1 · вырезов 1/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   for(const id of ['flat','fold']){
