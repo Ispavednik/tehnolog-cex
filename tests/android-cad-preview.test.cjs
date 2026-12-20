@@ -28,6 +28,8 @@ test('packaged sources match the tested CAD kernel and bridge',()=>{
  assert.ok(h.includes('sheetCadDocument: null'));
  assert.ok(h.includes('data-apply-cad-preview'));
  assert.ok(h.includes('data-undo-cad-preview'));
+ assert.ok(h.includes('data-cad-fold'));
+ assert.ok(h.includes("window.SlesarAndroidCAD.visual(cadPreview.result,cadPreview.result.prepared.bendLines.map(()=>pct/100))"));
  assert.ok(h.includes('Session.commit(state.sheetCadDocument,p.result)'));
  assert.ok(h.includes('Session.undo(state.sheetCadDocument,cadUndo)'));
 });
