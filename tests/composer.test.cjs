@@ -28,6 +28,6 @@ for(const f of ['composer-core.js','composer-ui.js'])new vm.Script(fs.readFileSy
 const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
 for(const id of ['ai-mic-btn','ai-voice-stop','ai-camera-input','ai-gallery-input','ai-files-input','ai-attachments','ai-vision-confirm','ai-expand-btn'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
 const send=html.slice(html.indexOf('async function sendAiMessage('),html.indexOf('/* ================= 10. UI BUILDERS'));
-assert(send.includes('D.plan(state,q)'));assert(send.includes('C.openAiContent(requestText,items,drawing.photo)'));assert(send.includes('C.geminiParts('));
+assert(send.includes('D.plan(state,q)'));assert(send.includes('C.openAiContent(requestText,requestItems,drawing.photo)'));assert(send.includes('C.geminiParts('));
 assert(send.includes('state!==requestState'));assert(send.includes('finally{clearTimeout(timer);if(activeAiRequest===run)activeAiRequest=null;}'));
 console.log('PASS: voice lifecycle and send-once, drafts on errors, bounded image/text attachments, explicit payloads and UI wiring');
