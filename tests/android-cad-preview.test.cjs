@@ -24,6 +24,12 @@ test('packaged sources match the tested CAD kernel and bridge',()=>{
  const h=fs.readFileSync(require.resolve('../www/index.html'),'utf8');
  assert.ok(h.indexOf('src="cad/sheet-core.js"')<h.indexOf('src="bridge/drawing-cad.js"'));
  assert.ok(h.indexOf('src="bridge/drawing-cad.js"')<h.indexOf('src="bridge/android-cad.js"'));
+ assert.ok(h.indexOf('src="bridge/android-cad.js"')<h.indexOf('src="bridge/android-cad-session.js"'));
+ assert.ok(h.includes('sheetCadDocument: null'));
+ assert.ok(h.includes('data-apply-cad-preview'));
+ assert.ok(h.includes('data-undo-cad-preview'));
+ assert.ok(h.includes('Session.commit(state.sheetCadDocument,p.result)'));
+ assert.ok(h.includes('Session.undo(state.sheetCadDocument,cadUndo)'));
 });
 test('actual app request: one provider call, original unchanged, geometry never applied even in auto mode',async()=>{
  const {ctx,a}=harness(),before=a.agentBase();let calls=0;
