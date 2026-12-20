@@ -89,7 +89,7 @@ jobs:
           CERT=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/techno-cert.txt")
           test "$CERT" = "$CERT_PIN"
           "$BT/aapt" dump badging dist/app-release.apk > "$RUNNER_TEMP/techno-badging.txt"
-          node -e 'const fs=require("fs"),v=require("./version.json"),s=fs.readFileSync(process.argv[1],"utf8"),m=s.match(/^package: name=.(.*?)..*?versionCode=.(\d+)..*?versionName=.(.*?)..*$/m);if(!m||m[1]!==v.packageName||Number(m[2])!==v.versionCode||m[3]!==v.versionName||/^application-debuggable/m.test(s))throw Error("APK metadata mismatch")' "$RUNNER_TEMP/techno-badging.txt"
+          node scripts/verify-apk-badging.cjs "$RUNNER_TEMP/techno-badging.txt"
           node scripts/release-metadata.cjs dist/app-release.apk "$CHANNEL" "$CERT" dist/update.json "$RUNNER_TEMP/techno-notes.txt"
       - name: Publish immutable version
         env:
