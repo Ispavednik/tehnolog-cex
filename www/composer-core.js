@@ -49,6 +49,12 @@
    if(total>MAX_TOTAL)throw Error('Превышен общий лимит запроса. Отправьте чертёж без дополнительных вложений.');
    return (projectPhoto?[projectPhoto]:[]).concat(items.filter(a=>a.kind==='image'));
  }
+ function originalImageAttachment(dataUrl){
+   const mime=imageMime(dataUrl);
+   if(!mime)throw Error('Некорректный оригинал чертежа');
+   const extension=mime==='image/jpeg'?'jpg':mime==='image/png'?'png':'webp';
+   return {kind:'image',name:'Чертёж проекта.'+extension,dataUrl};
+ }
  function openAiContent(q,items,projectPhoto){
    const text=textFor(q,items),images=imageInputs(items,projectPhoto);
    return images.length?[{type:'text',text},...images.map(a=>({type:'image_url',image_url:{url:a.dataUrl}}))]:text;
@@ -76,5 +82,5 @@
    }
    return {state};
  }
- return {MAX_COUNT,MAX_FILE,MAX_IMAGE,MAX_TEXT,MAX_TOTAL,classify,check,imageMime,readOriginal,textFor,openAiContent,geminiParts,voiceJoin,voiceReducer};
+ return {MAX_COUNT,MAX_FILE,MAX_IMAGE,MAX_TEXT,MAX_TOTAL,classify,check,imageMime,readOriginal,originalImageAttachment,textFor,openAiContent,geminiParts,voiceJoin,voiceReducer};
 });
