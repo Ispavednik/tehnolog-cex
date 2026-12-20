@@ -1,0 +1,51 @@
+name: Release signing readiness
+on:
+  push:
+    branches: [work/compact-technocekh]
+    paths:
+      - '.github/workflows/release-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check signing configuration without exposing credentials
+        env:
+          KEYSTORE_B64: ${{ secrets.TECHNO_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.TECHNO_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.TECHNO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TECHNO_KEY_ALIAS }}
+          CERT_PIN: ${{ vars.TECHNO_CERT_SHA256 }}
+        run: |
+          set -eu
+          missing=0
+          for name in KEYSTORE_B64 KS_PASS KEY_PASS KEY_ALIAS CERT_PIN; do
+            if [ -z "${!name}" ]; then echo "::error::Required signing setting missing: $name"; missing=1; fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          if ! printf '%s' "$CERT_PIN" | grep -Eq '^[a-f0-9]{64}$'; then
+            echo "::error::Signing certificate pin is invalid"; exit 1
+          fi
+          umask 077
+          KS=$(mktemp)
+          CERT=$(mktemp)
+          trap 'rm -f "$KS" "$CERT"' EXIT
+          if ! printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS" 2>/dev/null; then
+            echo "::error::Keystore encoding is invalid"; exit 1
+          fi
+          if ! keytool -list -v -keystore "$KS" -storepass:env KS_PASS -alias "$KEY_ALIAS" > "$CERT" 2>/dev/null; then
+            echo "::error::Cannot open signing keystore with configured alias"; exit 1
+          fi
+          ACTUAL=$(sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' "$CERT" | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ "$ACTUAL" != "$CERT_PIN" ]; then
+            echo "::error::Keystore does not match pinned certificate"; exit 1
+          fi
+          if [ "$ACTUAL" = '167bd19534774d213238a4ee16c238a2cddbaeee8f4b2dc01c191860db0d5bb9' ]; then
+            echo "Certificate matches the known 2.1.1 test APK. Debug key is not approved for public release."
+            exit 1
+          fi
+          echo "Release keystore and pinned certificate match. Migration from the known 2.1.1 debug APK requires a backup."
+          echo "No APK was published; actual signing and Android acceptance remain separate checks."
