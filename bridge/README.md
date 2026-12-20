@@ -11,7 +11,7 @@ serial-sheet CAD kernel. It does not change Android workspace state or publish a
    image is passed unchanged and only once per request. Old model geometry is not
    supplied as drawing evidence.
 3. The existing provider transport returns one JSON candidate. The app owns K:
-   `resolveK({ material, thickness, radii })` returns `{k,kSource}`, not the model.
+   `resolveK({ material, thickness, radii })` returns `{k,kSource}`, not the model. K is a local scalar or one value per bend.
    Provider credentials remain outside this bridge. A failed provider call is
    propagated without an automatic retry or project change.
 4. Validate the candidate with `buildCandidate` / `parseCandidate`. When K changes,
