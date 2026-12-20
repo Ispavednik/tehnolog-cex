@@ -68,6 +68,21 @@ class VisionEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract(self.path,[{"id":"x","role":"section","bbox":[850,0,100,100]}],ocr=False)
 
+    def test_numeric_token_gets_only_unverified_nearby_line_candidates(self):
+        from drawing_vision import relate_numeric_tokens
+        tokens = [{"text":"R12","confidence":90,"bbox":[90,90,30,20],
+                   "candidate":{"kind":"radius","value":12},"status":"unverified"}]
+        lines = [
+            {"start":[70,130],"end":[150,130],"angle_deg":0},
+            {"start":[300,300],"end":[400,300],"angle_deg":0}
+        ]
+        result = relate_numeric_tokens(tokens, lines, max_distance_px=50)
+        self.assertEqual(result[0]["association_status"], "unverified_spatial_candidates")
+        self.assertEqual([x["line_index"] for x in result[0]["nearby_lines"]], [0])
+        self.assertEqual(result[0]["nearby_lines"][0]["status"], "spatial_candidate_only")
+        self.assertEqual(result[0]["candidate"], {"kind":"radius","value":12})
+        self.assertEqual(relate_numeric_tokens(tokens, lines, max_distance_px=5)[0]["association_status"], "no_nearby_line")
+
     def test_parse_tokens_unverified(self):
         tsv="left\ttop\twidth\theight\tconf\ttext\n10\t20\t30\t40\t91.5\tR12\n0\t0\t10\t10\t42\t16,5\n"
         tokens=parse_tokens(tsv,(5,7))
