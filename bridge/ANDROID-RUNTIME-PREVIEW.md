@@ -24,3 +24,10 @@ Saved data is stored in the optional `sheetCadDocument` project field with schem
 The session-only undo record restores the exact previous document and is rejected if the project changes after save. After reopening, a valid saved model is rebuilt and shown in the existing AI chat. It is not yet wired into the legacy sketch editor, legacy profile/action commands, machine simulation, or production export. No manufacturing verification is implied.
 
 CI covers the lifecycle module and existing Android preview/browser regressions. Physical-device persistence, memory/large-mesh behavior, and editable main-workspace integration remain pending.
+
+
+## Fold-progress control
+
+Both temporary and saved CAD previews expose a fold-progress slider in the existing AI chat. The slider rebuilds the mesh from the validated bend fractions (0–100%) instead of transforming a static screenshot. Every bend currently follows the same progress fraction; per-bend sequencing and machine kinematics are deliberately not implied. Values outside the allowed range or a fraction count that does not match the bend count are rejected by the renderer.
+
+The latest integration CI run completed successfully: 59 Node tests passed, 0 failed; the Android preview, CAD render and original-drawing browser checks all passed. This remains browser/CI validation, not physical-device acceptance.
