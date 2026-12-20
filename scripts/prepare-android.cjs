@@ -10,7 +10,7 @@ g=replaceOne(g,/versionCode\s+\d+/,'versionCode '+v.versionCode,'versionCode');
 g=replaceOne(g,/versionName\s+"[^"]+"/,'versionName "'+v.versionName+'"','versionName');
 write(grad,g);
 const dir='android/app/src/main/java/ru/tehnolog/ceh/';
-write(dir+'MainActivity.java','package ru.tehnolog.ceh;\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity {\n @Override public void onCreate(Bundle state){registerPlugin(TechnoUpdater.class);registerPlugin(TechnoSpeech.class);registerPlugin(TechnoSecrets.class);super.onCreate(state);}\n}\n');
+write(dir+'MainActivity.java','package ru.tehnolog.ceh;\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity {\n @Override public void onCreate(Bundle state){registerPlugin(TechnoUpdater.class);registerPlugin(TechnoSpeech.class);registerPlugin(TechnoSecrets.class);super.onCreate(state);}\n @Override public void onBackPressed(){if(getBridge()==null||getBridge().getWebView()==null){super.onBackPressed();return;}getBridge().getWebView().evaluateJavascript("typeof window.technoCloseCad === \'function\' && window.technoCloseCad()", result->{if(!"true".equals(result))super.onBackPressed();});}\n}\n');
 write(dir+'TechnoUpdater.java',read('native/android/TechnoUpdater.java'));
 write(dir+'TechnoSpeech.java',read('native/android/TechnoSpeech.java'));
 write(dir+'TechnoSecrets.java',read('native/android/TechnoSecrets.java'));
