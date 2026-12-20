@@ -3420,17 +3420,20 @@
                 if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула CAD-кандидат');
                 return raw;
               },
-              resolveK:async({material,thickness,radii})=>{
+              resolveK:async({material,thickness,radii,angles})=>{
                 const effectiveMaterial=material==='unknown'?state.material:material;
                 if(!MATERIALS[effectiveMaterial])throw Error('Материал не распознан: выберите материал в проекте и повторите построение');
+                if(!Array.isArray(angles)||angles.length!==radii.length)throw Error('Не удалось связать K с углами гибки');
                 const profiles=calibrationProfiles();
-                const values=radii.map(radius=>{
-                  const saved=profiles.find(c=>c.material===effectiveMaterial&&Math.abs(c.t-thickness)<1e-6&&Math.abs(c.R-radius)<1e-6&&Math.abs(c.angle-90)<1e-6);
-                  return saved?Math.max(.05,Math.min(.8,Number(saved.k))):suggestedK(effectiveMaterial,thickness,radius).k;
+                let calibratedCount=0;
+                const values=radii.map((radius,i)=>{
+                  const saved=profiles.find(c=>c.material===effectiveMaterial&&Math.abs(c.t-thickness)<1e-6&&Math.abs(c.R-radius)<1e-6&&Math.abs(c.angle-angles[i])<1e-6);
+                  if(saved){calibratedCount++;return Math.max(.05,Math.min(.8,Number(saved.k)));}
+                  return suggestedK(effectiveMaterial,thickness,radius).k;
                 });
                 if(values.some(v=>!Number.isFinite(v)||v<0||v>.8))throw Error('Локальный расчёт K не дал допустимого результата');
-                const calibrated=radii.every(radius=>profiles.some(c=>c.material===effectiveMaterial&&Math.abs(c.t-thickness)<1e-6&&Math.abs(c.R-radius)<1e-6&&Math.abs(c.angle-90)<1e-6));
-                return {k:values,kSource:(calibrated?'локальная калибровка 90°':'локальная оценка K по материалу, толщине и радиусу')+' · '+effectiveMaterial+' · t='+thickness+' мм'};
+                const source=!radii.length?'не требуется — гибов нет':calibratedCount===radii.length?'локальная калибровка под точный угол':calibratedCount?'смешанный локальный расчёт: часть гибов откалибрована, остальные оценочные':'локальная оценка K; справочные таблицы не являются калибровкой';
+                return {k:values,kSource:source+' · '+effectiveMaterial+' · t='+thickness+' мм'};
               }
             });
             if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
