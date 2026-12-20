@@ -187,12 +187,19 @@ def stroke_pattern(mask, start, end, samples=120):
     run_lengths = [b-a+1 for a,b in runs]
     median_run = float(np.median(run_lengths)) if run_lengths else 0.0
     median_gap = float(np.median(gaps)) if gaps else 0.0
+    # Convert sample counts into image-space lengths before applying raster
+    # heuristics. Changing sampling density must not change the unit of measure.
+    sample_step_px = segment_length / (effective_samples - 1)
+    median_run_px = median_run * sample_step_px
+    median_gap_px = median_gap * sample_step_px
     if coverage >= .82 and len(runs) <= 2:
         candidate = "continuous"
     elif len(runs) >= 5 and median_gap >= 1:
         # Classify repeated short marks by their run length, not total ink coverage:
         # thick raster strokes can have high coverage even when clearly dashed.
-        candidate = "dotted" if median_run <= 3.5 else "dashed"
+        # Small dots are widened by the 3x3 neighborhood; six image pixels
+        # allow for that raster footprint. This is not a drafting-standard class.
+        candidate = "dotted" if median_run_px <= 6.0 else "dashed"
     elif len(runs) >= 2 and gaps:
         candidate = "interrupted"
     else:
@@ -202,6 +209,8 @@ def stroke_pattern(mask, start, end, samples=120):
             "visible_runs": len(runs),
             "median_run_samples": round(median_run, 2),
             "median_gap_samples": round(median_gap, 2) if gaps else None,
+            "median_run_px": round(median_run_px, 2),
+            "median_gap_px": round(median_gap_px, 2) if gaps else None,
             "status": "raster_style_evidence_only"}
 
 
@@ -498,3 +507,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
