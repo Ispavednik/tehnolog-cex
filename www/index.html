@@ -792,7 +792,6 @@
                 <div class="grid-2" style="gap:7px;margin-top:8px">
                   <label class="field">Материал<select id="sheet-cad-edit-material" class="input-plain"><option value="steel">Сталь</option><option value="stainless">Нержавеющая сталь</option><option value="aluminum">Алюминий</option><option value="unknown">Не определён</option></select></label>
                   <label class="field">Толщина, мм<input id="sheet-cad-edit-thickness" class="input-plain" type="number" min="0.1" max="100" step="0.1"></label>
-                  <label class="field">Единый K-фактор<input id="sheet-cad-edit-k" class="input-plain" type="number" min="0" max="0.8" step="0.001"></label>
                 </div>
                 <div id="sheet-cad-edit-bends" style="margin-top:8px"></div>
                 <button type="button" class="btn btn-primary" id="sheet-cad-edit-apply" style="margin-top:8px;width:100%">Пересчитать и сохранить уточнения</button>
@@ -4058,9 +4057,8 @@
             editor.dataset.signature=editSignature;
             document.getElementById('sheet-cad-edit-material').value=savedCad.material||'unknown';
             document.getElementById('sheet-cad-edit-thickness').value=String(p.plan.t);
-            document.getElementById('sheet-cad-edit-k').value=String(Array.isArray(p.plan.k)?p.plan.k[0]:p.plan.k);
             const bendZones=p.plan.zones.filter(z=>z.kind==='bend');
-            document.getElementById('sheet-cad-edit-bends').innerHTML=bendZones.map((z,i)=>'<div class="grid-2" style="gap:6px;padding:7px 0;border-top:1px solid var(--line)"><strong style="grid-column:1/-1">Гиб '+(i+1)+'</strong><label class="field">Радиус R, мм<input class="input-plain" type="number" min="0.1" max="1000" step="0.1" data-cad-edit-radius="'+i+'" value="'+String(z.r)+'"></label><label class="field">Угол, °<input class="input-plain" type="number" min="1" max="179" step="0.1" data-cad-edit-angle="'+i+'" value="'+String(z.alpha*180/Math.PI)+'"></label><label class="field">Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>В одну сторону</option><option value="-1"'+(z.dir===-1?' selected':'')+'>В обратную</option></select></label></div>').join('');
+            document.getElementById('sheet-cad-edit-bends').innerHTML=bendZones.map((z,i)=>'<div class="grid-2" style="gap:6px;padding:7px 0;border-top:1px solid var(--line)"><strong style="grid-column:1/-1">Гиб '+(i+1)+'</strong><label class="field">Радиус R, мм<input class="input-plain" type="number" min="0.1" max="1000" step="0.1" data-cad-edit-radius="'+i+'" value="'+String(z.r)+'"></label><label class="field">Угол, °<input class="input-plain" type="number" min="1" max="179" step="0.1" data-cad-edit-angle="'+i+'" value="'+String(z.alpha*180/Math.PI)+'"></label><label class="field">Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>В одну сторону</option><option value="-1"'+(z.dir===-1?' selected':'')+'>В обратную</option></select></label><label class="field">K-фактор<input class="input-plain" type="number" min="0" max="0.8" step="0.001" data-cad-edit-k="'+i+'" value="'+String(Array.isArray(p.plan.k)?p.plan.k[i]:p.plan.k)+'"></label></div>').join('');
           }
           const flat=document.getElementById('sheet-cad-flat'),folded=document.getElementById('sheet-cad-folded');
           try{
@@ -4999,8 +4997,8 @@
           }));
           const material=document.getElementById('sheet-cad-edit-material').value;
           const thickness=Number(document.getElementById('sheet-cad-edit-thickness').value);
-          const k=Number(document.getElementById('sheet-cad-edit-k').value);
-          if(!Number.isFinite(thickness)||thickness<=0||!Number.isFinite(k)||k<0||k>.8||bends.some(b=>!Number.isFinite(b.radius)||b.radius<=0||!Number.isFinite(b.angle)||b.angle<=0||b.angle>=180||![1,-1].includes(b.dir))){showToast('Проверьте толщину, K-фактор и параметры каждого гиба');return;}
+          const k=bendZones.map((z,i)=>Number(document.querySelector('[data-cad-edit-k="'+i+'"]').value));
+          if(!Number.isFinite(thickness)||thickness<=0||k.some(v=>!Number.isFinite(v)||v<0||v>.8)||bends.some(b=>!Number.isFinite(b.radius)||b.radius<=0||!Number.isFinite(b.angle)||b.angle<=0||b.angle>=180||![1,-1].includes(b.dir))){showToast('Проверьте толщину, K-фактор и параметры каждого гиба');return;}
           if(!window.confirm('Пересчитать развёртку и заменить сохранённую предварительную CAD-модель?'))return;
           try{
             const revised=window.SlesarDrawingCadRuntime.reviseDocument({document:doc,edits:{material,thickness,k,bends}});
