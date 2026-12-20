@@ -7,7 +7,7 @@
   const fail=m=>{throw new Error(m);};
   const validState=s=>!!s&&typeof s==='object'&&typeof s.photoDataUrl==='string'&&s.photoDataUrl.startsWith('data:image/')&&
     (s.projectId==null||typeof s.projectId==='string'||typeof s.projectId==='number');
-  const REVISION_KEYS=['projectId','projectName','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','kUserSet','partWidth','segments','box','plate','faceFeatures','cyl','cone','custom','sketchPrimitive','drawingUncertainty','tol','tools'];
+  const REVISION_KEYS=['projectId','projectName','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','kUserSet','partWidth','segments','box','plate','faceFeatures','cyl','cone','custom','sketchPrimitive','drawingUncertainty','tol','tools','sheetCadDocument'];
   const revisionOf=s=>JSON.stringify(REVISION_KEYS.map(k=>[k,s[k]===undefined?null:s[k]]));
   async function createDraft({state,evidence=null,complete,resolveK,signal}){
     if(!validState(state))fail('Сначала откройте проект и загрузите исходный чертёж');
