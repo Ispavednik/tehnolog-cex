@@ -87,6 +87,11 @@ test('round cutouts remain holes in the flat and folded CAD mesh',async()=>{
  const mesh=Runtime.buildFoldedMesh(draft.prepared);
  assert.ok(mesh.triangles.length>0);
  assert.equal(mesh.collisionChecked,false);
+ const applied=await Runtime.applyDraft({state,draft,confirmed:true});
+ const revised=Runtime.reviseDocument({document:applied.sheetCadDocument,edits:{k:[.42],bends:[{angle:95}]}});
+ assert.equal(revised.prepared.blank.holes.length,1,'round cutout must survive manual refinement');
+ assert.ok(revised.prepared.blank.netArea<outerArea,'refined model must retain its cutout');
+ assert.ok(Runtime.buildFoldedMesh(revised.prepared).triangles.length>0);
 });
 test('manual CAD refinement regenerates geometry and preserves the source document',async()=>{
  const state={projectId:'p-edit',photoDataUrl:original};
