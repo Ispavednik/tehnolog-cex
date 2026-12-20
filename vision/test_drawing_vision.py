@@ -68,6 +68,15 @@ class VisionEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract(self.path,[{"id":"x","role":"section","bbox":[850,0,100,100]}],ocr=False)
 
+    def test_raster_stroke_pattern_handles_diagonal_and_short_dash_gaps(self):
+        from drawing_vision import stroke_pattern
+        img = np.zeros((160, 360), dtype=np.uint8)
+        for x in range(10, 340, 28):
+            cv2.line(img, (x, 30), (min(x+13, 340), 30), 255, 2)
+            cv2.line(img, (x, 80), (min(x+13, 340), 110), 255, 2)
+        self.assertEqual(stroke_pattern(img, (10,30), (339,30))["pattern_candidate"], "dashed")
+        self.assertEqual(stroke_pattern(img, (10,80), (339,110))["pattern_candidate"], "dashed")
+
     def test_raster_stroke_pattern_is_evidence_not_semantic_classification(self):
         from drawing_vision import stroke_pattern
         continuous = np.zeros((80, 300), dtype=np.uint8)
