@@ -15,7 +15,7 @@ test('draft is isolated, uses one provider call and does not mutate project',asy
  const state={projectId:'p1',photoDataUrl:original,profile:'CUSTOM'};
  const before=JSON.stringify(state);let calls=0,ks=0;
  const draft=await Runtime.createDraft({state,complete:async()=>{calls++;return JSON.stringify(candidate(await Bridge.hashOriginal(original)));},
- resolveK:async()=>{ks++;return {k:.4,kSource:'local calibration'};}});
+ resolveK:async({angles})=>{ks++;assert.deepEqual(angles,[90]);return {k:.4,kSource:'local calibration'};}});
  assert.equal(calls,1);assert.equal(ks,1);assert.equal(draft.summary.bendCount,1);
  assert.equal(draft.canAutoApply,false);assert.equal(JSON.stringify(state),before);
  assert.equal(await Runtime.isFresh(state,draft),true);
