@@ -50,20 +50,25 @@
  async function detailImages(photo,C){
    if(typeof Image!=='function'||typeof document==='undefined'||!photo?.dataUrl||!C)return [];
    try{
-     const im=await new Promise(resolve=>{const image=new Image(),timer=setTimeout(()=>resolve(null),2500);image.onload=()=>{clearTimeout(timer);resolve(image);};image.onerror=()=>{clearTimeout(timer);resolve(null);};image.src=photo.dataUrl;});
+     const im=await new Promise(resolve=>{const image=new Image(),timer=setTimeout(()=>resolve(null),5000);image.onload=()=>{clearTimeout(timer);resolve(image);};image.onerror=()=>{clearTimeout(timer);resolve(null);};image.src=photo.dataUrl;});
      if(!im)return [];
      const w=im.naturalWidth,h=im.naturalHeight;
-     if(w<900||h<650||w*h>8_000_000)return [];
-     const cw=Math.ceil(w*.58),ch=Math.ceil(h*.58),regions=[[0,0],[w-cw,0],[0,h-ch],[w-cw,h-ch]];
+     // Keep memory use bounded, but do not silently skip ordinary high-resolution phone photos.
+     if(w<900||h<650||w*h>24_000_000)return [];
+     const cw=Math.ceil(w*.52),ch=Math.ceil(h*.52),regions=[[0,0],[w-cw,0],[0,h-ch],[w-cw,h-ch]];
      const result=[];let total=photo.dataUrl.length;
+     const budget=Math.min(C.MAX_TOTAL||48*1024*1024,photo.dataUrl.length+12*1024*1024);
      for(let i=0;i<regions.length;i++){
        const canvas=document.createElement('canvas');canvas.width=cw;canvas.height=ch;
        const context=canvas.getContext('2d');if(!context)return [];
+       context.fillStyle='#fff';context.fillRect(0,0,cw,ch);
        context.drawImage(im,regions[i][0],regions[i][1],cw,ch,0,0,cw,ch);
-       const dataUrl=canvas.toDataURL('image/png');canvas.width=canvas.height=0;
+       let dataUrl=canvas.toDataURL('image/jpeg',.92);
+       if(total+dataUrl.length>budget)dataUrl=canvas.toDataURL('image/jpeg',.82);
+       canvas.width=canvas.height=0;
+       if(total+dataUrl.length>budget)return [];
        total+=dataUrl.length;
-       if(total>Math.min(C.MAX_TOTAL||48*1024*1024,photo.dataUrl.length+12*1024*1024))return [];
-       result.push({kind:'image',name:'Фрагмент чертежа '+(i+1)+'.png',dataUrl});
+       result.push({kind:'image',name:'Фрагмент чертежа '+(i+1)+'.jpg',dataUrl});
      }
      C.check(result);return result;
    }catch(_){return [];}
