@@ -3418,6 +3418,18 @@
                 const data=await response.json();
                 const raw=cfg.provider==='gemini'?data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\\n'):data.choices?.[0]?.message?.content;
                 if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула CAD-кандидат');
+                // If the drawing does not identify the material, use the project's selected
+                // material only as an explicitly estimated fallback, never as drawing evidence.
+                try{
+                  const body=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');
+                  const candidate=JSON.parse(body);
+                  if(candidate?.material==='unknown'&&MATERIALS[state.material]){
+                    candidate.material=state.material;
+                    candidate.provenance=(Array.isArray(candidate.provenance)?candidate.provenance.filter(p=>p?.field!=='material'):[]);
+                    candidate.provenance.push({field:'material',kind:'estimated',source:'Материал не распознан на чертеже; использованы настройки проекта: '+MATERIALS[state.material].name});
+                    return JSON.stringify(candidate);
+                  }
+                }catch(_){/* The strict CAD bridge reports malformed JSON below. */}
                 return raw;
               },
               resolveK:async({material,thickness,radii,angles})=>{
