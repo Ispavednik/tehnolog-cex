@@ -3420,10 +3420,10 @@
                 if(cfg.provider==='gemini'){
                   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
                   response=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
-                    body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:C.geminiParts(user,[],{dataUrl:originalImage})}]})});
+                    body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:C.geminiParts(user,[],C.originalImageAttachment(originalImage))}]})});
                 }else{
                   response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
-                    body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(user,[],{dataUrl:originalImage})}]})});
+                    body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(user,[],C.originalImageAttachment(originalImage))}]})});
                 }
                 if(!response.ok)throw Error(agentHttpMessage(response.status));
                 const data=await response.json();
