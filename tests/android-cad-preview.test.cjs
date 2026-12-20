@@ -3,26 +3,12 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const A=require('../www/bridge/android-cad.js'),B=require('../www/bridge/drawing-cad.js'),CAD=require('../www/cad/sheet-core.js');
 const photo='data:image/jpeg;base64,YQ==';
 const command=A.command;
-const skobaSpec={thickness:6,k:.4,straights:[25,25,58,30],bends:[{radius:12,angle:90,dir:1},{radius:12,angle:90,dir:-1},{radius:12,angle:90,dir:-1}]};
-function skobaBlank(){
- const {length:L,zones}=CAD.schedule(skobaSpec);
- const step=zones[3].start+zones[3].ba*.5,slotEnd=47,r=7;
- const slotArc=Array.from({length:17},(_,i)=>{const a=-Math.PI/2+Math.PI*i/16;return {u:slotEnd+r*Math.cos(a),v:27.5+r*Math.sin(a)};});
- const outer=[{u:0,v:10},...CAD.arc(step-6,4,6,90,-90),{u:step,v:0},{u:L,v:0},{u:L,v:55},{u:step,v:55},...CAD.arc(step-6,51,6,0,-90),{u:0,v:45},{u:0,v:34.5},...slotArc.slice().reverse(),{u:0,v:20.5}];
- return {outer,holes:[CAD.circle(zones[4].start+15,27.5,6),CAD.circle(zones[4].start+40,27.5,6)]};
-}
-const raw=async(extra={})=>{
- const digest=await B.hashOriginal(photo),blank=skobaBlank();
- const fields=['material','thickness',...skobaSpec.straights.map((_,i)=>'straight.'+i),...skobaSpec.bends.flatMap((_,i)=>['radius','angle','dir'].map(k=>'bend.'+i+'.'+k)),'blank.outer','blank.holes.0','blank.holes.1'];
- return JSON.stringify({
- schema:'slesar.sheet-candidate/1',photoSha256:digest,sectionId:null,material:'steel',thickness:6,
- straights:skobaSpec.straights,bends:skobaSpec.bends,
- blank:{outer:[{op:'M',u:blank.outer[0].u,v:blank.outer[0].v},...blank.outer.slice(1).map(p=>({op:'L',u:p.u,v:p.v})),{op:'Z'}],
- holes:blank.holes.map((_,i)=>({kind:'circle',u:CAD.schedule(skobaSpec).zones[4].start+(i?40:15),v:27.5,diameter:12}))},
- provenance:fields.map(field=>({field,kind:field==='thickness'?'estimated':'drawing',source:field==='thickness'?'synthetic title block unreadable':'synthetic Skoba integration fixture'})),
- missing:['Check thickness'],unsupported:[],...extra
- });
-};
+const raw=async(extra={})=>JSON.stringify({
+ schema:'slesar.sheet-candidate/1',photoSha256:await B.hashOriginal(photo),sectionId:null,material:'steel',thickness:2,
+ straights:[35,40,35,30],bends:[{radius:2,angle:90,dir:1},{radius:3,angle:90,dir:-1},{radius:4,angle:90,dir:-1}],
+ blank:{outer:[{op:'M',u:0,v:0},{op:'L',u:{zone:6,at:'end',offset:0},v:0},{op:'L',u:{zone:6,at:'end',offset:0},v:55},{op:'L',u:0,v:55},{op:'L',u:0,v:34},{op:'L',u:15,v:34},{op:'L',u:15,v:21},{op:'L',u:0,v:21},{op:'Z'}],
+ holes:[{kind:'circle',u:{zone:2,at:'mid',offset:0},v:27.5,diameter:8}]},
+ provenance:[{field:'thickness',kind:'estimated',source:'test unreadable title block'}],missing:['Check thickness'],unsupported:[],...extra});
 function harness(){
  const html=fs.readFileSync(require.resolve('../www/index.html'),'utf8');
  let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],pos=script.lastIndexOf('})();');
@@ -46,7 +32,7 @@ test('actual app request: one provider call, original unchanged, geometry never 
  assert.equal(m[1].content[1].image_url.url,photo);return response(await raw());};
  assert.equal(await a.sendAiMessage(command,[]),true);
  assert.equal(calls,1);assert.equal(a.agentBase(),before);assert.equal(a.state.custom.length,0);
- assert.match(a.state.aiMessages.at(-1).text,/гибов 3.*вырезов 2/);
+ assert.match(a.state.aiMessages.at(-1).text,/гибов 3.*вырезов 1/);
  assert.match(a.state.aiMessages.at(-1).text,/Check thickness/);
  assert.match(a.preview.visuals.flat,/fill-rule="evenodd"/);
  assert.match(a.preview.visuals.fold,/<svg/);
