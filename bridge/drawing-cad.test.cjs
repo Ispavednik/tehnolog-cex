@@ -92,3 +92,8 @@ test('stale evidence, provider outage, cancelled request do not trigger retry or
  await assert.rejects(B.requestCandidate(args),/HTTP 503/);
  assert.equal(called,1);
 });
+test('local K resolver may supply separate bend factors; model cannot choose them',()=>{
+ const r=B.buildCandidate(candidate(),{...ctx,k:[.3,.4,.5]});
+ assert.deepEqual(r.prepared.plan.zones.filter(z=>z.kind==='bend').map(z=>z.k),[.3,.4,.5]);
+ assert.throws(()=>B.buildCandidate(candidate(),{...ctx,k:[.3]}),/sheet parameters/);
+});
