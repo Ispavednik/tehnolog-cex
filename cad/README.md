@@ -13,7 +13,7 @@ It is **not** yet deployed in the Android APK. The existing 2.x app is unchanged
   a maximum sagitta in its planar input, not a tolerance for the entire model.
 - A serial strip model: straight tangent lengths plus ordered parallel bend
   zones. Each bend has its own radius, angle and direction.
-- Bend allowance = angle(rad) × (inside radius + K × thickness).
+- Bend allowance = angle(rad) × (inside radius + K × thickness). K can be a local scalar or an ordered array (one value per bend, for differing radii or calibrated setups); 0…0.8 is accepted to preserve the existing app manual range.
 - Bounding longitudinal extent must match the sum of tangents and allowances.
   A mismatch is rejected, not resolved by stretching the part.
 - Flat geometry is decomposed into longitudinal strips at contour vertices,
