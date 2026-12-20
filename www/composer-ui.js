@@ -34,11 +34,7 @@
     try{
       const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Не удалось открыть изображение'));img.src=url;});
       if(!img.width||!img.height||img.width*img.height>48000000)throw Error('Слишком большое изображение');
-      const scale=Math.min(1,1400/Math.max(img.width,img.height)),c=document.createElement('canvas');
-      c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
-      const ctx=c.getContext('2d');if(!ctx)throw Error('Не удалось обработать фото');
-      ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
-      return {name:nameOf(file),kind:'image',dataUrl:c.toDataURL('image/jpeg',0.8)};
+      return {name:nameOf(file),kind:'image',dataUrl:await C.readOriginal(file,FileReader)};
     }finally{URL.revokeObjectURL(url);}
   }
   async function addFiles(selected){
