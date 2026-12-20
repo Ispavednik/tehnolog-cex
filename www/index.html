@@ -1027,6 +1027,7 @@
   <script src="cad/sheet-core.js"></script>
   <script src="bridge/drawing-cad.js"></script>
   <script src="bridge/android-cad.js"></script>
+  <script src="bridge/android-cad-session.js"></script>
   <script>
     (function () {
       'use strict';
@@ -1301,6 +1302,7 @@
           tapTab: 'metric',
           tapQuery: '',
           aiMessages: [],
+          sheetCadDocument: null,
           aiDraft: '',
           agentJournal: [], undoSnapshot: null, undoBase:null
         };
@@ -1309,6 +1311,7 @@
       let state = createDefaultState();
       let composer = null, activeAiRequest=null;
       let cadPreview=null; // one session-only preview, never stored in the project or chat backup
+      let cadUndo=null,cadUndoBase=null;
       let aiConfig = {
         provider: 'anymodel',
         endpoint: 'https://anymodel.org/v1',
@@ -1416,6 +1419,7 @@
         project.machineFlips=Array.isArray(saved.machineFlips)?[...new Set(saved.machineFlips.filter(i=>Number.isInteger(i)&&i>=0&&i<12))]:[];
         if (!Array.isArray(project.bendOrder))project.bendOrder=[];
         if (!['2d','3d'].includes(project.cadMode)) project.cadMode = '3d';
+        try{project.sheetCadDocument=window.SlesarAndroidCADSession.restoreDocument(saved.sheetCadDocument??null)?.document??null;}catch(_){project.sheetCadDocument=null;}
         project.drawingMemory=window.TechnoDrawing.memoryFor(project);
         project.drawingUncertainty=window.TechnoDrawing.normalizeUncertainty?.(saved.drawingUncertainty)||null;
         project.aiDraft=typeof project.aiDraft==='string'?project.aiDraft:'';
@@ -3013,7 +3017,7 @@
       // All virtual actions run against a temporary draft. No DOM, storage or network
       // writes occur during validation or preview.
       function snapshotForUndo() {
-        const keys=['activeTab','cadMode','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','kUserSet','partWidth','segments','box','plate','faceFeatures','cyl','cone','custom','sketchPrimitive','drawingUncertainty','tol','flatMarkMode','flatMarkEdge','foldPct','activeBend','bendOrder','machineFlips','machine','machineStage','machineProgress','tools'];
+        const keys=['activeTab','cadMode','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','kUserSet','partWidth','segments','box','plate','faceFeatures','cyl','cone','custom','sketchPrimitive','drawingUncertainty','tol','flatMarkMode','flatMarkEdge','foldPct','activeBend','bendOrder','machineFlips','machine','machineStage','machineProgress','tools','sheetCadDocument'];
         return JSON.stringify(Object.fromEntries(keys.map(k=>[k,state[k]])));
       }
       function agentBase(){
@@ -3419,7 +3423,7 @@
             }});
             const visuals=CAD.visual(result);
             const msg=state.aiMessages[pendingIdx]={role:'assistant',text:CAD.describe(result)+(visuals.limited?'\n3D-предпросмотр слишком сложен для окна чата.':''),executionStatus:'CAD-предпросмотр · проект не изменён'};
-            cadPreview={message:msg,visuals,base:requestSnapshot,photo,owner:state};
+            cadPreview={message:msg,visuals,result,base:requestSnapshot,photo,owner:state};
             renderAiMessages();return true;
           }
           resp=await request();
@@ -3926,7 +3930,10 @@
             const cad=cadPreview?.message===m?cadPreview:null;
             if(cad&&cad.owner===state&&cad.base===agentBase()&&cad.photo===state.photoDataUrl){
               const v=cad.visuals;
-              toolsHtml='<div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div>';
+              const canApply=!!cad.result&&!cad.result.conflicts.length&&!v.limited;
+              const applied=state.sheetCadDocument?.photoSha256===cad.photo&&cadUndo&&cadUndoBase===agentBase();
+              toolsHtml='<div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div>'+
+                (applied?'<button type="button" class="btn" data-undo-cad-preview="1">↩ Отменить сохранение CAD-модели</button>':canApply&&!state.sheetCadDocument?'<button type="button" class="btn btn-primary" data-apply-cad-preview="1">Сохранить CAD-модель в проект</button>':canApply?'<button type="button" class="btn btn-primary" data-apply-cad-preview="1">Заменить CAD-модель в проекте</button>':'<div class="tool-call-badge">Сохранение заблокировано: есть противоречия или превышен лимит геометрии.</div>');
             }
             if (m.actions && m.actions.length) {
               const evaluation=agentPreview(m),preview=evaluation.error?null:evaluation;
@@ -4855,6 +4862,30 @@
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
         });
         document.getElementById('ai-messages').addEventListener('click', function (e) {
+          const applyCad=e.target.closest('[data-apply-cad-preview]');
+          if(applyCad){
+            const p=cadPreview,Session=window.SlesarAndroidCADSession;
+            if(!p||p.owner!==state||p.base!==agentBase()||p.photo!==state.photoDataUrl||!p.result||p.result.conflicts.length||p.visuals.limited){showToast('CAD-предпросмотр устарел или требует исправления. Постройте его заново.');return;}
+            try{
+              const tx=Session.commit(state.sheetCadDocument,p.result);
+              state.sheetCadDocument=tx.document;cadUndo=tx.undo;cadUndoBase=null;
+              journalAgent('Сохранена CAD-модель · '+p.result.summary.bendCount+' гиба · '+p.result.summary.cutoutCount+' выреза');
+              cadUndoBase=agentBase();p.message.executionStatus='CAD-модель сохранена в проект · требуется проверка размеров и допусков';
+              persistWorkspace(true);renderAll();renderAiMessages();showToast('CAD-модель сохранена в проект');
+            }catch(err){showToast('CAD-модель не сохранена: '+String(err.message||err));}
+            return;
+          }
+          const undoCad=e.target.closest('[data-undo-cad-preview]');
+          if(undoCad){
+            if(!cadUndo||cadUndoBase!==agentBase()){showToast('Проект изменился. Безопасный откат CAD недоступен.');return;}
+            try{
+              state.sheetCadDocument=window.SlesarAndroidCADSession.undo(state.sheetCadDocument,cadUndo);
+              cadUndo=null;cadUndoBase=null;journalAgent('Откат сохранения CAD-модели');
+              if(cadPreview?.message)cadPreview.message.executionStatus='Сохранение CAD-модели отменено';
+              persistWorkspace(true);renderAll();renderAiMessages();showToast('CAD-модель возвращена к предыдущей версии');
+            }catch(err){showToast(err.message||'Откат CAD не выполнен');}
+            return;
+          }
           const buildRetry=e.target.closest('[data-build-retry]');if(buildRetry){const m=state.aiMessages[Number(buildRetry.dataset.buildRetry)];if(m?.retryPrompt)void composer.runPrompt('Построй проект по исходной задаче: '+m.retryPrompt+'\nЕсли контур распознаваем, верни исполнимый пакет с предварительными размерами и перечисли уточнения после построения.');return;}
           const retry=e.target.closest('[data-retry-msg]');
           if(retry){const m=state.aiMessages[Number(retry.dataset.retryMsg)];if(m?.actions)void composer.runPrompt('Исправь предыдущий пакет, учитывая актуальный проект. Ошибка: '+agentPreview(m).error+'; прежние команды: '+JSON.stringify(m.actions).slice(0,6000)+'. Верни корректные действия, не отключай проверку размеров.');return;}
