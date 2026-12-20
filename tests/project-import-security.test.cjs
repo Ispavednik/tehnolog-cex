@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
+let s=html.match(/<script>([\s\S]*?)<\/script>/)[1];const end=s.lastIndexOf('})();');
+s=s.slice(0,end)+'globalThis.check=validateProjectImport;'+s.slice(end);
+const ctx={document:{readyState:'loading',addEventListener(){}},window:{localStorage:{getItem(){return null}},addEventListener(){}},console};
+vm.createContext(ctx);vm.runInContext(s,ctx);
+const entry={id:'p_12345',name:'Дно',date:'2026-12-20',state:{profile:'CUSTOM',custom:[{len:40,angle:90,dir:1}],photoDataUrl:'data:image/jpeg;base64,YQ=='}};
+assert.equal(ctx.check([entry]).length,1);
+for(const bad of [null,{},[null],[{...entry,id:'bad id'}],[entry,entry],[{...entry,state:{...entry.state,profile:'no'}}],[{...entry,state:{...entry.state,photoDataUrl:'https://example.org/photo'}}],[{...entry,state:{...entry.state,tools:{}}}],[JSON.parse(JSON.stringify(entry).replace('"profile"','"__proto__":{},"profile"'))]])assert.throws(()=>ctx.check(bad));
+assert(!html.includes('data-loadproj="'+"' + p.id"));
+assert(html.includes('validateProjectImport(JSON.parse(r.result))'));
+console.log('PASS: untrusted project envelope, photo format, duplicate IDs, unsafe keys, import confirmation and escaped project ID');
