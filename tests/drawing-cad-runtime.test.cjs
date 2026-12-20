@@ -26,6 +26,7 @@ test('application requires explicit confirmation and fresh image/project',async(
  resolveK:async()=>({k:.4,kSource:'local calibration'})});
  await assert.rejects(Runtime.applyDraft({state,draft}),/явное подтверждение/);
  await assert.rejects(Runtime.applyDraft({state:{...state,projectId:'p2'},draft,confirmed:true}),/изменился/);
+ await assert.rejects(Runtime.applyDraft({state:{...state,thickness:3},draft,confirmed:true}),/изменился/);
  const applied=await Runtime.applyDraft({state,draft,confirmed:true});
  assert.equal(applied.sheetCadDocument.schema,'slesar.sheet-cad-document/1');
  assert.equal(applied.sheetCadDocument.manufacturingVerified,false);
