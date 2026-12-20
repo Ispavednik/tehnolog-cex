@@ -14,6 +14,8 @@ const server=http.createServer((req,res)=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
   await page.waitForSelector('[data-prof="C"]',{state:'attached'});
+  assert.equal(await page.evaluate(()=>typeof window.SlesarDrawingCadRuntime?.createDraft),'function','CAD runtime must load in the Android web bundle');
+  assert.equal(await page.evaluate(()=>typeof window.SlesarDrawingCAD?.requestCandidate),'function','CAD provider bridge must load in the browser');
   await page.evaluate(()=>{document.querySelector('[data-prof="C"]').click();document.querySelector('[data-cadmode="2d"]').click()});
   const angle=page.locator('#section-preview [data-cad-dim="angle"]').first();
   await angle.fill('80');await angle.press('Enter');
