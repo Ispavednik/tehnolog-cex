@@ -1,0 +1,26 @@
+name: Original drawing persistence smoke
+on:
+  push:
+    branches: [work/compact-technocekh]
+    paths:
+      - 'www/index.html'
+      - 'www/project-drawing.js'
+      - 'www/composer-core.js'
+      - 'www/composer-ui.js'
+      - 'scripts/test-original-drawing-browser.cjs'
+      - '.github/workflows/original-drawing-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/test-original-drawing-browser.cjs
