@@ -359,6 +359,7 @@
     .ai-quick-row {
       padding: 6px 12px 0; display: flex; gap: 6px; overflow-x: auto;
     }
+    .ai-quick-row .btn{flex:1;min-width:0;white-space:normal;text-align:center}
     .ai-input-row {
       padding: 8px 12px 10px; border-top: 1px solid var(--border);
       display: flex; gap: 6px; align-items: center;
@@ -435,7 +436,11 @@
     .cad-expanded #view3d-wrap{min-height:0}
     #canvas-3d{min-height:0;flex:1;height:0}
     .cad-primary.cad-expanded{position:fixed;inset:0;z-index:59;display:flex;flex-direction:column}
-    .cad-expanded .cad-stage{flex:1;min-height:0}
+    .cad-expanded .cad-stage{flex:1;min-height:0;overflow:hidden}
+    .cad-primary.cad-expanded{max-height:100dvh;overflow-y:auto}
+    #cad-viewport-toggle{min-height:36px;white-space:nowrap}
+    .cad-primary:not(.cad-expanded) #cad-viewport-toggle{display:none}
+    .cad-primary:has(#view3d-wrap:not([hidden])) #cad-viewport-toggle{display:inline-flex}
     .cad-expanded #section-preview,.cad-expanded #view3d-wrap{height:auto;flex:1;min-height:0}
     .nav-btn{min-width:0;padding-left:0;padding-right:0;font-size:10px}
     #view-simulation .machine-card{margin-top:4px} #machine-svg{height:220px;background:#0f172a;border-radius:7px} #machine-svg svg{width:100%;height:100%!important} #machine-variants .btn{white-space:normal;text-align:left;justify-content:flex-start;font-size:12px} #machine-deform-angle{width:65%;accent-color:var(--cyan)}
@@ -502,7 +507,7 @@
         <div class="cad-col">
           <div class="card cad-primary">
             <div class="card-head">
-              <div class="card-title" id="cad-profile-title">Конструктор детали</div>
+              <div class="card-title" id="cad-profile-title">Конструктор детали</div><button type="button" class="btn" id="cad-viewport-toggle" aria-label="Увеличить рабочее поле">⛶</button>
               <div class="seg-tabs" role="tablist">
                 <button type="button" class="seg-tab active" data-cadmode="2d">2D Чертёж</button>
                 <button type="button" class="seg-tab" data-cadmode="3d">3D Вид</button><button type="button" class="seg-tab" id="open-simulation">Симуляция</button>
@@ -593,9 +598,8 @@
     <button type="button" class="btn" id="ai-stop-request" hidden style="min-height:28px;margin:4px 10px">■ Остановить запрос</button>
 
     <div class="ai-quick-row">
-      <button type="button" class="btn" data-aiprompt="Проверь текущие параметры гиба, полки, R/t и инструмент. Если нужно поправить K-фактор или размеры — предложи команды." style="min-height:28px;font-size:11.5px;">Проверить гиб</button>
-      <button type="button" class="btn" data-aiprompt="Перечитай чертёж проекта, определи профиль, толщину, радиус и размеры. Не изменяй параметры без подтверждения." style="min-height:28px;font-size:11.5px;">Перечитать чертёж</button>
-      <button type="button" class="btn btn-primary" id="ai-build-drawing" style="min-height:28px;font-size:11.5px;">3D по чертежу</button>
+      <button type="button" class="btn" id="ai-reread-drawing" style="min-height:28px;font-size:11.5px;">Перечитать чертёж</button>
+      <button type="button" class="btn btn-primary" id="ai-build-drawing" style="min-height:28px;font-size:11.5px;">Построить проект</button>
     </div>
     <div class="ai-input-row">
       <textarea id="ai-input" class="input-plain" rows="2" placeholder="Команда агенту…"></textarea>
@@ -812,7 +816,7 @@
                       <button type="button" class="btn btn-amber" id="send-photo-ai-btn" style="min-height:30px;">Перечитать</button>
                       <button type="button" class="btn btn-danger" id="clear-photo-btn" style="min-height:30px;">✕</button>
                     </div>
-<button type="button" class="btn btn-primary" id="photo-build-3d" style="min-height:30px;">ИИ: построить 3D</button><span class="muted" id="drawing-photo-info" style="font-size:11px;"></span><details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
+<button type="button" class="btn btn-primary" id="photo-build-3d" style="min-height:30px;">ИИ: построить проект</button><span class="muted" id="drawing-photo-info" style="font-size:11px;"></span><details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
                   </div>
                 </div>
               </div>
@@ -1807,7 +1811,7 @@
       const BOX_FACES=['yNeg','yPos','xNeg','xPos'];
       const FACE_NAMES={bottom:'Дно / пластина',yNeg:'Борт Y−',yPos:'Борт Y+',xNeg:'Борт X−',xPos:'Борт X+'};
       const edgeFaceName=i=>'edge'+i;
-      const faceLabel=name=>FACE_NAMES[name]||('Полка ребра '+String(name).slice(4));
+      const faceLabel=name=>FACE_NAMES[name]||(String(name).startsWith('leg')?'Участок '+String(name).slice(3):'Полка ребра '+String(name).slice(4));
       function boxHeights(box){return box.heights===undefined?Array(4).fill(Number(box.H)):Array.isArray(box.heights)?box.heights.map(Number):[];}
       function faceCollection(dimensions,items){
         const faces={};
@@ -1815,14 +1819,14 @@
         if(!error&&items.some(f=>!featureShape(f)||!Object.hasOwn(dimensions,f.face||'bottom')))error='Недопустимая грань или параметры выреза';
         for(const [name,[L,W]] of Object.entries(dimensions)){
           const face=faceGeometry(L,W,error?[]:items.filter(f=>(f.face||'bottom')===name));faces[name]=face;
-          if(face.error&&!error)error=FACE_NAMES[name]+': '+face.error;
+          if(face.error&&!error)error=faceLabel(name)+': '+face.error;
         }
         return {faces,error};
       }
       function featureShape(f){
         if(!f||typeof f!=='object'||Array.isArray(f))return false;
         const keys=f.kind==='hole'?['kind','x','y','d']:f.kind==='slot'?['kind','x','y','d','length','axis']:null;
-        if(!keys||Object.keys(f).length!==keys.length+(Object.hasOwn(f,'face')?1:0)||!keys.every(k=>Object.hasOwn(f,k))||(Object.hasOwn(f,'face')&&(!Object.hasOwn(FACE_NAMES,f.face)&&!(typeof f.face==='string'&&/^edge(?:[1-9]|[1-5][0-9]|6[0-4])$/.test(f.face)))))return false;
+        if(!keys||Object.keys(f).length!==keys.length+(Object.hasOwn(f,'face')?1:0)||!keys.every(k=>Object.hasOwn(f,k))||(Object.hasOwn(f,'face')&&(!Object.hasOwn(FACE_NAMES,f.face)&&!(typeof f.face==='string'&&/^(?:edge(?:[1-9]|[1-5][0-9]|6[0-4])|leg(?:[1-9]|1[0-2]))$/.test(f.face)))))return false;
         const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=100000;
         return [f.x,f.y,f.d].every(num)&&(f.kind==='hole'||num(f.length)&&f.length>=f.d&&['x','y'].includes(f.axis));
       }
@@ -2035,12 +2039,19 @@
           netArea:face.netArea+flanges.reduce((sum,f)=>sum+f.face.netArea+f.width*f.ba,0),breakdown:'Габарит развёртки '+fmt(flatLength)+' × '+fmt(flatY)+' мм · гибов '+flanges.length,
           tool:selectTool(R,t,Math.min(...flanges.map(f=>f.straight+dimensionSetback(f.angle,R,t,'outer'))))};
       }
+      function linearWithFaces(fp,items,width){
+        if(!fp.valid)return fp;
+        if(!Array.isArray(items)||!Number.isFinite(width)||width<=0)return {...fp,valid:false,flatLength:NaN,invalidReason:'Проверьте ширину и вырезы'};
+        const dimensions=Object.fromEntries(fp.tangents.map((l,i)=>['leg'+(i+1),[width,l]]));
+        const {faces,error}=faceCollection(dimensions,items);
+        return {...fp,faces,flatY:width,...(error?{valid:false,flatLength:NaN,invalidReason:error,tool:{ok:false,name:'Недопустимые вырезы',reason:error}}:{})};
+      }
       function computeCurrentProject() {
         const t = Number(state.thickness) || 0;
         const R = Math.max(0, Number(state.radius) || 0);
         const K = effectiveK(state);
         const pDef = getProfileDef(state.profile);
-        if(!['BOX','PLATE'].includes(state.profile)&&(!Array.isArray(state.faceFeatures)||state.faceFeatures.length))return {kind:'empty',valid:false,invalidReason:'Вырезы разрешены только на пластине или гранях короба',flatLength:NaN,bendLines:[],bendCount:0,tool:{ok:false,name:'Недопустимая геометрия',reason:'Несовместимые вырезы'}};
+        if(!['BOX','PLATE','CUSTOM'].includes(state.profile)&&(!Array.isArray(state.faceFeatures)||state.faceFeatures.length))return {kind:'empty',valid:false,invalidReason:'Вырезы разрешены на пластине, гранях короба или участках своего профиля',flatLength:NaN,bendLines:[],bendCount:0,tool:{ok:false,name:'Недопустимая геометрия',reason:'Несовместимые вырезы'}};
         if(pDef.mode==='plate'){
           if(state.plate.flanges!==undefined&&(!Array.isArray(state.plate.flanges)||state.plate.flanges.length))return computePanel(state.plate,state.faceFeatures,t,R,K,state.dimMode);
           const face=plateFace(state.plate,state.faceFeatures),L=face.L,W=face.W,g=face.outline;
@@ -2117,7 +2128,7 @@
           const segs = items.map(function (it) { return Number(it.len) || 0; });
           const angs = items.slice(0, -1).map(function (it) { return Number.isFinite(Number(it.angle)) && it.angle !== '' ? Number(it.angle) : 90; });
           const dirs = items.slice(0, -1).map(function (it) { return it.dir >= 0 ? 1 : -1; });
-          return computeLinearBending(segs, angs, dirs, t, R, K, state.dimMode);
+          return linearWithFaces(computeLinearBending(segs, angs, dirs, t, R, K, state.dimMode),state.faceFeatures,Number(state.partWidth));
         }
 
         const segs = state.segments[state.profile] || pDef.defSegs;
@@ -2187,7 +2198,8 @@
         }
 
         // Linear profile 2D
-        const geom = fp.geom, padX = 82, padTop = 68, padBottom = 68;
+        const inner=fp.dimMode==='inner';
+        const geom = fp.geom, padX = inner?42:82, padTop = inner?36:68, padBottom = inner?36:68;
         // Each dimension endpoint is the intersection of the chosen face with
         // the adjoining face extended through the bend (not a tangent point).
         const side = fp.dimMode === 'outer' ? -1 : 1;
@@ -2251,7 +2263,10 @@
           const mx=Number(tx(seg.midX)),my=Number(ty(seg.midY));
           const dot=(mx-center.x)*nx+(my-center.y)*ny;
           const sign=Math.abs(dot)<1?(Math.abs(nx)>.7?(nx>=0?1:-1):ny<=0?1:-1):Math.sign(dot);
-          const dx = nx * sign, dy = ny * sign, offset = 19 + sw / 2;
+          // On an open or zigzag section there is no global interior: use
+          // the local selected face at the adjoining bend.
+          const direction=inner?ref.side:sign;
+          const dx = nx * direction, dy = ny * direction, offset = (inner?12:19) + sw / 2;
           const x1 = Number(tx(ref.x1)), y1 = Number(ty(ref.y1));
           const x2 = Number(tx(ref.x2)), y2 = Number(ty(ref.y2));
           const ax = x1 + dx * offset, ay = y1 + dy * offset;
@@ -2279,7 +2294,7 @@
         });
         geom.bendArcs.forEach(function (arc) {
           const x=Number(tx(arc.midX)),y=Number(ty(arc.midY));
-          const dx=Math.cos(arc.midArcAngle),dy=Math.sin(arc.midArcAngle);
+          const dx=Math.cos(arc.midArcAngle)*(inner?-1:1),dy=Math.sin(arc.midArcAngle)*(inner?-1:1);
           parts.push('<circle data-bend-index="'+arc.index+'" cx="'+x+'" cy="'+y+'" r="4" fill="#f59e0b"/>');
           field('angle',arc.index,fp.angles[arc.index],x+dx*32,y+dy*32,dx,dy);
         });
@@ -2309,6 +2324,12 @@
         return data;
       }
       function flatFeatureMarks(fp){
+        if(fp.kind==='linear'&&fp.valid&&fp.faces){
+          let offset=0;return fp.tangents.flatMap((l,i)=>{
+            const features=(fp.faces['leg'+(i+1)]?.features||[]).map(f=>({...f,x:offset+f.y,y:f.x,...(f.kind==='slot'?{axis:f.axis==='x'?'y':'x'}:{})}));
+            offset+=l+(fp.baList[i]||0);return features;
+          });
+        }
         if(!fp.face||fp.face.error)return [];
         if(fp.valid===false)return [];
         if(fp.kind==='panel'){
@@ -2345,7 +2366,7 @@
         const marks=flatMarkData(fp,state.flatMarkEdge), mode=state.flatMarkMode;
         const edge=mode!=='chain', chain=mode!=='edge';
         const cell=(v)=>'<td style="padding:4px 6px;text-align:right;">'+v+'</td>';
-        return '<div class="muted" style="font-size:12px;margin-bottom:4px;">Размеры в мм · база '+(state.flatMarkEdge==='right'?'справа':'слева')+' · ось гиба = середина зоны гиба</div>'+
+        return '<div class="muted" style="font-size:12px;margin-bottom:4px;">Размеры в мм · база '+(state.flatMarkEdge==='right'?'справа':'слева')+' · ось гиба = середина зоны гиба</div>'+(flatFeatureMarks(fp).length?'<div class="muted">Вырезы от левого края X/Y: '+escapeHtml(flatFeatureText(fp))+'</div>':'')+
           '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:4px 6px;">Точка</th>'+(edge?'<th style="text-align:right;">От края</th>':'')+(chain?'<th style="text-align:right;">Цепочка</th>':'')+'</tr></thead><tbody>'+
           marks.map(v=>'<tr style="border-top:1px solid #334155;"><td style="padding:4px 6px;">'+(v.number?'Гиб '+v.number+' '+(v.dir>=0?'↻':'↺')+' '+fmt(v.angle,0)+'°':'Конец заготовки')+'</td>'+(edge?cell(fmt(v.distance)):'')+(chain?cell(fmt(v.chain)):'')+'</tr>').join('')+'</tbody></table>';
       }
@@ -2424,6 +2445,10 @@
             }
             acc+=fp.baList[i];
           }
+        }
+        for(const f of flatFeatureMarks(fp)){
+          const contour=featureContour(f).map(p=>n(sx(p.x))+','+n(yBar+p.y*hBar/state.partWidth)).join(' ');
+          parts.push('<polygon data-flat-cutout="true" points="'+contour+'" fill="#101822" stroke="#7dd3fc" stroke-width="1"/>');
         }
         const base=sx(reverse?total:0);
         label(base,yBar-7,'БАЗА','#f59e0b');
@@ -2709,8 +2734,16 @@
           const collision=selfCollision(pts,t), hitIndices=collision?collision.map(v=>v.i):[];
           const face=(p,side,z)=>({x:p.x-Math.sin(p.dir)*side*t/2,y:p.y+Math.cos(p.dir)*side*t/2,z});
           const quad=(v,fill,stroke)=>quads.push({v,fill,stroke});
+          let legIndex=0;
           for(let i=0;i<pts.length-1;i++){
             const p=pts[i],q=pts[i+1];
+            const leg=q.bend===-1?fp.faces?.['leg'+(++legIndex)]:null;
+            if(leg?.features.length){
+              const u=Math.cos(p.dir),v=Math.sin(p.dir),mx=(p.x+q.x)/2,my=(p.y+q.y)/2;
+              const transform=a=>({x:mx+u*a.z-v*a.y,y:my+v*a.z+u*a.y,z:a.x});
+              for(const mesh of faceMesh(leg,t))quads.push({...mesh,v:mesh.v.map(transform),holes:(mesh.holes||[]).map(r=>r.map(transform))});
+              continue;
+            }
             if(Math.hypot(p.x-q.x,p.y-q.y)<1e-8) continue;
             const active=q.bend===state.activeBend;
             const hit=hitIndices.includes(i);
@@ -2921,7 +2954,7 @@
         return JSON.stringify(Object.fromEntries(keys.map(k=>[k,state[k]])));
       }
       function agentBase(){
-        return JSON.stringify([state.projectId,state.projectName,window.TechnoDrawing?window.TechnoDrawing.key(state.photoDataUrl):state.photoDataUrl,snapshotForUndo(),machineLibrary(),calibrationProfiles()]);
+        return JSON.stringify([state.projectId,state.projectName,window.TechnoDrawing?window.TechnoDrawing.key(state.photoDataUrl):state.photoDataUrl,JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(snapshotForUndo())).filter(([k])=>!['activeTab','cadMode','foldPct','activeBend','machineStage','machineProgress'].includes(k)))),machineLibrary(),calibrationProfiles()]);
       }
       const agentNum=(min,max)=>v=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
       const agentOne=values=>v=>values.includes(v);
@@ -2966,7 +2999,7 @@
           }else if(key==='plate'){if(a.plate.outline)state.plate=plateWithOutline(a.plate.outline);else {agentRequire(!state.plate.outline||Object.hasOwn(a.plate,'L')&&Object.hasOwn(a.plate,'W'),'Для прямоугольной пластины задайте L и W');if(Object.hasOwn(a.plate,'L')&&Object.hasOwn(a.plate,'W')&&state.plate.outline){delete state.plate.outline;delete state.plate.flanges;}Object.assign(state.plate,a.plate);}}else {if(Object.hasOwn(a.box,'H'))delete state.box.heights;Object.assign(state.box,a.box);}
         }},
         set_panel_flanges:{rules:{items:v=>Array.isArray(v)&&v.length<=PANEL_LIMIT&&v.every(flangeShape)},run:a=>{agentRequire(state.profile==='PLATE','Требуется пластина');state.plate={...state.plate,flanges:a.items.map(f=>({...f}))};state.bendOrder=[];state.activeBend=0;state.foldPct=100;}},
-        set_face_features:{rules:{items:v=>Array.isArray(v)&&v.length<=FACE_FEATURE_LIMIT&&v.every(featureShape)},run:a=>{agentRequire(['BOX','PLATE'].includes(state.profile),'Вырезы поддерживаются на пластине или гранях короба');state.faceFeatures=a.items.map(f=>({...f}));}},
+        set_face_features:{rules:{items:v=>Array.isArray(v)&&v.length<=FACE_FEATURE_LIMIT&&v.every(featureShape)},run:a=>{agentRequire(['BOX','PLATE','CUSTOM'].includes(state.profile),'Вырезы поддерживаются на пластине, гранях короба или участках своего профиля');state.faceFeatures=a.items.map(f=>({...f}));}},
         set_custom_bends:{rules:{items:v=>Array.isArray(v)&&v.length>=1&&v.length<=12&&v.every((it,i)=>agentFields(it,{len:agentPositive,angle:agentNum(0,179),dir:agentOne([-1,1])})&&Object.keys(it).length===3&&(i!==v.length-1||it.angle===0))},run:a=>{state.profile='CUSTOM';state.faceFeatures=[];state.sketchPrimitive=null;state.custom=a.items.map(it=>({...it}));state.bendOrder=[];state.machineFlips=[];state.activeBend=0;state.machineStage=0;state.machineProgress=0;}},
         set_tolerance:{rules:{nominal:agentNum(1,500),hole:v=>Object.hasOwn(HOLE_FUNDS,v),shaft:v=>Object.hasOwn(SHAFT_FUNDS,v)},run:a=>{if('nominal'in a)state.tol.nom=a.nominal;if(a.hole)state.tol.hole=a.hole;if(a.shaft)state.tol.shaft=a.shaft;}},
         switch_view:{rules:{tab:agentOne(['bending','simulation','tolerances','taps']),cadMode:agentOne(['2d','3d'])},run:a=>{if(a.tab)state.activeTab=a.tab;if(a.cadMode)state.cadMode=a.cadMode;}},
@@ -2991,7 +3024,7 @@
         prepare_save:{rules:{},empty:true,run:(_a,context)=>{context.projectDialog='save';return 'Подготовка окна сохранения. Пользователь подтверждает имя проекта и запись.';}},
         prepare_export:{rules:{},empty:true,run:(_a,context)=>{context.projectDialog='export';return 'Подготовка окна проектов. Экспорт сохранённых проектов JSON запускается пользователем.';}},
         get_operation_card:{rules:{},empty:true,read:true,run:(_a,context)=>{const fp=agentMachine(),ops=context.machine?.operations||[];return bendOrderFor(fp).map((i,k)=>{const r=ops[k];return (k+1)+'. Гиб '+(i+1)+': '+fmt(machineAngle(fp,i))+'°, '+(machineDirection(fp,i)>=0?'↑':'↓')+', линия от края '+fmt(machineMark(fp,i))+' мм; '+(!r?'не проверено':r.hit?r.reason:r.unknown?'проверка неполная':'без перекрытий в отсчётах');}).join('\n')+(fp.kind==='box'?'\nКороб: гибы 1–2 по Y, 3–4 по X. Пространственная оболочка проверяется отдельно; реальная оснастка не подтверждена.':'');}},
-        inspect_project:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();return 'Развёртка: '+fmt(fp.flatLength)+' мм; '+fp.tool.name+'; '+(fp.breakdown||'')+(fp.flatY?' · вторая сторона '+fmt(fp.flatY)+' мм':'')+(flatFeatureMarks(fp).length?' · Вырезы от края заготовки: '+flatFeatureText(fp):'');}},
+        inspect_project:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();return 'Развёртка: '+fmt(fp.flatLength)+' мм; '+fp.tool.name+'; '+(fp.kind==='linear'?'Участки '+fp.geom.straightPaths.map(s=>fmt(s.length)).join(' / ')+' мм; гибы '+fp.angles.map((a,i)=>fmt(a,1)+'° '+(fp.dirs[i]>0?'↻':'↺')).join(', ')+'; ширина '+fmt(state.partWidth)+' мм; ':'')+(fp.breakdown||'')+(fp.flatY?' · вторая сторона '+fmt(fp.flatY)+' мм':'')+(flatFeatureMarks(fp).length?' · Вырезы от края заготовки: '+flatFeatureText(fp):'');}},
         get_marking:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();if(fp.kind==='box'&&fp.valid!==false)return 'Короб: X '+fmt(fp.cuts[2])+' / '+fmt(fp.flatLength-fp.cuts[3])+' мм; Y '+fmt(fp.cuts[0])+' / '+fmt(fp.flatY-fp.cuts[1])+' мм. Угловые вырезы уточнить. '+flatFeatureText(fp);if(fp.kind==='panel'&&fp.valid)return 'Оси гиба X/Y от рамки: '+JSON.stringify(fp.axes)+'; вырезы: '+flatFeatureText(fp);if(fp.kind==='plate'&&fp.valid!==false)return 'Без гибов. Контур: '+plateVertexText(fp.face.outline)+'; вырезы от рамки габарита: '+flatFeatureText(fp);agentLinear();return flatMarkData(fp,state.flatMarkEdge).map(v=>(v.number?'Гиб '+v.number:'Конец')+': от края '+fmt(v.distance)+' мм, цепочка '+fmt(v.chain)+' мм').join('; ');}},
         scan_trajectory:{rules:{},empty:true,read:true,scan:true,run:(_a,context)=>{const fp=computeCurrentProject();agentRequire(trajectoryCapable(fp),'Требуется допустимая деталь с гибами');const r=scanTrajectory(fp,state.thickness);context.trajectory={...r,signature:collisionSignature(fp)};return trajectoryText(r);}},
         scan_machine:{rules:{},empty:true,read:true,scan:true,run:(_a,context)=>{const fp=agentMachine(),err=machineConfigError(state.machine);agentRequire(!err,err);const r=scanMachineOrder(fp,state.thickness,state.machine,bendOrderFor(fp),state.partWidth,state.machineFlips);const text=r.hit?'Операция '+(r.stage+1)+', гиб '+(r.idx+1)+': '+r.reason+' на '+Math.round(r.f*100)+'%.':r.unknown?'Проверка неполная: опора или пространственные препятствия не подтверждены.':'Перекрытия в расчётных отсчётах не найдены.';context.machine={signature:machineSignature(fp),operations:r.operations,text:text+' Проверено положений: '+r.steps+'. Не проверены усилие, ход, перенос и препятствия вне модели.'+(flatFeatureMarks(fp).length?' Влияние вырезов не проверено.':'')};return context.machine.text;}}
@@ -3078,7 +3111,7 @@
         if(r.context.machine)machineResult=r.context.machine;
         if(actions.some(a=>['set_machine_pose','scan_machine'].includes(a.tool)))document.getElementById('machine-panel').open=true;
         journalAgent((changed?'Применено: ':'Проверено: ')+actions.map(a=>a.tool).join(', '));
-        if(changed){syncInputsFromState();document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));}renderAll();
+        if(changed){syncInputsFromState();document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||state.faceFeatures.length||['BOX','PLATE','CYL','CONE'].includes(state.profile));}renderAll();
         if(r.context.projectDialog){document.getElementById('project-name-input').value=state.projectName==='Новый проект'?'':state.projectName;renderProjectsModal();document.getElementById('projects-modal').hidden=false;}
         showToast('Агент: '+(changed?'применено':'проверено')+' '+actions.length);
         return {count:actions.length,results:r.results,changed};
@@ -3101,7 +3134,7 @@
       }
 
       function agentContract(){
-        return 'Allowed profile IDs (case-sensitive): '+PROFILES.map(p=>p.id).join(', ')+'. BOX is a four-sided 90-degree box; BOX dimensions use box:{L,W,H} for equal height, or box:{L,W,heights:[Y-,Y+,X-,X+]} for independent heights, without H. L and W are length and width, H is wall height, all in mm. Optional box.cornerInset is the offset at both ends of each wall along the base edge; do not guess it. For a new profile specify all required dimensions; never treat built-in defaults as drawing data. Format only: {"actions":[{"tool":"set_profile","args":{"profile":"BOX"}},{"tool":"set_dimensions","args":{"box":{"L":100,"W":80,"H":15}}},{"tool":"switch_view","args":{"tab":"bending","cadMode":"3d"}},{"tool":"inspect_project","args":{}}]}. For L/U/C/G/S/OMEGA set_dimensions uses segments, the complete array of leg lengths in profile order. For CUSTOM use {"tool":"set_custom_bends","args":{"items":[{"len":30,"angle":90,"dir":1},{"len":40,"angle":0,"dir":1}]}}; final angle 0, dir 1 or -1. For CYL use cyl:{D,H,angle,dType}; for CONE use cone:{D1,D2,H,dType}; dType inner/outer. Use JSON numbers. Execute in order: profile, material/sheet parameters and dimension mode when needed, dimensions, features, view, checks. PLATE: use set_dimensions plate:{L,W} for rectangle, plate:{outline:{kind:"circle",diameter:100}} for circle, or plate:{outline:{kind:"polygon",points:[{x:0,y:0},{x:80,y:0},{x:60,y:40},{x:0,y:60}]}} for a simple closed polygon. Coordinates in mm from minimum X/Y, do not repeat the first point. The edge closes automatically. For supported PLATE and BOX faces, set_face_features args.items is the complete feature list of {kind:"hole",x,y,d} or {kind:"slot",x,y,d,length,axis:"x"|"y"} with mm coordinates from the corner of the straight face (face.L/face.W). Slot length is overall length, d is width. For BOX use face bottom (default), yNeg, yPos, xNeg, xPos; wall x along the wall, y from bend tangent to edge. For straight PLATE edges use set_panel_flanges args.items:[{edge:1,height:15,angle:90,dir:1,insetStart:2,insetEnd:2}]. Edge is one-based; base dimensions are measured to bend tangents. Height uses current outer/inner mode; dir 1 up or -1 down. Insets are in mm along the edge. For flange cutouts use face:"edge1", x from the start of the flange, y from bend tangent. Do not guess feature coordinates or insets. Complex consecutive bends on a single flange outside linear profiles, arbitrary curved faces, and separate assembled parts are not supported. Current engine uses one global radius. CUSTOM does not support face cutouts. Do not claim success without local confirmation.';
+        return 'Allowed profile IDs (case-sensitive): '+PROFILES.map(p=>p.id).join(', ')+'. BOX is a four-sided 90-degree box; BOX dimensions use box:{L,W,H} for equal height, or box:{L,W,heights:[Y-,Y+,X-,X+]} for independent heights, without H. L and W are length and width, H is wall height, all in mm. Optional box.cornerInset is the offset at both ends of each wall along the base edge; do not guess it. For a new profile specify all required dimensions; never treat built-in defaults as drawing data. Format only: {"actions":[{"tool":"set_profile","args":{"profile":"BOX"}},{"tool":"set_dimensions","args":{"box":{"L":100,"W":80,"H":15}}},{"tool":"switch_view","args":{"tab":"bending","cadMode":"3d"}},{"tool":"inspect_project","args":{}}]}. For L/U/C/G/S/OMEGA set_dimensions uses segments, the complete array of leg lengths in profile order. For CUSTOM use {"tool":"set_custom_bends","args":{"items":[{"len":30,"angle":90,"dir":1},{"len":40,"angle":0,"dir":1}]}}; final angle 0, dir 1 or -1. For CYL use cyl:{D,H,angle,dType}; for CONE use cone:{D1,D2,H,dType}; dType inner/outer. Use JSON numbers. Execute in order: profile, material/sheet parameters and dimension mode when needed, dimensions, features, view, checks. PLATE: use set_dimensions plate:{L,W} for rectangle, plate:{outline:{kind:"circle",diameter:100}} for circle, or plate:{outline:{kind:"polygon",points:[{x:0,y:0},{x:80,y:0},{x:60,y:40},{x:0,y:60}]}} for a simple closed polygon. Coordinates in mm from minimum X/Y, do not repeat the first point. The edge closes automatically. For supported PLATE and BOX faces, set_face_features args.items is the complete feature list of {kind:"hole",x,y,d} or {kind:"slot",x,y,d,length,axis:"x"|"y"} with mm coordinates from the corner of the straight face (face.L/face.W). Slot length is overall length, d is width. For BOX use face bottom (default), yNeg, yPos, xNeg, xPos; wall x along the wall, y from bend tangent to edge. For straight PLATE edges use set_panel_flanges args.items:[{edge:1,height:15,angle:90,dir:1,insetStart:2,insetEnd:2}]. Edge is one-based; base dimensions are measured to bend tangents. Height uses current outer/inner mode; dir 1 up or -1 down. Insets are in mm along the edge. For flange cutouts use face:"edge1", x from the start of the flange, y from bend tangent. Do not guess feature coordinates or insets. Complex consecutive bends on a single flange outside linear profiles, arbitrary curved faces, and separate assembled parts are not supported. Current engine uses one global radius. CUSTOM supports through holes and slots on straight legs only: use explicit face:"leg1", "leg2", etc. in free-edge-to-free-edge order. X runs across transverse sheet width (same side origin on all legs), Y from the starting tangent of the selected leg along the section. Convert drawing dimensions from their actual reference points to these local coordinates; do not use overall view coordinates without conversion. Cutouts crossing bend zones, arbitrary corner notches, variable-width legs and differing radii are unsupported. Do not claim success without local confirmation.';
       }
       function agentBuildIntent(q){
         return /(?:построй|постро[еи]ть|создай|создать|настрой|настроить|сделай|внеси|добавь|сгенерируй|делай уже|давай делай)/i.test(q)&&!/(?:расскажи|объясни) как/i.test(q);
@@ -3109,7 +3142,7 @@
       function agentGeometryAction(a){return ['set_profile','set_dimensions','set_custom_bends','set_face_features','set_panel_flanges'].includes(a?.tool);}
       function agentOutcome(r){
         const fp=computeCurrentProject(),dims=state.profile==='BOX'?' · '+state.box.L+' × '+state.box.W+' · борта '+boxHeights(state.box).join('/')+' мм':state.profile==='PLATE'?' · '+(fp.face?.outline?.kind==='circle'?'Ø '+fp.L:fp.L+' × '+fp.W)+' мм':'';
-        return (r.changed?'Применено приложением: ':'Выполнено без изменения параметров: ')+state.profile+dims+' · '+(fp.kind==='empty'?'нет детали':fp.valid!==false&&Number.isFinite(fp.flatLength)?'развёртка '+fmt(fp.flatLength)+(['box','plate'].includes(fp.kind)?' × '+fmt(fp.flatY):'')+' мм · гибов '+(fp.bendCount||0)+(fp.face?' · вырезов '+flatFeatureMarks(fp).length:''):'геометрия недопустима');
+        return (r.changed?'Применено приложением: ':'Выполнено без изменения параметров: ')+state.profile+dims+' · '+(fp.kind==='empty'?'нет детали':fp.valid!==false&&Number.isFinite(fp.flatLength)?'развёртка '+fmt(fp.flatLength)+(['box','plate'].includes(fp.kind)?' × '+fmt(fp.flatY):'')+' мм · гибов '+(fp.bendCount||0)+(fp.face||fp.faces?' · вырезов '+flatFeatureMarks(fp).length:''):'геометрия недопустима');
       }
       function agentHistoryMessage(m){
         let extra=m.executionStatus?'\nСтатус приложения: '+m.executionStatus:'';
@@ -3174,7 +3207,7 @@
       }
       function agentTimeoutSeconds(cfg){return [60,120,180,300].includes(cfg.timeoutSec)?cfg.timeoutSec:120;}
       function agentHttpMessage(status){
-        const descriptions={400:'Провайдер отклонил запрос: проверьте модель и поддержку вложений',401:'API-ключ не принят',403:'Доступ к модели запрещён провайдером',404:'Модель или API URL не найдены',408:'Время ожидания на стороне провайдера истекло',429:'Лимит запросов или токенов провайдера',502:'Ошибка шлюза провайдера',503:'Модель временно недоступна',504:'Шлюз провайдера не дождался ответа'};
+        const descriptions={400:'Провайдер отклонил запрос: проверьте модель и поддержку вложений',401:'API-ключ не принят',403:'Доступ к модели запрещён провайдером',404:'Модель или API URL не найдены',408:'Время ожидания на стороне провайдера истекло',429:'Лимит запросов или токенов провайдера. Возможны квота, нагрузка или ограничение модели; попробуйте позже или выберите другую модель',502:'Ошибка шлюза провайдера',503:'Модель временно недоступна',504:'Шлюз провайдера не дождался ответа'};
         return 'HTTP '+status+' · '+(descriptions[status]||(status>=500?'Ошибка сервера провайдера':'Провайдер отклонил запрос'));
       }
       function agentSystemPrompt(cfg,kind,drawing){
@@ -3193,6 +3226,8 @@
       }
       async function sendAiMessage(userText,attachments,onAccepted) {
         const q=(userText||'').trim(), items=attachments||[], C=window.TechnoComposer,D=window.TechnoDrawing;
+        const drawingBuild=q==='Построй проект по чертежу.', rereadOnly=q==='Перечитай чертёж проекта.';
+        const requestText=drawingBuild?q+' Trace every leg from free edge to free edge using the section view; reconcile overall and chain dimensions and hole coordinates with the main view. If any required geometry is missing or unsupported, state it and do not pretend the complete project is built. Return executable actions when all required information is available. Use inspect_project after geometry, then report only locally confirmed results.':rereadOnly?q+' Read the original drawing again; update drawing memory only. Do not return project-changing actions.':q;
         if(!state.aiEnabled||!q)return false;
         if(state.aiMessages.some(m=>m.pending)){showToast('Дождитесь ответа агента');return false;}
         if(!aiConfig.apiKey||!aiConfig.model){showToast('Укажите API-ключ и модель');return false;}
@@ -3212,14 +3247,14 @@
           let resp,replyText;
           if(cfg.provider==='gemini'){
             const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
-            const parts=C.geminiParts(q,items,drawing.photo);
+            const parts=C.geminiParts(requestText,items,drawing.photo);
             resp=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:sysPrompt}]},contents:geminiHistory(history,parts)})});
             if(!resp.ok)throw Error(agentHttpMessage(resp.status));
             const data=await resp.json();
             replyText=data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\n');
           }else{
             const url=aiApiUrl(cfg.endpoint,'chat/completions');
-            resp=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:sysPrompt}].concat(history,[{role:'user',content:C.openAiContent(q,items,drawing.photo)}])})});
+            resp=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:sysPrompt}].concat(history,[{role:'user',content:C.openAiContent(requestText,items,drawing.photo)}])})});
             if(!resp.ok)throw Error(agentHttpMessage(resp.status));
             const data=await resp.json();
             replyText=data.choices?.[0]?.message?.content;
@@ -3230,11 +3265,11 @@
           if(projectContext&&D.key(state.photoDataUrl)!==drawing.key){state.aiMessages[userIdx].failed=true;state.aiMessages[pendingIdx]={role:'assistant',text:'Чертёж изменился во время запроса. Повторите команду.',failed:true};renderAiMessages();return false;}
           const parsed=projectContext?D.parseResponse(replyText,drawing):{reply:replyText,memory:null};replyText=parsed.reply||'Чертёж прочитан. Проверьте распознанные данные в памяти чертежа.';
           if(parsed.memory){state.drawingMemory=parsed.memory;persistDrawingMemory();renderAll();}
-          let actions=projectContext?extractActionsFromText(replyText):null;
+          let actions=projectContext&&!rereadOnly?extractActionsFromText(replyText):null;
           let buildError='';
           if(buildIntent&&actions?.some(agentGeometryAction)){
             const selected=actions.filter(a=>a?.tool==='set_profile').at(-1)?.args?.profile;
-            if(selected&&selected!==state.profile){
+            if(selected&&(selected!==state.profile||drawingBuild)){
               const dimActions=actions.filter(a=>a?.tool==='set_dimensions'),profile=PROFILES.find(p=>p.id===selected);
               if(['BOX','PLATE','CYL','CONE'].includes(selected)){
                 const key=selected.toLowerCase(),fields=selected==='BOX'?['L','W','H']:selected==='PLATE'?['L','W']:selected==='CYL'?['D','H']:['D1','D2','H'];
@@ -3250,15 +3285,21 @@
               const read=actions.findIndex(a=>AGENT_ACTIONS[a?.tool]?.read);
               actions.splice(read<0?actions.length:read,0,{tool:'switch_view',args:{tab:'bending',cadMode:'3d'}});
             }
+            if(drawingBuild&&!buildError&&!actions.some(a=>a?.tool==='set_fold')&&actions.length<20){
+              const read=actions.findIndex(a=>AGENT_ACTIONS[a?.tool]?.read);
+              actions.splice(read<0?actions.length:read,0,{tool:'set_fold',args:{percent:100}});
+            }
+            if(!buildError&&!actions.some(a=>a?.tool==='inspect_project')&&actions.length<20)actions.push({tool:'inspect_project',args:{}});
+            if(drawingBuild&&!buildError&&!actions.some(a=>['set_dimensions','set_custom_bends'].includes(a?.tool)))buildError='Для построения нужны подтверждённые размеры детали, а не только смена профиля.';
           }
           const overallUndo=snapshotForUndo();let firstResult=null;
           const msg=state.aiMessages[pendingIdx]={role:'assistant',text:(projectContext&&actions?replyText.replace(/\x60\x60\x60(?:json)?\s*[\s\S]*?\x60\x60\x60/gi,'').trim():replyText)||'Команды готовы к применению.',actions,base:requestSnapshot};
           if(actions&&projectContext){
             const validation=buildError?{error:buildError}:agentPreview(msg);
-            if(validation.error){msg.executionStatus='Не выполнено: '+validation.error;if(buildError){msg.actions=null;msg.retryPrompt=q;}}
+            if(validation.error){msg.executionStatus='Не выполнено: '+validation.error;msg.text='Приложение отклонило предложенный пакет. Проект не изменён.';if(buildError){msg.actions=null;msg.retryPrompt=q;}}
             else if(sameAgentConfig(cfg)&&state.aiEnabled&&agentBase()===requestSnapshot&&(cfg.applyMode==='auto'||agentReadOnly(actions))){
               const r=applyAgentActions(actions,false,requestSnapshot);
-              if(r){firstResult=r;msg.actions=null;msg.results=r.results;msg.executionStatus=agentOutcome(r);}
+              if(r){firstResult=r;msg.actions=null;msg.results=r.results;msg.executionStatus=agentOutcome(r);if(drawingBuild)msg.executionStatus+=' · соответствие исходному чертежу требует проверки распознанных размеров';}
               else msg.executionStatus='Не выполнено: приложение отклонило действия.';
             }else msg.executionStatus='Не применено: ожидает подтверждения пользователя.';
           }else if(buildIntent){
@@ -3339,6 +3380,7 @@
         let items;try{items=sketchPointsToItems(next);}catch(e){showToast(e.message);return false;}
         const fp=computeLinearBending(items.map(i=>i.len),items.slice(0,-1).map(i=>i.angle),items.slice(0,-1).map(i=>i.dir),Number(state.thickness),Number(state.radius),effectiveK(state),state.dimMode);
         if(!fp.valid){showToast(fp.invalidReason);return false;}
+        if(!linearWithFaces(fp,state.faceFeatures,Number(state.partWidth)).valid){showToast('Размер пересекает вырез или зону гиба');return false;}
         sketchSync();rememberSketch();state.profile='CUSTOM';state.custom=items;sketchEditor.points=[];sketchChanged();persistWorkspace();return true;
       }
       function editCadDimension(kind,index,raw){
@@ -3352,6 +3394,7 @@
         if(kind==='length')lengths[index]=value;else angles[index]=value;
         const candidate=computeLinearBending(lengths,angles,dirs,Number(state.thickness),Number(state.radius),effectiveK(state),state.dimMode);
         if(!candidate.valid){showToast(candidate.invalidReason);return false;}
+        if(state.profile==='CUSTOM'&&!linearWithFaces(candidate,state.faceFeatures,Number(state.partWidth)).valid){showToast('Размер пересекает вырез или зону гиба');return false;}
         sketchSync();rememberSketch();
         if(kind==='angle'||state.profile==='CUSTOM'){
           state.profile='CUSTOM';state.custom=lengths.map((len,i)=>({len,angle:angles[i]||0,dir:dirs[i]||1}));
@@ -3440,14 +3483,14 @@
       }
       function renderFacePanel(fp){
         const panel=document.getElementById('face-features');if(!panel)return;
-        panel.hidden=!['BOX','PLATE'].includes(state.profile);
+        panel.hidden=!['BOX','PLATE','CUSTOM'].includes(state.profile)||fp.kind==='empty';
         if(faceEditorOwner!==state||faceEditorProfile!==state.profile||faceEditorItems!==state.faceFeatures){faceEditorOwner=state;faceEditorProfile=state.profile;faceEditorItems=state.faceFeatures;resetFaceEditor();}
         if(panel.hidden)return;
         const items=Array.isArray(state.faceFeatures)?state.faceFeatures:null;
         document.getElementById('face-count').textContent=String(items?.length||0);
-        const target=document.getElementById('face-target'),multi=state.profile==='BOX'||fp.kind==='panel';
+        const target=document.getElementById('face-target'),multi=state.profile==='BOX'||fp.kind==='panel'||state.profile==='CUSTOM';
         document.getElementById('face-target-wrap').hidden=!multi;
-        if(multi){const prev=target.value,names=state.profile==='BOX'?['bottom',...BOX_FACES]:['bottom',...(Array.isArray(state.plate.flanges)?state.plate.flanges.filter(flangeShape):[]).map(f=>edgeFaceName(f.edge))];target.innerHTML=names.map(n=>'<option value="'+n+'">'+faceLabel(n)+'</option>').join('');target.value=names.includes(prev)?prev:'bottom';}
+        if(multi){const prev=target.value,names=state.profile==='CUSTOM'?Object.keys(fp.faces||{}):state.profile==='BOX'?['bottom',...BOX_FACES]:['bottom',...(Array.isArray(state.plate.flanges)?state.plate.flanges.filter(flangeShape):[]).map(f=>edgeFaceName(f.edge))];target.innerHTML=names.map(n=>'<option value="'+n+'">'+faceLabel(n)+'</option>').join('');target.value=names.includes(prev)?prev:(names[0]||'bottom');}
         const name=multi?target.value:'bottom',face=fp.faces?.[name];
         document.getElementById('face-basis').textContent=face?'X вдоль грани, Y от '+(name==='bottom'?(face.outline?.kind&&face.outline.kind!=='rect'?'рамки габарита':'угла прямой зоны'):'касательной гиба')+' · '+fmt(face.L)+' × '+fmt(face.W)+' мм':'Сначала задайте размеры';
         document.getElementById('face-status').textContent=(fp.valid===false?fp.invalidReason:'')||'Вырезы сквозные. Зазоры под резку и прочность не проверяются.';
@@ -3466,7 +3509,7 @@
           if(!Array.isArray(state.faceFeatures)){showToast('Исправьте список вырезов');return;}
           const value=k=>{const v=String(document.getElementById('face-'+k).value).trim();return v?Number(v):NaN;};
           const kind=document.getElementById('face-kind').value,f={kind,x:value('x'),y:value('y'),d:value('d')};
-          const target=document.getElementById('face-target').value;if((state.profile==='BOX'||state.plate.flanges?.length&&state.profile==='PLATE')&&target!=='bottom')f.face=target;
+          const target=document.getElementById('face-target').value;if((state.profile==='BOX'||state.profile==='CUSTOM'||state.plate.flanges?.length&&state.profile==='PLATE')&&target!=='bottom')f.face=target;
           if(kind==='slot'){f.length=value('length');f.axis=document.getElementById('face-axis').value;}
           const next=state.faceFeatures.slice();if(faceEditIndex>=0&&faceEditIndex<next.length)next[faceEditIndex]=f;else next.push(f);
           commitFaceFeatures(next);
@@ -3494,6 +3537,18 @@
         const error=plate.flanges?.length?computePanel(plate,state.faceFeatures,Number(state.thickness),Number(state.radius),effectiveK(state),state.dimMode).invalidReason:plateFace(plate,state.faceFeatures).error;if(error){showToast(error);return false;}
         sketchSync();rememberSketch();state.plate=plate;sketchChanged();persistWorkspace();return true;
       }
+      function setCadExpanded(expanded){
+        const card=document.querySelector('.cad-primary');
+        if(!card)return false;
+        const was=card.classList.contains('cad-expanded');
+        card.classList.toggle('cad-expanded',expanded);
+        for(const id of ['sketch-expand','cad-viewport-toggle']){
+          const b=document.getElementById(id);
+          if(b){b.setAttribute('aria-label',expanded?'Выйти из полноэкранного режима':'Увеличить рабочее поле');b.title=expanded?'Выйти из полноэкранного режима':'Увеличить поле';b.textContent=expanded?(id==='cad-viewport-toggle'?'✕ Выйти':'✕'):'⛶';}
+        }
+        return was!==expanded;
+      }
+      window.technoCloseCad=()=>{const card=document.querySelector('.cad-primary');if(!card?.classList.contains('cad-expanded'))return false;setCadExpanded(false);renderAll();return true;};
       function bindSketchEvents(){
         const wrap=document.getElementById('section-preview'),card=document.querySelector('.cad-primary');
         document.querySelectorAll('[data-sketch-tool]').forEach(b=>b.addEventListener('click',()=>selectSketchTool(b.dataset.sketchTool)));
@@ -3507,9 +3562,10 @@
           sketchSync();if(!window.confirm('Очистить геометрию? Материал, K-фактор и фото чертежа останутся.'))return;
           rememberSketch();clearSketchGeometry();sketchEditor.tool='select';sketchChanged();
         });
-        document.getElementById('sketch-expand').addEventListener('click',function(){
-          const expanded=card.classList.toggle('cad-expanded');this.setAttribute('aria-label',expanded?'Свернуть рабочее поле':'Увеличить рабочее поле');
-        });
+        const toggleViewport=()=>{setCadExpanded(!card.classList.contains('cad-expanded'));renderAll();};
+        document.getElementById('sketch-expand').addEventListener('click',toggleViewport);
+        document.getElementById('cad-viewport-toggle').addEventListener('click',toggleViewport);
+        document.addEventListener('keydown',e=>{if(e.key==='Escape'&&window.technoCloseCad())e.preventDefault();});
         let drag=null;
         wrap.addEventListener('pointerdown',e=>{
           if(e.button!==0||!e.isPrimary)return;
@@ -3674,7 +3730,7 @@
       function agentResultHtml(results){return Array.isArray(results)?results.map(r=>'<div class="tool-call-badge">'+escapeHtml(r.text)+'</div>').join(''):'';}
       function renderAgentText(value){
         return escapeHtml(value).split('\n').map(line=>{
-          const normalized=line.replace(/\$([^$\n]+)\$/g,(all,formula)=>!/(?:\\pm|\\times|\^\{|_\{)/.test(formula)?all:formula.replace(/\\pm\s*/g,' ± ').replace(/\\times\s*/g,' × ').replace(/\^\{([+-]?[0-9.]+)\}_\{([+-]?[0-9.]+)\}/g,' ($1 / $2)'));
+          const normalized=line.replace(/\$([^$\n]+)\$/g,(all,formula)=>!/(?:\\pm|\\times|\\varnothing|\\circ|\^\{|_\{)/.test(formula)?all:formula.replace(/\\varnothing\s*/g,'Ø').replace(/\^?\\circ/g,'°').replace(/\\pm\s*/g,' ± ').replace(/\\times\s*/g,' × ').replace(/\^\{([+-]?[0-9.]+)\}_\{([+-]?[0-9.]+)\}/g,' ($1 / $2)'));
           const heading=normalized.match(/^#{1,6}\s+(.+)$/);
           if(heading)return '<strong>'+heading[1].replace(/\*\*/g,'')+'</strong>';
           return normalized.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>');
@@ -3722,6 +3778,7 @@
 
       function renderAll() {
         if (!['2d','3d'].includes(state.cadMode)) state.cadMode = '3d';
+        if(state.activeTab!=='bending'&&document.querySelector('.cad-primary')?.classList.contains('cad-expanded'))setCadExpanded(false);
         // Tabs
         document.getElementById('view-bending').hidden = state.activeTab !== 'bending';
         document.getElementById('view-simulation').hidden = state.activeTab !== 'simulation';
@@ -4048,7 +4105,7 @@
                 state.aiDrawerOpen = !wasBending || !state.aiDrawerOpen;
               }
             } else {
-              state.activeTab = nav;state.aiDrawerOpen=false;document.querySelector('.cad-primary').classList.remove('cad-expanded');
+              state.activeTab = nav;state.aiDrawerOpen=false;setCadExpanded(false);
             }
             renderAll();
           });
@@ -4095,11 +4152,11 @@
         bindFaceEvents();
         document.getElementById('simulation-back').addEventListener('click',()=>{state.activeTab='bending';state.cadMode='2d';renderAll();});
         document.getElementById('simulation-3d').addEventListener('click',()=>{state.activeTab='bending';state.cadMode='3d';renderAll();});
-        document.getElementById('open-simulation').addEventListener('click',()=>{document.querySelector('.cad-primary').classList.remove('cad-expanded');state.activeTab='simulation';state.aiDrawerOpen=false;document.getElementById('machine-panel').open=true;renderAll();});
+        document.getElementById('open-simulation').addEventListener('click',()=>{setCadExpanded(false);state.activeTab='simulation';state.aiDrawerOpen=false;document.getElementById('machine-panel').open=true;renderAll();});
         // 2D / 3D tabs
         document.querySelectorAll('[data-cadmode]').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            sketchEditor.tool='select';sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;document.getElementById('cad-forms').open=false;document.querySelector('.cad-primary').classList.remove('cad-expanded');state.cadMode = btn.getAttribute('data-cadmode');
+            sketchEditor.tool='select';sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;document.getElementById('cad-forms').open=false;setCadExpanded(false);state.cadMode = btn.getAttribute('data-cadmode');
             renderAll();
           });
         });
@@ -4502,7 +4559,7 @@
         document.getElementById('send-photo-ai-btn').addEventListener('click', function () {
           state.aiEnabled = true; state.aiDrawerOpen = true;
           renderAll();
-          if(composer)composer.stagePrompt('Перечитай чертёж проекта, определи профиль, толщину, радиус и размеры.');
+          if(composer)void composer.runPrompt('Перечитай чертёж проекта.');
         });
 
         // Tolerances & Taps
@@ -4596,13 +4653,13 @@
           if(state!==requestProject)return false;
           return sendAiMessage(text,files,onAccepted);
         }});
-        document.querySelectorAll('[data-aiprompt]').forEach(function(b){b.addEventListener('click',()=>composer.stagePrompt(b.getAttribute('data-aiprompt')));});
+        aiField('ai-reread-drawing').addEventListener('click',()=>{if(!state.photoDataUrl){showToast('Сначала загрузите чертёж проекта');return;}void composer.runPrompt('Перечитай чертёж проекта.');});
         function buildDrawing3D(){
           if(!state.photoDataUrl){showToast('Сначала загрузите чертёж проекта');return;}
           state.aiEnabled=true;state.aiDrawerOpen=true;state.activeTab='bending';renderAll();
           if(aiConfig.contextMode==='chat'){showToast('Для построения выберите контекст Авто или Проект');return;}
           if(aiConfig.applyMode==='analysis'){showToast('Для построения выберите режим с подтверждением или авто-правку');return;}
-          void composer.runPrompt('Построй параметрическую 3D-модель текущего проекта по сохранённому чертежу. Используй память или прочитай фото. Выбери PLATE для плоской прямоугольной, круглой или многоугольной детали, BOX для короба с четырьмя бортами одинаковой или разной высоты либо подходящий иной профиль. Задай достоверные размеры, режим размеров, толщину, радиус и материал. Для пластины, дна и бортов короба используй set_face_features для однозначно распознанных сквозных отверстий и пазов с координатами от угла прямой зоны; не угадывай положение. Явно перечисли не поддержанные элементы и недостающие размеры. Если геометрия определена, верни фактический пакет команд, открой 3D и проверь расчёт развёртки. Не подменяй построение описанием.');
+          void composer.runPrompt('Построй проект по чертежу.');
         }
         aiField('ai-build-drawing').addEventListener('click',buildDrawing3D);
         aiField('photo-build-3d').addEventListener('click',buildDrawing3D);
