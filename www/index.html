@@ -1253,7 +1253,7 @@
           cone: { D1: 140, D2: 70, H: 100, dType:'outer' },
           custom: [], sketchPrimitive:null,
           tools: DEFAULT_TOOLS.map(function (t) { return Object.assign({}, t); }),
-          photoDataUrl: '',
+          photoDataUrl: '', photoRef:null,
           drawingMemory: null,
           tol: { nom: 25, hole: 'H7', shaft: 'g6' },
           tapTab: 'metric',
@@ -3255,7 +3255,7 @@
       }
       function agentTimeoutSeconds(cfg){return [60,120,180,300].includes(cfg.timeoutSec)?cfg.timeoutSec:120;}
       function agentHttpMessage(status){
-        const descriptions={400:'Провайдер отклонил запрос: проверьте модель и поддержку вложений',401:'API-ключ не принят',403:'Доступ к модели запрещён провайдером',404:'Модель или API URL не найдены',408:'Время ожидания на стороне провайдера истекло',429:'Лимит запросов или токенов провайдера. Возможны квота, нагрузка или ограничение модели; попробуйте позже или выберите другую модель',502:'Ошибка шлюза провайдера',503:'Модель временно недоступна',504:'Шлюз провайдера не дождался ответа'};
+        const descriptions={400:'Провайдер отклонил запрос: проверьте модель и поддержку вложений',401:'API-ключ не принят',403:'Доступ к модели запрещён провайдером',404:'Модель или API URL не найдены',408:'Время ожидания на стороне провайдера истекло',413:'Провайдер не принимает файл такого размера. Оригинал сохранён; используйте модель с большим лимитом изображений или загрузите отдельный исходный фрагмент',429:'Лимит запросов или токенов провайдера. Возможны квота, нагрузка или ограничение модели; попробуйте позже или выберите другую модель',502:'Ошибка шлюза провайдера',503:'Модель временно недоступна',504:'Шлюз провайдера не дождался ответа'};
         return 'HTTP '+status+' · '+(descriptions[status]||(status>=500?'Ошибка сервера провайдера':'Провайдер отклонил запрос'));
       }
       function agentSystemPrompt(cfg,kind,drawing){
@@ -3950,8 +3950,8 @@
         const memory=window.TechnoDrawing.memoryFor(state);
         document.getElementById('drawing-memory-details').hidden=!memory;
         document.getElementById('drawing-memory-text').textContent=memory?window.TechnoDrawing.displayMemory(memory):'';
-        document.getElementById('drawing-photo-info').textContent=state.photoDataUrl?Math.round(state.photoDataUrl.length*0.75/1024)+' КБ · '+(memory?'память ИИ сохранена':'ожидает распознавания'):'';
-        document.getElementById('ai-drawing-status').textContent=state.photoDataUrl?(memory?'Чертёж: память ИИ':'Чертёж: прочитается при запросе'):'Чертёж не загружен';
+        document.getElementById('drawing-photo-info').textContent=state.photoDataUrl?Math.round(state.photoDataUrl.length*0.75/1024)+' КБ · '+(state.photoRef?'оригинал · ':'')+(memory?'память ИИ сохранена':'ожидает распознавания'):'';
+        document.getElementById('ai-drawing-status').textContent=state.photoDataUrl?(memory?'Чертёж: память ИИ':'Чертёж: прочитается при запросе'):(state.photoRef?'Оригинал недоступен · загрузите снова':'Чертёж не загружен');
         // AI live context strip
         document.getElementById('ai-context-strip').textContent =
           pDef.label + ' · t=' + state.thickness + ' · R=' + state.radius + ' · L=' + fmt(fp.flatLength) + ' мм' + (state.photoDataUrl ? ' · Фото ✓' : '');
@@ -3971,7 +3971,7 @@
       }
       function workspaceSnapshot(current){
         const {undoSnapshot,undoBase,...rest}=current;
-        return {...rest,aiMessages:durableMessages(current.aiMessages)};
+        return window.TechnoDrawing.snapshotPhoto({...rest,aiMessages:durableMessages(current.aiMessages)});
       }
       function restoreWorkspace(){
         try{
@@ -4026,7 +4026,8 @@
           ids.add(p.id);walk(p);
           if(!PROFILES.some(x=>x.id===p.state.profile))throw Error('Неизвестная форма');
           const photo=p.state.photoDataUrl;
-          if(photo!==undefined&&photo!==''&&(typeof photo!=='string'||photo.length>1200000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)))throw Error('Некорректное фото');
+          if(p.state.photoRef!=null)throw Error('В резервной копии должен быть сам оригинал чертежа');
+          if(photo!==undefined&&photo!==''&&!window.TechnoComposer.imageMime(photo))throw Error('Некорректное фото');
           for(const key of ['custom','tools','faceFeatures','aiMessages','agentJournal','bendOrder','machineFlips']){
             if(p.state[key]!==undefined&&!Array.isArray(p.state[key]))throw Error('Некорректный список проекта');
           }
@@ -4043,7 +4044,7 @@
       function persistDrawingMemory(){
         if(!state.projectId||!state.drawingMemory)return;
         const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
-        if(entry&&window.TechnoDrawing.key(entry.state.photoDataUrl)===state.drawingMemory.photoKey){entry.state.drawingMemory=state.drawingMemory;saveProjects(list);}
+        if(entry&&window.TechnoDrawing.photoKey(entry.state)===state.drawingMemory.photoKey){entry.state.drawingMemory=state.drawingMemory;saveProjects(list);}
       }
       function renderProjectsModal() {
         const list = loadProjects();
@@ -4054,7 +4055,7 @@
           return;
         }
         wrap.innerHTML = list.map(function (p) {
-          return '<div class="tool-item"><div><strong>' + escapeHtml(p.name) + '</strong><div class="muted" style="font-size:11px;">' + escapeHtml(p.date) + ' · ' + escapeHtml(p.state.profile) + (p.state.photoDataUrl ? ' · Фото' : '') + '</div></div>' +
+          return '<div class="tool-item"><div><strong>' + escapeHtml(p.name) + '</strong><div class="muted" style="font-size:11px;">' + escapeHtml(p.date) + ' · ' + escapeHtml(p.state.profile) + ((p.state.photoDataUrl||p.state.photoRef) ? ' · Фото' : '') + '</div></div>' +
             '<div class="row-gap"><button type="button" class="btn btn-primary" data-loadproj="' + escapeHtml(p.id) + '" style="min-height:28px;">Открыть</button>' +
             '<button type="button" class="btn btn-danger" data-delproj="' + escapeHtml(p.id) + '" style="min-height:28px;">✕</button></div></div>';
         }).join('');
@@ -4575,27 +4576,22 @@
           renderAll();
         });
 
-        // Persistent drawing, resolution-aware compression.
-        let photoGeneration=0;
+        // Keep uploaded files byte-for-byte; no canvas, recompression or resizing.
+        let photoGeneration=0,projectOpenGeneration=0;
         document.getElementById('photo-file-input').addEventListener('change',async function(e){
           const file=e.target.files?.[0];e.target.value='';if(!file)return;
           const target=state,gen=++photoGeneration;
-          if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>25*1024*1024){showToast('Выберите JPEG, PNG или WebP до 25 МБ');return;}
+          if(file.size>window.TechnoComposer.MAX_IMAGE){showToast('Оригинал превышает 25 МБ; файл не изменён.');return;}
           const url=URL.createObjectURL(file);
           try{
             const img=new Image();await new Promise((ok,bad)=>{img.onload=ok;img.onerror=()=>bad(Error('Не удалось прочитать фото'));img.src=url;});
-            if(!img.width||!img.height||img.width*img.height>64000000)throw Error('Слишком большое изображение');
-            const c=document.createElement('canvas');let scale=Math.min(1,2200/Math.max(img.width,img.height)),quality=0.88,data='';
-            for(let attempt=0;attempt<7;attempt++){
-              c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
-              const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
-              data=c.toDataURL('image/jpeg',quality);
-              if(data.length<=window.TechnoDrawing.MAX_PHOTO_LENGTH)break;
-              if(quality>0.72)quality-=0.06;else scale*=0.85;
-            }
-            if(data.length>window.TechnoDrawing.MAX_PHOTO_LENGTH||!data.startsWith('data:image/jpeg;base64,'))throw Error('Не удалось сжать чертёж до лимита');
+            if(!img.width||!img.height||img.width*img.height>64000000)throw Error('Изображение превышает 64 млн пикселей; файл не изменён.');
+            const D=window.TechnoDrawing,data=await window.TechnoComposer.readOriginal(file,FileReader);
             if(state!==target||gen!==photoGeneration)return;
-            window.TechnoDrawing.replacePhoto(state,data);renderAll();showToast('Чертёж загружен. Сохраните проект.');
+            const ref=await D.storeOriginal(window.indexedDB,data);
+            if(state!==target||gen!==photoGeneration)return;
+            D.replacePhoto(state,data,ref);renderAll();
+            if(persistWorkspace())showToast('Оригинал чертежа сохранён без сжатия');
           }catch(err){showToast(err.message||'Не удалось загрузить чертёж');}
           finally{URL.revokeObjectURL(url);}
         });
@@ -4608,7 +4604,7 @@
         document.getElementById('clear-photo-btn').addEventListener('click', function () {
           if(!window.confirm('Удалить постоянный чертёж из проекта?'))return;
           photoGeneration++;window.TechnoDrawing.replacePhoto(state,'');
-          renderAll();
+          renderAll();persistWorkspace();
         });
         document.getElementById('send-photo-ai-btn').addEventListener('click', function () {
           state.aiEnabled = true; state.aiDrawerOpen = true;
@@ -4722,7 +4718,7 @@
           if(state.aiMessages.some(m=>m.pending)){showToast('Сначала дождитесь ответа агента');return;}
           if(!state.aiMessages.length||!window.confirm('Очистить переписку? Чертёж, память ИИ и расчёты останутся.'))return;
           const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
-          if(entry){entry.state.aiMessages=[];const m=window.TechnoDrawing.memoryFor(state);if(m&&window.TechnoDrawing.key(entry.state.photoDataUrl)===m.photoKey)entry.state.drawingMemory=m;if(!saveProjects(list))return;}
+          if(entry){entry.state.aiMessages=[];const m=window.TechnoDrawing.memoryFor(state);if(m&&window.TechnoDrawing.photoKey(entry.state)===m.photoKey)entry.state.drawingMemory=m;if(!saveProjects(list))return;}
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
         });
         document.getElementById('ai-messages').addEventListener('click', function (e) {
@@ -4785,14 +4781,19 @@
           renderAll();
           showToast('Проект «' + name + '» сохранён');
         });
-        document.getElementById('projects-list').addEventListener('click', function (e) {
+        document.getElementById('projects-list').addEventListener('click', async function (e) {
           const lb = e.target.closest('[data-loadproj]');
           if (lb) {
             persistWorkspace(true);
             const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
             if (found) {
+              const current=state,gen=++projectOpenGeneration;
+              const next=restoreProject(found.state);
+              try{await window.TechnoDrawing.hydratePhoto(next,window.indexedDB);}
+              catch(err){showToast(err.message+' · проект не открыт');return;}
+              if(current!==state||gen!==projectOpenGeneration)return;
               if(composer)composer.cancelVoice();
-              cancelAiRequest();state = restoreProject(found.state);state.projectId=found.id;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));
+              cancelAiRequest();state=next;state.projectId=found.id;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));
               if(composer)composer.resetProject(state.aiDraft);
               syncInputsFromState();
               renderAll();
@@ -4808,26 +4809,30 @@
             if(saveProjects(next)){if(state.projectId===db.getAttribute('data-delproj')){state.projectId=null;persistWorkspace();}renderProjectsModal();}
           }
         });
-        document.getElementById('export-json-btn').addEventListener('click', function () {
-          const blob = new Blob([JSON.stringify(loadProjects(), null, 2)], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = 'tehnolog-ceh-projects.json';
-          a.click();
+        document.getElementById('export-json-btn').addEventListener('click', async function () {
+          try{
+            const list=loadProjects();
+            for(const entry of list){await window.TechnoDrawing.hydratePhoto(entry.state,window.indexedDB);delete entry.state.photoRef;}
+            const blob=new Blob([JSON.stringify(list)],{type:'application/json'});
+            if(blob.size>100*1024*1024)throw Error('Резервная копия больше 100 МБ; экспорт не выполнен.');
+            const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tehnolog-ceh-projects.json';a.click();
+            setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+          }catch(err){showToast(err.message||'Не удалось экспортировать оригиналы');}
         });
         document.getElementById('import-json-input').addEventListener('change', function (e) {
           const f = e.target.files && e.target.files[0];
           if (!f) return;
-          if(f.size>20*1024*1024){showToast('Файл слишком большой');e.target.value='';return;}
+          if(f.size>100*1024*1024){showToast('Файл слишком большой');e.target.value='';return;}
           const r = new FileReader();
-          r.onload = function () {
+          r.onload = async function () {
             try {
               const arr = validateProjectImport(JSON.parse(r.result));
               if(loadProjects().length&&!window.confirm('Заменить сохранённые проекты импортированным списком? Сначала рекомендуется экспортировать текущие проекты.'))return;
+              for(const entry of arr){if(entry.state.photoDataUrl){entry.state.photoRef=await window.TechnoDrawing.storeOriginal(window.indexedDB,entry.state.photoDataUrl);entry.state.photoDataUrl='';}}
               if(!saveProjects(arr))return;
               renderProjectsModal();
               showToast('Загружено проектов: ' + arr.length);
-            } catch (err) { showToast('Неверный формат JSON'); }
+            } catch (err) { showToast(err.message||'Неверный формат JSON'); }
           };
           r.readAsText(f);
           e.target.value = '';
@@ -4843,6 +4848,7 @@
       async function init() {
         try {
           state=restoreWorkspace()||state;
+          try{await window.TechnoDrawing.hydratePhoto(state,window.indexedDB);}catch(err){showToast(err.message+' · загрузите чертёж заново');}
           // Populate ISO 286 selects
           document.getElementById('tol-hole').innerHTML = Object.keys(HOLE_FUNDS).map(function (k) {
             return '<option value="' + k + '"' + (k === state.tol.hole ? ' selected' : '') + '>' + k + '</option>';
