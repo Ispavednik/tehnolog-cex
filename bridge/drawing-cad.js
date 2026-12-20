@@ -87,7 +87,7 @@ function compilePath(path,plan){
   return out;
 }
 function buildCandidate(candidate,context){
-  if(!context||!validHash(context.photoSha256)||!finite(context.k)||context.k<0||context.k>.5||!text(context.kSource))fail('Local K and original image digest required');
+  if(!context||!validHash(context.photoSha256)||!(finite(context.k)&&context.k>=0&&context.k<=.8||Array.isArray(context.k)&&context.k.length<=12&&context.k.every(v=>finite(v)&&v>=0&&v<=.8))||!text(context.kSource))fail('Local K and original image digest required');
   if(!exact(candidate,['schema','photoSha256','sectionId','material','thickness','straights','bends','blank','provenance','missing','unsupported'])||
      candidate.schema!=='slesar.sheet-candidate/1'||candidate.photoSha256!==context.photoSha256)fail('Candidate schema or image mismatch');
   if(!['steel','stainless','aluminum','unknown'].includes(candidate.material)||!(candidate.sectionId===null||text(candidate.sectionId,80))||
