@@ -140,3 +140,17 @@ test('reference-only partial blank cannot be accepted as the complete bracket',(
  const outer=[{u:0,v:0},{u:90,v:0},{u:90,v:55},{u:0,v:55}];
  assert.throws(()=>CAD.prepare({outer,holes:[]},spec),e=>e.message.includes('90.00')&&e.message.includes('195.86'));
 });
+
+test('dimensioned four-bend bracket: thickness 1.5 is not the 4 mm hole margin',()=>{
+ const P=(op,u,v)=>({op,u,v}),end={zone:8,at:'end',offset:0};
+ const c={schema:'slesar.sheet-candidate/1',photoSha256:hash,sectionId:null,material:'steel',thickness:1.5,
+  straights:[7,18.5,41,11.6,17],bends:[-1,1,1,-1].map(dir=>({radius:1.5,angle:90,dir})),
+  blank:{outer:[P('M',0,0),P('L',end,0),P('L',end,26),P('L',0,26),{op:'Z'}],
+   holes:[5,21].flatMap(v=>[{kind:'circle',u:4,v,diameter:2.7},{kind:'circle',u:{...end,offset:-7},v,diameter:2.7}])},
+  provenance:[{field:'thickness',kind:'drawing',source:'1.5 sheet designation, also section thickness (reference)'},{field:'blank.outer',kind:'drawing',source:'rectangular flat pattern 26 x 108.3'}],missing:[],unsupported:[]};
+ const r=B.buildCandidate(c,ctx),p=r.prepared.plan;
+ assert.equal(p.t,1.5);assert.equal(r.summary.bendCount,4);assert.equal(r.summary.cutoutCount,4);
+ assert.equal(r.summary.flatWidth,26);assert.ok(Math.abs(r.summary.flatLength-108.3)<.01);
+ assert.ok(CAD.buildMesh(r.prepared,[1,1,1,1]).triangles.length>0);
+ assert.equal(r.manufacturingVerified,false);
+});

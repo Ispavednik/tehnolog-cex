@@ -46,3 +46,9 @@ assert(regions.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=2000&&r.y+r.h<=1500));
 const hi=C.openAiContent('Построй',[],{dataUrl:photo},true);
 assert.deepEqual(hi[1].image_url,{url:photo,detail:'high'});
 assert.equal(C.openAiContent('Привет',[],{dataUrl:photo})[1].image_url.detail,undefined);
+
+// Confirming a document must give the user an explicit route to the saved CAD,
+// without silently replacing the manual calculator's profile.
+assert.match(html,/id="open-saved-cad"/);
+assert.match(html,/function openSavedCad\(/);
+assert.match(html,/persistWorkspace\(true\).*?\n[\s\S]{0,900}openSavedCad\(\)/);

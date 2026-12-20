@@ -86,6 +86,20 @@ function candidate(hash){
  assert.equal(await p.locator('[data-save-cad]').count(),2);
  assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5},{gem:true,count:2}]);
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
+ // Real confirmation must open the saved model rather than leave a stale chat
+ // message and a collapsed panel; manual dimensions must remain independent.
+ const beforeManual=await p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k)).state;return [s.profile,s.thickness,s.radius,s.custom];},wk);
+ await p.locator('[data-save-cad]').last().click();
+ await p.waitForFunction(()=>!document.getElementById('sheet-cad-card').hidden&&document.getElementById('sheet-cad-details').open&&document.getElementById('ai-drawer').hidden);
+ assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=2/);
+ assert.equal(await p.evaluate(()=>{const c=document.getElementById('sheet-cad-folded');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);}),true);
+ assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.manufacturingVerified,wk),false);
+ assert.deepEqual(await p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k)).state;return [s.profile,s.thickness,s.radius,s.custom];},wk),beforeManual);
+ await p.reload();
+ await p.waitForFunction(()=>!document.getElementById('sheet-cad-card').hidden);
+ await p.locator('#open-saved-cad').click();
+ await p.waitForFunction(()=>document.getElementById('sheet-cad-details').open);
+ assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=2/);
  assert.deepEqual(pageErrors,[]);
  console.log('PASS: actual UI buttons, restored original >8 MiB, full AnyModel and Gemini payloads, CAD preview without applying');
  }finally{await b.close();server.close();}

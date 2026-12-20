@@ -514,6 +514,7 @@
               </div>
             </div>
 
+            <button type="button" class="btn btn-primary" id="open-saved-cad" hidden style="margin:8px 10px">Открыть сохранённую CAD-модель</button>
             <div id="drawing-uncertainty" hidden style="padding:8px 12px;color:#e8bc66;white-space:pre-line;overflow-wrap:anywhere;font-size:12px"></div>
             <div id="cad-toolbar" class="cad-toolbar" role="toolbar" aria-label="Инструменты конструктора">
               <button type="button" class="btn active" data-sketch-tool="select" aria-label="Выделение" title="Выделение">↖</button>
@@ -785,6 +786,7 @@
           <div class="card" id="sheet-cad-card" hidden style="padding:10px;margin-top:8px">
             <details id="sheet-cad-details">
               <summary style="font-weight:700;cursor:pointer">Сохранённая CAD-модель по чертежу</summary>
+              <div class="muted" style="font-size:11px;margin-top:6px">CAD по чертежу. Ручной конструктор и его расчёты остаются отдельными.</div>
               <div id="sheet-cad-meta" class="muted" style="font-size:11px;margin:6px 0"></div>
               <div id="sheet-cad-notes" class="tool-call-badge" style="white-space:pre-wrap;margin:6px 0"></div>
               <details id="sheet-cad-edit" style="margin:8px 0">
@@ -4017,8 +4019,9 @@
                 (preview?'<button type="button" class="btn btn-primary" data-apply-msg="' + idx + '" style="min-height:32px;">Подтвердить и выполнить команды</button>':'<button type="button" class="btn" data-retry-msg="' + idx + '" style="min-height:32px;">Исправить команды</button>')+'</div>';
             }
             const execution=m.executionStatus?'<div class="tool-call-badge">'+escapeHtml(m.executionStatus)+'</div>':'';
+            const savedOpen=m.cadApplied&&state.sheetCadDocument?'<button type="button" class="btn btn-primary" data-open-saved-cad>Открыть сохранённую CAD-модель</button>':'';
             const retryBuild=m.retryPrompt?'<button type="button" class="btn" data-build-retry="'+idx+'">Повторить построение</button>':'';
-            return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + (m.role==='user'?escapeHtml(m.text):renderAgentText(m.text)) + agentResultHtml(m.results) + toolsHtml + retryBuild + '</div>';
+            return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + (m.role==='user'?escapeHtml(m.text):renderAgentText(m.text)) + agentResultHtml(m.results) + toolsHtml + savedOpen + retryBuild + '</div>';
           }).join('');
         }
         state.aiMessages.forEach((m,idx)=>{
@@ -4054,9 +4057,10 @@
         const du=document.getElementById('drawing-uncertainty');du.hidden=!state.drawingUncertainty;du.textContent=state.drawingUncertainty?'Предварительная геометрия · уточнения в чате ИИ':'';document.getElementById('flat-uncertainty').hidden=!state.drawingUncertainty;
         const savedCad=state.sheetCadDocument,panel=document.getElementById('sheet-cad-card');
         panel.hidden=!(savedCad&&savedCad.prepared);
+        document.getElementById('open-saved-cad').hidden=panel.hidden;
         if(!panel.hidden){
           const p=savedCad.prepared,summary=savedCad.summary||{};
-          document.getElementById('sheet-cad-meta').textContent='Развёртка '+fmt(summary.flatLength??p.blank.length)+' × '+fmt(summary.flatWidth??p.blank.width)+' мм · гибов '+(summary.bendCount??p.plan.zones.filter(z=>z.kind==='bend').length)+' · K: '+String(savedCad.kSource||'—');
+          document.getElementById('sheet-cad-meta').textContent='Развёртка '+fmt(summary.flatLength??p.blank.length)+' × '+fmt(summary.flatWidth??p.blank.width)+' мм · t='+fmt(p.plan.t)+' мм · гибов '+(summary.bendCount??p.plan.zones.filter(z=>z.kind==='bend').length)+' · K: '+String(savedCad.kSource||'—');
           const notes=[...(savedCad.uncertainties||[]).map(x=>'Оценка '+x.field+': '+x.reason),...(savedCad.missing||[]).map(x=>'Не хватает: '+x),...(savedCad.unsupported||[]).map(x=>'Не поддерживается: '+x),...(savedCad.warnings||[])];
           document.getElementById('sheet-cad-notes').textContent=notes.length?notes.join('\\n'):'Источники размеров и параметров приложены к CAD-документу.';
           const editSignature=JSON.stringify([savedCad.material,p.plan.t,p.plan.k,p.plan.zones.map(z=>[z.kind,z.r,z.alpha,z.dir,z.start,z.end]),savedCad.manualEdits||[]]);
@@ -4198,7 +4202,7 @@
         document.getElementById('ai-drawing-status').textContent=state.photoDataUrl?(memory?'Чертёж: память ИИ':'Чертёж: прочитается при запросе'):(state.photoRef?'Оригинал недоступен · загрузите снова':'Чертёж не загружен');
         // AI live context strip
         document.getElementById('ai-context-strip').textContent =
-          pDef.label + ' · t=' + state.thickness + ' · R=' + state.radius + ' · L=' + fmt(fp.flatLength) + ' мм' + (state.photoDataUrl ? ' · Фото ✓' : '');
+          savedCad?.prepared ? 'CAD: t='+fmt(savedCad.prepared.plan.t)+' · L='+fmt(savedCad.prepared.blank.length)+' мм · гибов '+(savedCad.summary?.bendCount??'—')+' · предварительно' : pDef.label + ' · t=' + state.thickness + ' · R=' + state.radius + ' · L=' + fmt(fp.flatLength) + ' мм' + (state.photoDataUrl ? ' · Фото ✓' : '');
 
         if (state.activeTab === 'tolerances') renderTolerances();
         if (state.activeTab === 'taps') renderTaps();
@@ -4386,6 +4390,15 @@
           cancelAiRequest();connections=v;aiConfig={...v.profiles.find(p=>p.id===v.active)};return true;
         }catch(_){aiField('ai-model').value=aiConfig.model;showToast('Не удалось сохранить модель');return false;}
         finally{setConnectionBusy(false);}
+      }
+
+      function openSavedCad(){
+        if(!state.sheetCadDocument?.prepared){showToast('Нет сохранённой CAD-модели');return;}
+        if(composer)composer.cancelVoice();
+        state.activeTab='bending';state.aiDrawerOpen=false;setCadExpanded(false);
+        const details=document.getElementById('sheet-cad-details');
+        details.open=true;renderAll();
+        requestAnimationFrame(()=>document.getElementById('sheet-cad-card').scrollIntoView({block:'start',behavior:'auto'}));
       }
 
       /* ================= 12. EVENTS & SAFE INIT ================= */
@@ -4968,7 +4981,9 @@
           if(entry){entry.state.aiMessages=[];const m=window.TechnoDrawing.memoryFor(state);if(m&&window.TechnoDrawing.photoKey(entry.state)===m.photoKey)entry.state.drawingMemory=m;if(!saveProjects(list))return;}
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
         });
+        document.getElementById('open-saved-cad').addEventListener('click',openSavedCad);
         document.getElementById('ai-messages').addEventListener('click', async function (e) {
+          if(e.target.closest('[data-open-saved-cad]')){openSavedCad();return;}
           const saveCad=e.target.closest('[data-save-cad]');
           if(saveCad){
             const index=Number(saveCad.dataset.saveCad),m=state.aiMessages[index];
@@ -4976,10 +4991,18 @@
             if(m.base!==agentBase()){showToast('Параметры проекта изменились. Постройте CAD-черновик заново.');return;}
             if(!window.confirm('Сохранить предварительную CAD-модель в проект? Она не проверена для производства.'))return;
             try{
-              const applied=await window.SlesarDrawingCadRuntime.applyDraft({state,draft:m.cadDraft,confirmed:true});
+              const confirmedState=state,confirmedDraft=m.cadDraft;
+              const applied=await window.SlesarDrawingCadRuntime.applyDraft({state:confirmedState,draft:confirmedDraft,confirmed:true});
+              if(state!==confirmedState||m.cadDraft!==confirmedDraft||state.aiMessages[index]!==m)throw Error('Проект или черновик изменился. Повторите подтверждение.');
+              const previous=state.sheetCadDocument,oldMessage={...m};
               state.sheetCadDocument=applied.sheetCadDocument;m.cadApplied=true;m.cadDraft=null;
+              m.text='CAD-модель сохранена. Проверьте геометрию и размеры по оригиналу; производство не подтверждено.';
               m.executionStatus='CAD-модель сохранена в проекте · производство не подтверждено';
-              persistWorkspace(true);renderAll();renderAiMessages();showToast('CAD-модель сохранена в проекте');
+              if(!persistWorkspace(true)){
+                state.sheetCadDocument=previous;Object.assign(m,oldMessage);persistWorkspace(true);
+                throw Error('Не удалось сохранить CAD-модель. Черновик оставлен в чате.');
+              }
+              renderAiMessages();openSavedCad();showToast('CAD-модель сохранена и открыта');
             }catch(err){showToast(err.message||'Не удалось сохранить CAD-модель');}
             return;
           }
