@@ -73,9 +73,27 @@ class VisionEvidenceTests(unittest.TestCase):
         img = np.zeros((160, 360), dtype=np.uint8)
         for x in range(10, 340, 28):
             cv2.line(img, (x, 30), (min(x+13, 340), 30), 255, 2)
-            cv2.line(img, (x, 80), (min(x+13, 340), 110), 255, 2)
+            end_x = min(x+13, 339)
+            y_at = lambda px: round(80 + (px-10)*30/329)
+            cv2.line(img, (x, y_at(x)), (end_x, y_at(end_x)), 255, 2)
         self.assertEqual(stroke_pattern(img, (10,30), (339,30))["pattern_candidate"], "dashed")
         self.assertEqual(stroke_pattern(img, (10,80), (339,110))["pattern_candidate"], "dashed")
+
+    def test_stroke_pattern_is_independent_of_sampling_density(self):
+        from drawing_vision import stroke_pattern
+        dotted = np.zeros((80, 300), dtype=np.uint8)
+        dashed = np.zeros_like(dotted)
+        # Exact binary raster masks; no drawing library or antialiasing involved.
+        for x in range(10, 290, 8):
+            dotted[40, x-1:x+2] = 255
+            dotted[39:42, x] = 255
+        for x in range(10, 290, 28):
+            dashed[39:42, x:x+14] = 255
+            dashed[40, x-1:x+15] = 255
+        for samples in (20, 120, 700, 1000):
+            with self.subTest(samples=samples):
+                self.assertEqual(stroke_pattern(dotted, (10,40), (290,40), samples)["pattern_candidate"], "dotted")
+                self.assertEqual(stroke_pattern(dashed, (10,40), (290,40), samples)["pattern_candidate"], "dashed")
 
     def test_raster_stroke_pattern_is_evidence_not_semantic_classification(self):
         from drawing_vision import stroke_pattern
@@ -176,3 +194,4 @@ class VisionEvidenceTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
