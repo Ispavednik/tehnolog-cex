@@ -21,6 +21,8 @@ The existing legacy actions cannot losslessly represent arbitrary outer blank co
 - `vision/drawing_vision.py`: pixel-space evidence extraction. It does not turn pixels into millimetres or produce executable CAD commands.
 - `bridge/lab.html`: standalone browser laboratory, not the shipped Android interface.
 
+The six CAD/bridge files and four `vision/` source/test/dependency/documentation files are now present in `work/compact-technocekh`. They remain isolated modules; the Android UI and live AI request flow have not yet been changed.
+
 The bridge already uses the versioned candidate schema `slesar.sheet-candidate/1`; the earlier proposed `slesar.cad-document/1` and a second parallel bridge are not needed. The candidate does not supply K. K is resolved locally by the application-side resolver. Stale image hashes are rejected. Missing/estimated provenance is reported as uncertainty. Independent bend-count/topology conflicts remain preview conflicts. Automatic application and manufacturing validation are explicitly disabled.
 
 ## Remaining Android integration work
