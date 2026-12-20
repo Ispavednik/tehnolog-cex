@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
 let s=html.match(/<script>([\s\S]*?)<\/script>/)[1],pos=s.lastIndexOf('})();');
-s=s.slice(0,pos)+`globalThis.test={get state(){return state},sketchPointsToItems,sketchPrimitiveFromPoints,sketchConvertPrimitive,sketchPoint,sketchEditor,bindSketchEvents,selectSketchTool,selectSketchProfile,addSketchPoint,computeCurrentProject,renderSketchEditor,renderFlatSvg,renderSection2D,restoreProject,createDefaultState,sketchSync,editCadDimension,cadNominalVertices,cadMoveVertex};syncInputsFromState=()=>{};renderAll=()=>{};showToast=()=>{};persistWorkspace=()=>true;`+s.slice(pos);
+s=s.slice(0,pos)+`globalThis.test={get state(){return state},sketchPointsToItems,sketchPrimitiveFromPoints,sketchConvertPrimitive,sketchPoint,sketchEditor,bindSketchEvents,selectSketchTool,selectSketchProfile,addSketchPoint,computeCurrentProject,renderSketchEditor,renderFlatSvg,renderSection2D,restoreProject,createDefaultState,sketchSync,editCadDimension,cadNominalVertices,cadMoveVertex,guardedUiRender,deferUiWrites,updateSelectMarkup,replaceEditableMarkup,requestUiRefresh};syncInputsFromState=()=>{};renderAll=()=>{};showToast=()=>{};persistWorkspace=()=>true;`+s.slice(pos);
 const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,{id,handlers:{},addEventListener(n,f){this.handlers[n]=f;},classList:{toggle(){}},dataset:{},setAttribute(){},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:320,height:180};}});return elements.get(id);};
-const ctx={document:{readyState:'loading',addEventListener(){},getElementById:el,querySelector:el,querySelectorAll(){return[];}},window:{addEventListener(){},confirm:()=>true,TechnoDrawing:require('../www/project-drawing.js'),localStorage:{getItem(){return null;},setItem(){}}},console};
+const timers=[];const ctx={setTimeout(fn){timers.push(fn);return timers.length;},document:{readyState:'loading',addEventListener(){},getElementById:el,querySelector:el,querySelectorAll(){return[];}},window:{addEventListener(){},confirm:()=>true,TechnoDrawing:require('../www/project-drawing.js'),localStorage:{getItem(){return null;},setItem(){}}},console};
 vm.createContext(ctx);vm.runInContext(s,ctx);const a=ctx.test;
 const clone=x=>JSON.parse(JSON.stringify(x));
 
@@ -35,4 +35,18 @@ assert(!a.renderFlatSvg(fp).includes('min-width:460px'));
 assert(html.includes('.cad-primary{order:1}.sheet-card{order:2}.flat-card{order:3}'));
 assert.equal((html.match(/id="prev-step"/g)||[]).length,1);
 assert(html.includes('data-cad-dim="'));
+// A change emitted during native removal must not enter the active renderer.
+let entered=0;
+a.guardedUiRender(()=>{entered++;a.guardedUiRender(()=>{throw Error('reentrant render');});});
+assert.equal(entered,1);assert.equal(timers.length,1);timers.shift()();
+a.deferUiWrites(()=>{entered++;a.guardedUiRender(()=>{throw Error('synchronous change-render');},true);});
+assert.equal(entered,2);assert.equal(timers.length,1);timers.shift()();
+let writes=0;const select={set innerHTML(value){writes++;}};
+a.updateSelectMarkup(select,'<option>1</option>');a.updateSelectMarkup(select,'<option>1</option>');assert.equal(writes,1);
+a.updateSelectMarkup(select,'<option>2</option>');assert.equal(writes,2);
+let wasBlurred=false;
+const field={blur(){wasBlurred=true;a.guardedUiRender(()=>{throw Error('render inside blur');});}};
+ctx.document.activeElement=field;
+a.replaceEditableMarkup({contains:x=>x===field,set innerHTML(value){assert(wasBlurred);}},'new');
+assert.equal(timers.length,1);timers.shift()();
 console.log('PASS: inline lengths and angles, comma decimals, manual vertex editing, validation, flat fit and UI order');
