@@ -68,6 +68,22 @@ class VisionEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract(self.path,[{"id":"x","role":"section","bbox":[850,0,100,100]}],ocr=False)
 
+    def test_raster_stroke_pattern_is_evidence_not_semantic_classification(self):
+        from drawing_vision import stroke_pattern
+        continuous = np.zeros((80, 300), dtype=np.uint8)
+        cv2.line(continuous, (10, 40), (290, 40), 255, 2)
+        dashed = np.zeros((80, 300), dtype=np.uint8)
+        for x in range(10, 290, 28):
+            cv2.line(dashed, (x, 40), (min(x+13, 290), 40), 255, 2)
+        dotted = np.zeros((80, 300), dtype=np.uint8)
+        for x in range(10, 290, 8):
+            cv2.circle(dotted, (x, 40), 1, 255, -1)
+        self.assertEqual(stroke_pattern(continuous, (10,40), (290,40))["pattern_candidate"], "continuous")
+        self.assertEqual(stroke_pattern(dashed, (10,40), (290,40))["pattern_candidate"], "dashed")
+        self.assertEqual(stroke_pattern(dotted, (10,40), (290,40))["pattern_candidate"], "dotted")
+        self.assertTrue(all(stroke_pattern(m, (10,40), (290,40))["status"] == "raster_style_evidence_only"
+                            for m in (continuous, dashed, dotted)))
+
     def test_numeric_token_gets_only_unverified_nearby_line_candidates(self):
         from drawing_vision import relate_numeric_tokens
         tokens = [{"text":"R12","confidence":90,"bbox":[90,90,30,20],
