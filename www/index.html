@@ -3397,7 +3397,7 @@
         if(!state.aiEnabled||!q)return false;
         if(state.aiMessages.some(m=>m.pending)){showToast('Дождитесь ответа агента');return false;}
         if(!aiConfig.apiKey||!aiConfig.model){showToast('Укажите API-ключ и модель');return false;}
-        const kind=agentContextMode(q,aiConfig.contextMode),projectContext=kind==='project',buildIntent=projectContext&&agentBuildIntent(q);
+        const kind=agentContextMode(q,D.requestContext(q,aiConfig.contextMode)),projectContext=kind==='project',buildIntent=projectContext&&agentBuildIntent(q);
         const drawing=projectContext?D.plan(state,q):{key:'',photo:null,memory:null};
         try{C.check(items);if(drawing.photo)C.check([drawing.photo]);}catch(e){showToast(e.message);return false;}
         const requestState=state, requestSnapshot=agentBase(), cfg={...aiConfig};
