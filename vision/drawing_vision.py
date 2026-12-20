@@ -121,6 +121,41 @@ def recognize_dimension(gray, origin, rotation=0):
             "alternatives":readings}
 
 
+
+def relate_numeric_tokens(tokens, lines, max_distance_px=48):
+    """Attach nearby line evidence to OCR tokens without assigning dimensions."""
+    if not isinstance(max_distance_px, (int, float)) or max_distance_px <= 0:
+        raise ValueError("Invalid pixel association threshold")
+    output = []
+    for token in tokens:
+        item = dict(token)
+        box = token.get("bbox")
+        if not box or len(box) != 4:
+            item["nearby_lines"] = []
+            output.append(item)
+            continue
+        x, y, w, h = box
+        cx, cy = x + w / 2, y + h / 2
+        candidates = []
+        for line_index, line in enumerate(lines):
+            (x1, y1), (x2, y2) = line["start"], line["end"]
+            dx, dy = x2-x1, y2-y1
+            denom = dx*dx + dy*dy
+            t = 0 if denom == 0 else max(0, min(1, ((cx-x1)*dx+(cy-y1)*dy)/denom))
+            px, py = x1+t*dx, y1+t*dy
+            distance = math.hypot(cx-px, cy-py)
+            if distance <= max_distance_px:
+                candidates.append({"line_index": line_index,
+                                   "distance_px": round(distance, 2),
+                                   "line_angle_deg": line.get("angle_deg"),
+                                   "status": "spatial_candidate_only"})
+        candidates.sort(key=lambda c: c["distance_px"])
+        item["nearby_lines"] = candidates[:5]
+        item["association_status"] = "unverified_spatial_candidates" if candidates else "no_nearby_line"
+        output.append(item)
+    return output
+
+
 def geometry(mask, origin):
     h, w = mask.shape
     scale = min(h, w)
@@ -380,9 +415,12 @@ def extract(path, regions=None, languages="rus+eng", ocr=True):
             raise ValueError("Invalid or duplicate region")
         ids.add(region["id"])
         crop = image[y:y+rh,x:x+rw]
+        evidence_geometry = geometry(ink_mask(crop), (x,y))
+        evidence_ocr = (recognize_dimension(crop,(x,y),region.get("rotation",0)) if region["role"]=="dimension_text" else recognize(crop,languages,(x,y))) if ocr else {"status":"disabled","tokens":[]}
+        if evidence_ocr.get("tokens"):
+            evidence_ocr["tokens"] = relate_numeric_tokens(evidence_ocr["tokens"], evidence_geometry["lines"])
         results.append({"id": region["id"], "role": region["role"], "bbox": [x,y,rw,rh],
-                        "geometry": geometry(ink_mask(crop), (x,y)),
-                        "ocr": (recognize_dimension(crop,(x,y),region.get("rotation",0)) if region["role"]=="dimension_text" else recognize(crop,languages,(x,y))) if ocr else {"status":"disabled","tokens":[]},
+                        "geometry": evidence_geometry, "ocr": evidence_ocr,
                         **({"section_trace":paired_section_trace(crop,(x,y))} if region["role"]=="section" else
                            {"section_trace":thin_broken_section_trace(crop,(x,y))} if region["role"]=="thin_broken_section" else {})})
     return {"schema": "slesar.drawing-evidence/1", "image": {"sha256": digest,"width_px":w,"height_px":h},
