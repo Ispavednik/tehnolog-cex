@@ -123,6 +123,7 @@ function buildCandidate(candidate,context){
   }else warnings.push('Physical section topology not independently checked');
   const prepared=CAD.prepare({outer,holes},spec);
   return {status:conflicts.length?'preview_conflict':'preview_unverified',photoSha256:context.photoSha256,
+          candidate:JSON.parse(JSON.stringify(candidate)),localK:Array.isArray(context.k)?context.k.slice():context.k,evidence:context.evidence??null,
           prepared,material:candidate.material,kSource:context.kSource,provenance:[...prov.values()],
           uncertainties,missing:candidate.missing.slice(),unsupported:candidate.unsupported.slice(),conflicts,warnings,
           summary:{flatLength:plan.length,flatWidth:prepared.blank.width,flatArea:prepared.flat.area,
