@@ -81,7 +81,9 @@ test('round cutouts remain holes in the flat and folded CAD mesh',async()=>{
  const draft=await Runtime.createDraft({state,complete:async()=>JSON.stringify(c),resolveK:async()=>({k:.4,kSource:'local'})});
  assert.equal(draft.summary.cutoutCount,1);
  assert.equal(draft.prepared.blank.holes.length,1);
- assert.ok(draft.prepared.flat.area<draft.prepared.blank.netArea+1e-7);
+ const ring=draft.prepared.blank.outer,outerArea=Math.abs(ring.reduce((sum,p,i)=>{const q=ring[(i+1)%ring.length];return sum+p.u*q.v-p.v*q.u;},0)/2);
+ assert.ok(draft.prepared.blank.netArea<outerArea,'cutout must reduce net sheet area');
+ assert.ok(Math.abs(draft.prepared.flat.area-draft.prepared.blank.netArea)<1e-6,'flat cells must preserve net area');
  const mesh=Runtime.buildFoldedMesh(draft.prepared);
  assert.ok(mesh.triangles.length>0);
  assert.equal(mesh.collisionChecked,false);
