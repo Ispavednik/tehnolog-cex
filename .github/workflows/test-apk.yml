@@ -34,11 +34,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Run drawing vision laboratory tests
+      - name: Install and verify Tesseract OCR (English and Russian)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus
+          tesseract --version
+          tesseract --list-langs | grep -Fx eng
+          tesseract --list-langs | grep -Fx rus
+      - name: Run drawing vision laboratory tests (no skips allowed)
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r vision/requirements.txt
-          python -m unittest discover -s vision -p 'test_*.py' -v
+          python - <<'PY'
+          import sys
+          import unittest
+
+          suite = unittest.defaultTestLoader.discover("vision", pattern="test_*.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped:
+              print(f"CI requires every vision test to run; skipped: {result.skipped}", file=sys.stderr)
+          if not result.testsRun:
+              print("CI requires a nonempty vision test suite", file=sys.stderr)
+          sys.exit(0 if result.wasSuccessful() and result.testsRun and not result.skipped else 1)
+          PY
       - name: Run local regression suites
         run: |
           set -e
