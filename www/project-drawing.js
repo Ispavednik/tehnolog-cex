@@ -18,6 +18,10 @@
    const text=String(q||'');
    return /(?:построй|построить|создай|создать|сделай|сделать|сгенерируй).*(?:черт[её]ж|фото)/i.test(text)&&!/(?:объясни|расскажи) как/i.test(text);
  }
+ function requestContext(question,configured){
+   // A drawing build or explicit reread must never fall back to chat-only context.
+   return isBuildRequest(question)||/(перечитай|перечитать|прочитай заново|снова прочитай|повторно (прочитай|распознай)|заново (прочитай|распознай|проанализируй)/i.test(String(question||''))?'project':configured;
+ }
  // Strictly validate the shape of evidence; it is still model-reported, not verified OCR.
  function reviewFor(memory){
    if(!memory||typeof memory.text!=='string'||memory.text.length>MAX_MEMORY)return null;
@@ -136,5 +140,5 @@
    return ['Геометрия предварительная. Уточнить: ',...u.estimates.map(x=>'• Предварительно: '+x),...u.missing.map(x=>'• Не прочитано: '+x),...u.unsupported.map(x=>'• Не построено: '+x)].join('\n');
  }
  function clearChat(state){state.aiMessages=[];}
- return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,linearTraceFor,detailImages,normalizeUncertainty,uncertaintyText,displayMemory,isBuildRequest,plan,instructions,parseResponse,replacePhoto,clearChat};
+ return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,linearTraceFor,detailImages,normalizeUncertainty,uncertaintyText,displayMemory,isBuildRequest,requestContext,plan,instructions,parseResponse,replacePhoto,clearChat};
 });
