@@ -4941,7 +4941,7 @@
           if(entry){entry.state.aiMessages=[];const m=window.TechnoDrawing.memoryFor(state);if(m&&window.TechnoDrawing.photoKey(entry.state)===m.photoKey)entry.state.drawingMemory=m;if(!saveProjects(list))return;}
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
         });
-        document.getElementById('ai-messages').addEventListener('click', function (e) {
+        document.getElementById('ai-messages').addEventListener('click', async function (e) {
           const saveCad=e.target.closest('[data-save-cad]');
           if(saveCad){
             const index=Number(saveCad.dataset.saveCad),m=state.aiMessages[index];
@@ -4949,7 +4949,7 @@
             if(m.base!==agentBase()){showToast('Параметры проекта изменились. Постройте CAD-черновик заново.');return;}
             if(!window.confirm('Сохранить предварительную CAD-модель в проект? Она не проверена для производства.'))return;
             try{
-              const applied=window.SlesarDrawingCadRuntime.applyDraft({state,draft:m.cadDraft,confirmed:true});
+              const applied=await window.SlesarDrawingCadRuntime.applyDraft({state,draft:m.cadDraft,confirmed:true});
               state.sheetCadDocument=applied.sheetCadDocument;m.cadApplied=true;m.cadDraft=null;
               m.executionStatus='CAD-модель сохранена в проекте · производство не подтверждено';
               persistWorkspace(true);renderAll();renderAiMessages();showToast('CAD-модель сохранена в проекте');
