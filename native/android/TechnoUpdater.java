@@ -4,8 +4,6 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
-import android.net.ConnectivityManager;
-import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -58,12 +56,6 @@ public class TechnoUpdater extends Plugin {
             catch(Exception e){call.reject("Не удалось открыть настройки установки");}
         });
     }
-    private boolean wifi(){
-        ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
-        if(Build.VERSION.SDK_INT<23){android.net.NetworkInfo info=cm==null?null:cm.getActiveNetworkInfo();return info!=null&&info.isConnected()&&info.getType()==ConnectivityManager.TYPE_WIFI;}
-        NetworkCapabilities n=cm==null?null:cm.getNetworkCapabilities(cm.getActiveNetwork());
-        return n!=null&&n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-    }
     private boolean trusted(URL u,boolean initial){
         if(!"https".equals(u.getProtocol())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443))return false;
         String h=u.getHost().toLowerCase(Locale.ROOT);
@@ -74,7 +66,7 @@ public class TechnoUpdater extends Plugin {
     private void progress(long received,long total){
         JSObject r=new JSObject();r.put("received",received);r.put("total",total);notifyListeners("updateProgress",r);
     }
-    private void download(String url,File tmp,long size,String sha,boolean wifiOnly) throws Exception {
+    private void download(String url,File tmp,long size,String sha) throws Exception {
         URL next=new URL(url);MessageDigest digest=MessageDigest.getInstance("SHA-256");
         for(int redirect=0;redirect<=5;redirect++){
             if(!trusted(next,redirect==0))throw new IOException("Недоверенный адрес обновления");
@@ -90,10 +82,8 @@ public class TechnoUpdater extends Plugin {
                 long total=0,last=0;
                 try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
                     byte[] buf=new byte[32768];int n;
-                    if(wifiOnly&&!wifi())throw new IOException("Для обновления требуется Wi-Fi");
                     while((n=in.read(buf))!=-1){
                         total+=n;if(total>size||total>MAX_BYTES)throw new IOException("Неверный размер APK");
-                        if(wifiOnly&&!wifi())throw new IOException("Wi-Fi отключён");
                         out.write(buf,0,n);digest.update(buf,0,n);
                         if(total-last>=262144){progress(total,size);last=total;}
                     }
@@ -115,17 +105,15 @@ public class TechnoUpdater extends Plugin {
             try {
                 String url=call.getString("apkUrl"),sha=call.getString("sha256"),cert=call.getString("certificateSha256"),name=call.getString("versionName");
                 Integer version=call.getInt("versionCode");Integer size=call.getInt("size");
-                boolean wifiOnly=Boolean.TRUE.equals(call.getBoolean("wifiOnly",true));
                 if(url==null||!hash(sha)||!hash(cert)||name==null||!name.matches("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}")||version==null||size==null||size<1||size>MAX_BYTES||
                     !(url.equals(DOWNLOAD_PREFIX+"v"+name+"-"+version+"/app-release.apk")||url.equals(DOWNLOAD_PREFIX+"v"+name+"-"+version+"-test/app-release.apk")))throw new IOException("Некорректные метаданные");
                 PackageManager pm=getContext().getPackageManager();
                 PackageInfo installed=pm.getPackageInfo(getContext().getPackageName(),signatureFlags());
                 if(version<=code(installed))throw new IOException("Версия не новее установленной");
                 if(!cert.equals(fingerprint(installed)))throw new IOException("Подпись выпуска отличается от установленного приложения");
-                if(wifiOnly&&!wifi())throw new IOException("Для загрузки требуется Wi-Fi");
                 File dir=new File(getContext().getCacheDir(),"updates");
                 if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Нет каталога обновлений");
-                file=File.createTempFile("release-", ".apk",dir);download(url,file,size,sha,wifiOnly);
+                file=File.createTempFile("release-", ".apk",dir);download(url,file,size,sha);
                 PackageInfo archive=pm.getPackageArchiveInfo(file.getAbsolutePath(),signatureFlags());
                 if(archive==null||!installed.packageName.equals(archive.packageName)||code(archive)!=version||!name.equals(archive.versionName)||!cert.equals(fingerprint(archive)))throw new IOException("APK не соответствует установленному приложению или релизу");
                 Uri uri=FileProvider.getUriForFile(getContext(),getContext().getPackageName()+".updates",file);
