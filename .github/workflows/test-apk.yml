@@ -4,6 +4,12 @@ on:
     branches: [work/compact-technocekh]
     paths:
       - '.github/workflows/test-apk.yml'
+      - 'www/**'
+      - 'cad/**'
+      - 'bridge/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
   workflow_dispatch:
 permissions:
   contents: read
