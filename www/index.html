@@ -3652,7 +3652,7 @@
           return '<div class="custom-row">' +
             '<span class="field-letter" style="text-align:center;">' + (letters[idx] || (idx + 1)) + '</span>' +
             '<input type="number" data-cidx="' + idx + '" data-cfield="len" value="' + Number(Number(it.len).toFixed(6)) + '" title="Длина, мм" />' +
-            (isLast ? '<span class="muted" style="font-size:11px;text-align:center;">конец</span>' : '<input type="number" data-cidx="' + idx + '" data-cfield="angle" value="' + it.angle + '" title="Угол, °" />') +
+            (isLast ? '<span class="muted" style="font-size:11px;text-align:center;">конец</span>' : '<input type="number" data-cidx="' + idx + '" data-cfield="angle" value="' + escapeHtml(it.angle) + '" title="Угол, °" />') +
             (isLast ? '<span></span>' : '<button type="button" class="btn" data-cdir="' + idx + '" style="min-height:30px;padding:0;">' + (it.dir >= 0 ? '↻' : '↺') + '</button>') +
             (state.custom.length > 2 ? '<button type="button" class="btn btn-danger" data-cdel="' + idx + '" style="min-height:30px;padding:0;">✕</button>' : '<span></span>') +
             '</div>';
@@ -3664,7 +3664,7 @@
         list.innerHTML = state.tools.map(function (t, idx) {
           const active = fp.tool && fp.tool.name === t.name;
           return '<div class="tool-item" style="' + (active ? 'border:1px solid var(--cyan-hi);' : '') + '">' +
-            '<span><strong>' + escapeHtml(t.name) + '</strong> · R=' + t.radius + ' · мин.полка ' + t.minFlange + ' мм</span>' +
+            '<span><strong>' + escapeHtml(t.name) + '</strong> · R=' + escapeHtml(t.radius) + ' · мин.полка ' + escapeHtml(t.minFlange) + ' мм</span>' +
             (idx >= 2 ? '<button type="button" class="btn btn-danger" data-deltool="' + idx + '" style="min-height:24px;padding:0 6px;">✕</button>' : '') +
             '</div>';
         }).join('');
@@ -3894,6 +3894,34 @@
       }
 
 
+      // Imports are untrusted backups. Validate the envelope before touching saved data.
+      function validateProjectImport(arr) {
+        if(!Array.isArray(arr)||arr.length>500)throw Error('Ожидается список проектов');
+        const ids=new Set();
+        function walk(value,depth=0){
+          if(depth>32)throw Error('Слишком глубокая структура');
+          if(value===null||typeof value==='boolean'||typeof value==='string')return;
+          if(typeof value==='number'){if(!Number.isFinite(value))throw Error('Некорректное число');return;}
+          if(typeof value!=='object')throw Error('Некорректные данные');
+          if(Array.isArray(value)){if(value.length>10000)throw Error('Слишком большой список');value.forEach(v=>walk(v,depth+1));return;}
+          for(const [key,v] of Object.entries(value)){
+            if(['__proto__','prototype','constructor'].includes(key))throw Error('Недопустимое поле');
+            walk(v,depth+1);
+          }
+        }
+        const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
+        for(const p of arr){
+          if(!record(p)||typeof p.id!=='string'||!/^p_[a-zA-Z0-9_-]{1,80}$/.test(p.id)||ids.has(p.id)||typeof p.name!=='string'||p.name.length>200||typeof p.date!=='string'||!record(p.state))throw Error('Некорректная запись проекта');
+          ids.add(p.id);walk(p);
+          if(!PROFILES.some(x=>x.id===p.state.profile))throw Error('Неизвестная форма');
+          const photo=p.state.photoDataUrl;
+          if(photo!==undefined&&photo!==''&&(typeof photo!=='string'||photo.length>1200000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)))throw Error('Некорректное фото');
+          for(const key of ['custom','tools','faceFeatures','aiMessages','agentJournal','bendOrder','machineFlips']){
+            if(p.state[key]!==undefined&&!Array.isArray(p.state[key]))throw Error('Некорректный список проекта');
+          }
+        }
+        return arr;
+      }
       function loadProjects() {
         try { const raw = StorageSafe.get(PROJ_KEY),list=raw?JSON.parse(raw):[]; return Array.isArray(list)?list:[]; } catch (e) { return []; }
       }
@@ -3916,8 +3944,8 @@
         }
         wrap.innerHTML = list.map(function (p) {
           return '<div class="tool-item"><div><strong>' + escapeHtml(p.name) + '</strong><div class="muted" style="font-size:11px;">' + escapeHtml(p.date) + ' · ' + escapeHtml(p.state.profile) + (p.state.photoDataUrl ? ' · Фото' : '') + '</div></div>' +
-            '<div class="row-gap"><button type="button" class="btn btn-primary" data-loadproj="' + p.id + '" style="min-height:28px;">Открыть</button>' +
-            '<button type="button" class="btn btn-danger" data-delproj="' + p.id + '" style="min-height:28px;">✕</button></div></div>';
+            '<div class="row-gap"><button type="button" class="btn btn-primary" data-loadproj="' + escapeHtml(p.id) + '" style="min-height:28px;">Открыть</button>' +
+            '<button type="button" class="btn btn-danger" data-delproj="' + escapeHtml(p.id) + '" style="min-height:28px;">✕</button></div></div>';
         }).join('');
       }
 
@@ -4679,11 +4707,12 @@
         document.getElementById('import-json-input').addEventListener('change', function (e) {
           const f = e.target.files && e.target.files[0];
           if (!f) return;
+          if(f.size>20*1024*1024){showToast('Файл слишком большой');e.target.value='';return;}
           const r = new FileReader();
           r.onload = function () {
             try {
-              const arr = JSON.parse(r.result);
-              if (!Array.isArray(arr)) throw new Error();
+              const arr = validateProjectImport(JSON.parse(r.result));
+              if(loadProjects().length&&!window.confirm('Заменить сохранённые проекты импортированным списком? Сначала рекомендуется экспортировать текущие проекты.'))return;
               if(!saveProjects(arr))return;
               renderProjectsModal();
               showToast('Загружено проектов: ' + arr.length);
