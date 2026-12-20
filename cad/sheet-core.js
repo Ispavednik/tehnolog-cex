@@ -65,16 +65,17 @@ function validateBlank(blank){
 }
 function schedule(spec){
   const {thickness:t,k,straights,bends}=spec??{};
-  if(!isNum(t)||t<=0||!isNum(k)||k<0||k>0.5||!Array.isArray(straights)||!Array.isArray(bends)||bends.length>12||straights.length!==bends.length+1||!straights.every(s=>isNum(s)&&s>0))fail('Invalid sheet parameters');
+  const validK=v=>isNum(v)&&v>=0&&v<=.8;
+  if(!isNum(t)||t<=0||!Array.isArray(straights)||!Array.isArray(bends)||!(validK(k)||Array.isArray(k)&&k.length===bends.length&&k.every(validK))||bends.length>12||straights.length!==bends.length+1||!straights.every(s=>isNum(s)&&s>0))fail('Invalid sheet parameters');
   let u=0;const zones=[];
   for(let i=0;i<straights.length;i++){
     zones.push({kind:'straight',i,start:u,end:u+straights[i]});u+=straights[i];
     if(i<bends.length){
       const {radius:r,angle,dir}=bends[i]??{};
       if(!isNum(r)||r<=0||!isNum(angle)||angle<=0||angle>=180||![1,-1].includes(dir))fail('Invalid bend parameters');
-      const alpha=angle*Math.PI/180,ba=(r+k*t)*alpha;
+      const alpha=angle*Math.PI/180,bendK=Array.isArray(k)?k[i]:k,ba=(r+bendK*t)*alpha;
       if(ba<=EPS)fail('Bend zone too small');
-      zones.push({kind:'bend',i,start:u,end:u+ba,alpha,dir,r,ba});u+=ba;
+      zones.push({kind:'bend',i,start:u,end:u+ba,alpha,dir,r,ba,k:bendK});u+=ba;
     }
   }
   return {t,k,zones,length:u};
@@ -129,7 +130,7 @@ function foldMap(plan,fractions){
     const len=part.end-part.start;
     // Match existing engine's mid-thickness arc: at zero fold the neutral
     // allowance is straight; at full fold the physical radius is R+t/2.
-    const r=delta?len/Math.abs(delta)+(0.5-plan.k)*plan.t*f:Infinity;
+    const r=delta?len/Math.abs(delta)+(0.5-part.k)*plan.t*f:Infinity;
     const at=(u,v,offset=0)=>{
       const ratio=Math.max(0,Math.min(1,(u-part.start)/len)),a=start.theta+delta*ratio;
       const dx=delta?Math.sign(delta)*r*(Math.sin(a)-Math.sin(start.theta)):len*ratio*Math.cos(a);
