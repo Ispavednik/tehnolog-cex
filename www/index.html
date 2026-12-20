@@ -3437,14 +3437,20 @@
                 if(!MATERIALS[effectiveMaterial])throw Error('Материал не распознан: выберите материал в проекте и повторите построение');
                 if(!Array.isArray(angles)||angles.length!==radii.length)throw Error('Не удалось связать K с углами гибки');
                 const profiles=calibrationProfiles();
-                let calibratedCount=0;
+                let calibratedCount=0,manualCount=0;
                 const values=radii.map((radius,i)=>{
+                  const manualMatches=state.kMode==='manual'&&state.kUserSet===true&&state.material===effectiveMaterial&&
+                    Math.abs(Number(state.thickness)-thickness)<1e-6&&Math.abs(Number(state.radius)-radius)<1e-6;
+                  if(manualMatches){manualCount++;return effectiveK(state);}
                   const saved=profiles.find(c=>c.material===effectiveMaterial&&Math.abs(c.t-thickness)<1e-6&&Math.abs(c.R-radius)<1e-6&&Math.abs(c.angle-angles[i])<1e-6);
                   if(saved){calibratedCount++;return Math.max(.05,Math.min(.8,Number(saved.k)));}
                   return suggestedK(effectiveMaterial,thickness,radius).k;
                 });
                 if(values.some(v=>!Number.isFinite(v)||v<0||v>.8))throw Error('Локальный расчёт K не дал допустимого результата');
-                const source=!radii.length?'не требуется — гибов нет':calibratedCount===radii.length?'локальная калибровка под точный угол':calibratedCount?'смешанный локальный расчёт: часть гибов откалибрована, остальные оценочные':'локальная оценка K; справочные таблицы не являются калибровкой';
+                const estimatedCount=radii.length-calibratedCount-manualCount;
+                const source=!radii.length?'не требуется — гибов нет':manualCount===radii.length?'ручной K из текущих настроек проекта':calibratedCount===radii.length?'локальная калибровка под точный угол':
+                  manualCount||calibratedCount?'смешанный локальный расчёт: ручной K '+manualCount+', калибровка '+calibratedCount+', оценка '+estimatedCount:
+                  'локальная оценка K; справочные таблицы не являются калибровкой';
                 return {k:values,kSource:source+' · '+effectiveMaterial+' · t='+thickness+' мм'};
               }
             });
