@@ -391,7 +391,7 @@
     @media(max-width:919px){
       .bend-layout{gap:8px}
       .bend-layout .cad-col,.bend-layout .settings-col{display:contents}
-      .cad-primary{order:1}.shape-card{order:2}.sheet-card{order:3}.flat-card{order:4}.tool-card{order:5}.machine-card{order:6}.bend-layout .ai-drawer{order:7}
+      .cad-primary{order:1}.sheet-card{order:2}.flat-card{order:3}.shape-card{order:4}.tool-card{order:5}.machine-card{order:6}.bend-layout .ai-drawer{order:7}
       .topbar{gap:4px;padding-left:8px;padding-right:8px}
       .top-actions{gap:4px}.top-actions .btn{padding:0 7px}
     }
@@ -404,11 +404,11 @@
     #update-notes{white-space:pre-wrap;overflow-wrap:anywhere}
     #update-progress{width:100%;accent-color:var(--cyan)}
     .cad-toolbar{display:flex;gap:4px;padding:5px;align-items:center;justify-content:space-between}
-    .cad-toolbar .btn{padding:0 4px;min-width:32px;min-height:32px;flex:1;font-size:19px}
+    .cad-toolbar .btn{padding:0 2px;min-width:0;min-height:36px;flex:1;font-size:19px;overflow:hidden}
     .cad-toolbar .btn.active{color:var(--cyan-hi);background:rgba(6,182,212,.2);border-color:var(--cyan)}
     .cad-toolbar svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8}
     .cad-stage{min-height:0}
-    #section-preview{height:210px;touch-action:pan-y}
+    #section-preview{height:clamp(330px,50vh,520px);touch-action:pan-y;position:relative}
     #section-preview.sketch-input{touch-action:none;cursor:crosshair}
     #section-preview svg{height:100%;width:100%}
     #cad-forms{position:absolute;right:6px;top:4px;z-index:5}
@@ -417,14 +417,29 @@
     #cad-forms .profiles-grid{position:absolute;right:0;top:100%;width:min(290px,80vw);padding:6px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;grid-template-columns:repeat(3,minmax(0,1fr));box-shadow:0 8px 18px #0008}
     .cad-meta-bar{padding-right:86px;min-height:29px;gap:3px;font-size:10px}
     #sketch-status{font-size:11px;padding:2px 8px 5px;min-height:18px}
-    #view3d-wrap{height:235px;min-height:0}
-    #canvas-3d{min-height:0;flex:1}
+    #view3d-wrap{height:clamp(370px,56vh,580px);min-height:0}
+    .controls-3d{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 42px minmax(0,2fr);gap:4px;padding:6px;flex:none}
+    .controls-3d .btn{min-width:0;min-height:36px;padding:0 2px;font-size:16px}
+    .controls-3d label{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .controls-3d input[type="range"]{min-width:0;width:100%;margin:0}
+    .controls-3d .hint-3d{grid-column:1/-1}
+    .cad-dimension{width:100%;height:100%;box-sizing:border-box;border:1px solid #4b9cb6;border-radius:5px;background:#202b39;color:#f1f6ff;font:600 14px var(--mono);text-align:center;padding:0 2px;outline:none}
+    .cad-dimension:focus{border-color:#67e8f9;box-shadow:inset 0 0 0 1px #67e8f9}
+    .cad-angle{color:#fcd34d;border-color:#8d713d;font-size:12px}
+    #cad-dim-mode{display:flex;justify-content:center;padding:5px;gap:4px}
+    #flat-preview{max-width:100%;min-width:0;overflow:hidden}
+    #flat-preview svg{max-width:100%;min-width:0;height:auto}
+    #section-preview .cad-node{cursor:move;touch-action:none}
+    #section-preview.sketch-edit{touch-action:none}
+    .cad-expanded #canvas-3d{height:0}
+    .cad-expanded #view3d-wrap{min-height:0}
+    #canvas-3d{min-height:0;flex:1;height:0}
     .cad-primary.cad-expanded{position:fixed;inset:0;z-index:59;display:flex;flex-direction:column}
     .cad-expanded .cad-stage{flex:1;min-height:0}
     .cad-expanded #section-preview,.cad-expanded #view3d-wrap{height:auto;flex:1;min-height:0}
     .nav-btn{min-width:0;padding-left:0;padding-right:0;font-size:10px}
     #view-simulation .machine-card{margin-top:4px} #machine-svg{height:220px;background:#0f172a;border-radius:7px} #machine-svg svg{width:100%;height:100%!important} #machine-variants .btn{white-space:normal;text-align:left;justify-content:flex-start;font-size:12px} #machine-deform-angle{width:65%;accent-color:var(--cyan)}
-    @media(min-width:920px){.bend-layout{grid-template-columns:1fr}.bend-layout .cad-col,.bend-layout .settings-col{display:contents}.cad-primary{order:1}.shape-card{order:2}.sheet-card{order:3}.flat-card{order:4}.tool-card{order:5}.bend-layout .ai-drawer{order:7}}
+    @media(min-width:920px){.bend-layout{grid-template-columns:1fr}.bend-layout .cad-col,.bend-layout .settings-col{display:contents}.cad-primary{order:1}.sheet-card{order:2}.flat-card{order:3}.shape-card{order:4}.tool-card{order:5}.bend-layout .ai-drawer{order:7}}
     /* Modals & Toast */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 60;
@@ -499,7 +514,7 @@
               <button type="button" class="btn" data-sketch-tool="line" aria-label="Линия" title="Линия"><svg viewBox="0 0 24 24"><path d="M4 20L20 4"/></svg></button>
               <button type="button" class="btn" data-sketch-tool="rect" aria-label="Прямоугольник" title="Прямоугольник"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12"/></svg></button>
               <button type="button" class="btn" data-sketch-tool="circle" aria-label="Окружность" title="Окружность"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
-              <button type="button" class="btn" id="sketch-close" hidden title="Замкнуть контур пластины">Замкнуть</button><button type="button" class="btn" id="sketch-undo" aria-label="Шаг назад" title="Шаг назад">↶</button>
+              <button type="button" class="btn" id="sketch-close" hidden aria-label="Замкнуть контур пластины" title="Замкнуть контур пластины"><svg viewBox="0 0 24 24"><path d="M5 19V5h14v14H5"/><circle cx="5" cy="19" r="2"/></svg></button><button type="button" class="btn" id="sketch-undo" aria-label="Шаг назад" title="Шаг назад">↶</button>
               <button type="button" class="btn" id="sketch-clear" aria-label="Очистить поле" title="Очистить поле"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10v7m4-7v7"/></svg></button>
               <button type="button" class="btn" id="sketch-expand" aria-label="Увеличить рабочее поле" title="Увеличить поле">⛶</button>
             </div>
@@ -515,19 +530,19 @@
               <div id="view3d-wrap" hidden>
                 <canvas id="canvas-3d"></canvas>
                 <div class="controls-3d">
-                  <label for="fold-slider" class="mono">Сгиб: <strong id="fold-pct">100%</strong></label>
-                  <input type="range" id="fold-slider" min="0" max="100" value="100" />
-                  <button type="button" class="btn" id="reset-3d-btn" style="min-height:30px;padding:0 8px;">Ракурс</button>
-                  <button type="button" class="btn" id="zoom-out-3d" title="Уменьшить">−</button><button type="button" class="btn" id="zoom-in-3d" title="Увеличить">+</button><span class="hint-3d" id="hint-3d">Тяни пальцем для вращения</span>
+                  <button type="button" class="btn" id="prev-step" aria-label="Предыдущий гиб">‹</button><button type="button" class="btn" id="next-step" aria-label="Следующий гиб">›</button>
+                  <button type="button" class="btn" id="zoom-out-3d" aria-label="Уменьшить">−</button><button type="button" class="btn" id="zoom-in-3d" aria-label="Увеличить">+</button>
+                  <button type="button" class="btn" id="reset-3d-btn" aria-label="Сбросить ракурс" title="Сбросить ракурс">⟳</button>
+                  <label for="fold-slider" class="mono"><strong id="fold-pct">100%</strong></label>
+                  <input type="range" id="fold-slider" min="0" max="100" value="100" aria-label="Ход гиба" />
+                  <span class="hint-3d" id="hint-3d">Тяни пальцем для вращения</span>
                 </div>
               </div>
             </div>
 
+            <div id="cad-dim-mode"><div class="seg-tabs"><button type="button" class="seg-tab active" data-dimmode="outer">Наружные</button><button type="button" class="seg-tab" data-dimmode="inner">Внутренние</button></div></div>
             <div class="cad-footer" id="cad-step-footer" hidden>
-              <div id="spatial-preview-status" hidden class="collision-badge" role="status"></div><div class="step-controls">
-                <button type="button" class="btn" id="prev-step">← Гиб</button>
-                <button type="button" class="btn btn-primary" id="next-step">Гиб →</button>
-              </div>
+              <div id="spatial-preview-status" hidden class="collision-badge" role="status"></div>
 
             </div>
             
@@ -621,7 +636,7 @@
                 <option value="left">Слева</option><option value="right">Справа</option>
               </select>
             </div>
-            <div id="flat-preview" style="padding:8px 10px 4px;overflow-x:auto;"></div>
+            <div id="flat-preview" style="padding:8px 10px 4px;"></div>
             <div id="flat-mark-values" style="padding:0 10px 8px;"></div><div id="plate-export-wrap" hidden style="padding:0 10px 8px"><button type="button" class="btn" id="plate-export-dxf">DXF · развёртка</button><div class="muted" style="font-size:11px">1:1, мм, рез и гибы отдельными слоями. Без компенсации реза; проверить перед производством.</div></div>
             <div class="card-head">
               <div class="flat-head-kpi">
@@ -2153,7 +2168,7 @@
       function renderSection2D(fp) {
         if(fp.kind==='empty')return '<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><path d="M160 0V180 M0 90H320" stroke="#405361" stroke-dasharray="4 4"/><circle cx="160" cy="90" r="2" fill="#38bdf8"/><text x="160" y="73" text-anchor="middle" fill="#94a3b8" font-size="11">Постройте чертёж</text></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
-        const vbW = 520, vbH = 290;
+        const vbW = fp.kind==='linear'?340:520, vbH = fp.kind==='linear'?360:290;
         if(fp.kind==='panel')return renderPanelBlueprint(fp);
         if(fp.kind==='box'||fp.kind==='plate')return renderPlanarBlueprint(fp);
         if (fp.kind === 'cyl') {
@@ -2172,7 +2187,7 @@
         }
 
         // Linear profile 2D
-        const geom = fp.geom, padX = 72, padTop = 54, padBottom = 48;
+        const geom = fp.geom, padX = 82, padTop = 68, padBottom = 68;
         // Each dimension endpoint is the intersection of the chosen face with
         // the adjoining face extended through the bend (not a tangent point).
         const side = fp.dimMode === 'outer' ? -1 : 1;
@@ -2187,7 +2202,8 @@
           return {x1:seg.x1-ux*startSetback+nx*l,y1:seg.y1-uy*startSetback+ny*l,
             x2:seg.x2+ux*endSetback+nx*r,y2:seg.y2+uy*endSetback+ny*r,side:left*side};
         });
-        const all = geom.pts.concat(refs.flatMap(p=>[{x:p.x1,y:p.y1},{x:p.x2,y:p.y2}]));
+        const handles=state.profile==='CUSTOM'?cadNominalVertices(fp):[];
+        const all = geom.pts.concat(handles,refs.flatMap(p=>[{x:p.x1,y:p.y1},{x:p.x2,y:p.y2}]));
         const h=state.thickness/2, minX=Math.min(...all.map(p=>p.x))-h, maxX=Math.max(...all.map(p=>p.x))+h;
         const minY=Math.min(...all.map(p=>p.y))-h, maxY=Math.max(...all.map(p=>p.y))+h;
         const b={minX,maxX,minY,maxY,width:Math.max(1,maxX-minX),height:Math.max(1,maxY-minY)};
@@ -2214,11 +2230,28 @@
           parts.push('<path d="' + d + '" fill="none" stroke="' + (act ? '#f59e0b' : '#22d3ee') + '" stroke-width="' + sw.toFixed(2) + '" stroke-linecap="round"/>');
         });
 
+        // Interactive dimensions keep horizontal text and reserve space outside the profile.
+        const fields=[],fieldBoxes=[];
+        const center={x:(b.minX+b.maxX)/2*scale+ox,y:(b.minY+b.maxY)/2*scale+oy};
+        function field(kind,index,val,x,y,dx,dy){
+          const w=kind==='angle'?48:72,h=kind==='angle'?26:30;
+          const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+          const positions=[0,18,-18,36,-36,54,-54,72,-72].flatMap(along=>[0,22,44].map(out=>({x:clamp(x+dx*out-dy*along,w/2+2,vbW-w/2-2),y:clamp(y+dy*out+dx*along,h/2+2,vbH-h/2-2)})));
+          const overlaps=q=>fieldBoxes.some(r=>Math.abs(r.x-q.x)<(r.w+w)/2+3&&Math.abs(r.y-q.y)<(r.h+h)/2+3);
+          const covers=q=>geom.pts.some(p=>Math.abs(Number(tx(p.x))-q.x)<w/2+3&&Math.abs(Number(ty(p.y))-q.y)<h/2+3);
+          const q=positions.find(p=>!overlaps(p)&&!covers(p))||positions.find(p=>!overlaps(p));
+          if(!q)return; // Full table remains available for crowded profiles.
+          fieldBoxes.push({...q,w,h});
+          fields.push('<foreignObject x="'+(q.x-w/2).toFixed(1)+'" y="'+(q.y-h/2).toFixed(1)+'" width="'+w+'" height="'+h+'"><input xmlns="http://www.w3.org/1999/xhtml" class="cad-dimension'+(kind==='angle'?' cad-angle':'')+'" data-cad-dim="'+kind+'" data-index="'+index+'" type="text" inputmode="decimal" aria-label="'+(kind==='angle'?'Угол гиба '+(index+1):'Размер полки '+('АБВГДЕЖЗИКЛМ'[index]||index+1))+'" value="'+fmt(val,kind==='angle'?1:2).replace('.',',')+'"/></foreignObject>');
+        }
         // Dimension and extension lines parallel to each straight segment.
         geom.straightPaths.forEach(function (seg) {
           const nx = -Math.sin(seg.dirRad), ny = Math.cos(seg.dirRad);
-          const ref=refs[seg.index], sign=ref.side;
-          const dx = nx * sign, dy = ny * sign, offset = 24 + sw / 2;
+          const ref=refs[seg.index];
+          const mx=Number(tx(seg.midX)),my=Number(ty(seg.midY));
+          const dot=(mx-center.x)*nx+(my-center.y)*ny;
+          const sign=Math.abs(dot)<1?(Math.abs(nx)>.7?(nx>=0?1:-1):ny<=0?1:-1):Math.sign(dot);
+          const dx = nx * sign, dy = ny * sign, offset = 19 + sw / 2;
           const x1 = Number(tx(ref.x1)), y1 = Number(ty(ref.y1));
           const x2 = Number(tx(ref.x2)), y2 = Number(ty(ref.y2));
           const ax = x1 + dx * offset, ay = y1 + dy * offset;
@@ -2239,20 +2272,24 @@
             line(bx,by,bx-ux*h+dx*2.5,by-uy*h+dy*2.5);
             line(bx,by,bx-ux*h-dx*2.5,by-uy*h-dy*2.5);
           }
-          const lx=(ax+bx)/2+dx*10,ly=(ay+by)/2+dy*10;
+          const gap=Math.abs(dx)*36+Math.abs(dy)*15+5;
+          field('length',seg.index,seg.length,(ax+bx)/2+dx*gap,(ay+by)/2+dy*gap,dx,dy);
           const label = ('АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩ'[seg.index] || seg.letter);
-          parts.push('<text x="'+lx.toFixed(1)+'" y="'+ly.toFixed(1)+'" dominant-baseline="middle" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#e2e8f0" stroke="#0f172a" stroke-width="3" paint-order="stroke">'+label+' '+fmt(seg.length)+'</text>');
+          parts.push('<text x="'+(mx-dx*10).toFixed(1)+'" y="'+(my-dy*10).toFixed(1)+'" dominant-baseline="middle" text-anchor="middle" font-size="11" fill="#b3c4d5">'+label+'</text>');
         });
         geom.bendArcs.forEach(function (arc) {
-          const act = arc.index === state.activeBend, dist = 19 + sw / 2;
-          const bx = arc.midX * scale + ox + Math.cos(arc.midArcAngle) * dist;
-          const by = arc.midY * scale + oy + Math.sin(arc.midArcAngle) * dist;
-          parts.push('<circle data-bend-index="'+arc.index+'" cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="10" fill="' + (act ? '#f59e0b' : '#1e293b') + '" stroke="' + (act ? '#fef3c7' : '#38bdf8') + '" stroke-width="1.5"/>');
-          parts.push('<text data-bend-index="'+arc.index+'" x="' + bx.toFixed(1) + '" y="' + (by + 4).toFixed(1) + '" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" font-weight="800" fill="' + (act ? '#0f131b' : '#fcd34d') + '">' + (arc.index + 1) + '</text>');
+          const x=Number(tx(arc.midX)),y=Number(ty(arc.midY));
+          const dx=Math.cos(arc.midArcAngle),dy=Math.sin(arc.midArcAngle);
+          parts.push('<circle data-bend-index="'+arc.index+'" cx="'+x+'" cy="'+y+'" r="4" fill="#f59e0b"/>');
+          field('angle',arc.index,fp.angles[arc.index],x+dx*32,y+dy*32,dx,dy);
         });
         if(hit)hit.forEach(cell=>parts.push('<polygon points="'+cell.v.map(p=>tx(p.x)+','+ty(p.y)).join(' ')+'" fill="rgba(239,68,68,.75)" stroke="#fca5a5" stroke-width="1.5"/>'));
-        parts.push('<text x="260" y="18" text-anchor="middle" font-size="11" fill="#cbd5e1">'+(fp.dimMode==='outer'?'Наружные':'Внутренние')+' · t='+fmt(state.thickness)+' · Rвн='+fmt(state.radius)+' мм</text>');
-        parts.push('<text x="260" y="280" text-anchor="middle" font-size="11" fill="#cbd5e1">'+fp.angles.map((a,i)=>(i+1)+': '+fmt(a,1)+'°').join(' · ')+'</text>');
+        if(handles.length){
+          parts.push('<g data-node-scale="'+scale+'" data-node-ox="'+ox+'" data-node-oy="'+oy+'">');
+          handles.forEach((p,i)=>parts.push('<circle class="cad-node" data-node="'+i+'" cx="'+tx(p.x)+'" cy="'+ty(p.y)+'" r="7" fill="#38bdf8" fill-opacity=".22" stroke="#7dd3fc" stroke-width="1.2"/>'));
+          parts.push('</g>');
+        }
+        parts.push(...fields);
         parts.push('</svg>');
         return parts.join('');
       }
@@ -2361,7 +2398,7 @@
         const hBar=Math.max(30,Math.min(100,w*state.partWidth/total));
         const bottom=yBar+hBar, chain=mode!=='edge', edge=mode!=='chain';
         const yChain=bottom+28, yEdge=bottom+(chain?94:26), yTotal=(edge?yEdge+(marks.length-1)*25:bottom+(chain?99:26))+28;
-        const parts=['<svg viewBox="0 0 '+vbW+' '+(yTotal+18)+'" style="min-width:460px" xmlns="http://www.w3.org/2000/svg">'];
+        const parts=['<svg viewBox="0 0 '+vbW+' '+(yTotal+18)+'" xmlns="http://www.w3.org/2000/svg">'];
         const sx=v=>x0+w*v/total;
         const n=v=>Number(v).toFixed(2);
         const line=(x,y,x2,y2,color='#94a3b8',dash='')=>parts.push('<line x1="'+n(x)+'" y1="'+n(y)+'" x2="'+n(x2)+'" y2="'+n(y2)+'" stroke="'+color+'" stroke-width="1" '+(dash?'stroke-dasharray="'+dash+'"':'')+'/>');
@@ -2739,7 +2776,7 @@
             if (d > maxR) maxR = d;
           });
         });
-        const scale = (Math.min(cw, ch) * 0.40 / (fixedRadius || maxR)) * cam3d.zoom;
+        const scale = (Math.min(cw, ch) * 0.46 / (fixedRadius || maxR)) * cam3d.zoom;
         const cx = cw / 2, cy = ch / 2 + 8;
 
         // Painter's algorithm sort by average depth
@@ -3041,7 +3078,7 @@
         if(r.context.machine)machineResult=r.context.machine;
         if(actions.some(a=>['set_machine_pose','scan_machine'].includes(a.tool)))document.getElementById('machine-panel').open=true;
         journalAgent((changed?'Применено: ':'Проверено: ')+actions.map(a=>a.tool).join(', '));
-        if(changed){syncInputsFromState();document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;}renderAll();
+        if(changed){syncInputsFromState();document.getElementById('acc-shape').hidden=!state.sketchPrimitive;}renderAll();
         if(r.context.projectDialog){document.getElementById('project-name-input').value=state.projectName==='Новый проект'?'':state.projectName;renderProjectsModal();document.getElementById('projects-modal').hidden=false;}
         showToast('Агент: '+(changed?'применено':'проверено')+' '+actions.length);
         return {count:actions.length,results:r.results,changed};
@@ -3285,7 +3322,42 @@
       function sketchSnapshot(){return JSON.stringify({profile:state.profile,custom:state.custom,sketchPrimitive:state.sketchPrimitive,box:state.box,plate:state.plate,faceFeatures:state.faceFeatures,cyl:state.cyl,cone:state.cone,segments:state.segments,bendOrder:state.bendOrder,machineFlips:state.machineFlips,activeBend:state.activeBend,foldPct:state.foldPct,machineStage:state.machineStage,machineProgress:state.machineProgress});}
       function rememberSketch(){sketchEditor.history.push({snapshot:sketchSnapshot(),points:sketchEditor.points.map(p=>({...p})),anchor:sketchEditor.anchor,tool:sketchEditor.tool,started:sketchEditor.started});if(sketchEditor.history.length>30)sketchEditor.history.shift();}
       function sketchInvalidate(){state.bendOrder=[];state.machineFlips=[];state.activeBend=0;state.foldPct=100;state.machineStage=0;state.machineProgress=0;trajectoryResult=null;machineResult=null;stopMachinePlayback();state.undoSnapshot=null;state.undoBase=null;}
-      function sketchChanged(){sketchEditor.key=sketchGeometryKey();sketchInvalidate();document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;syncInputsFromState();renderAll();}
+      function sketchChanged(){sketchEditor.key=sketchGeometryKey();sketchInvalidate();document.getElementById('acc-shape').hidden=!state.sketchPrimitive;syncInputsFromState();renderAll();}
+      function cadNominalVertices(fp){
+        let x=0,y=0,angle=0;const points=[{x,y}];
+        fp.geom.straightPaths.forEach((p,i)=>{x+=Number(p.length)*Math.cos(angle);y+=Number(p.length)*Math.sin(angle);points.push({x,y});angle+=(fp.angles[i]||0)*(fp.dirs[i]||1)*Math.PI/180;});
+        return points;
+      }
+      function cadMoveVertex(points,index,p){
+        if(!points[index]||!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
+        const next=points.map(q=>({...q}));
+        // Snap near horizontal/vertical/45 degrees relative to preceding or following node.
+        const anchor=next[index-1]||next[index+1],dx=p.x-anchor.x,dy=p.y-anchor.y;
+        const theta=Math.atan2(dy,dx),snap=Math.round(theta/(Math.PI/4))*Math.PI/4,dist=Math.hypot(dx,dy);
+        if(Math.abs(theta-snap)<Math.PI/36)p={x:anchor.x+Math.cos(snap)*dist,y:anchor.y+Math.sin(snap)*dist};
+        next[index]=p;
+        let items;try{items=sketchPointsToItems(next);}catch(e){showToast(e.message);return false;}
+        const fp=computeLinearBending(items.map(i=>i.len),items.slice(0,-1).map(i=>i.angle),items.slice(0,-1).map(i=>i.dir),Number(state.thickness),Number(state.radius),effectiveK(state),state.dimMode);
+        if(!fp.valid){showToast(fp.invalidReason);return false;}
+        sketchSync();rememberSketch();state.profile='CUSTOM';state.custom=items;sketchEditor.points=[];sketchChanged();persistWorkspace();return true;
+      }
+      function editCadDimension(kind,index,raw){
+        const fp=computeCurrentProject(),str=String(raw).trim().replace(',','.'),value=Number(str);
+        if(fp.kind!=='linear'||!fp.valid||!str||!Number.isInteger(index)||index<0||!Number.isFinite(value))return false;
+        if(kind==='length'&&(index>=fp.geom.straightPaths.length||value<=0||value>100000))return false;
+        if(kind==='angle'&&(index>=fp.angles.length||value<0||value>=180))return false;
+        if(!['length','angle'].includes(kind))return false;
+        const lengths=fp.geom.straightPaths.map(p=>Number(p.length)),angles=fp.angles.slice(),dirs=fp.dirs.slice();
+        if((kind==='length'?lengths[index]:angles[index])===value)return true;
+        if(kind==='length')lengths[index]=value;else angles[index]=value;
+        const candidate=computeLinearBending(lengths,angles,dirs,Number(state.thickness),Number(state.radius),effectiveK(state),state.dimMode);
+        if(!candidate.valid){showToast(candidate.invalidReason);return false;}
+        sketchSync();rememberSketch();
+        if(kind==='angle'||state.profile==='CUSTOM'){
+          state.profile='CUSTOM';state.custom=lengths.map((len,i)=>({len,angle:angles[i]||0,dir:dirs[i]||1}));
+        }else state.segments[state.profile]=lengths;
+        sketchEditor.points=[];sketchChanged();persistWorkspace();return true;
+      }
       function clearSketchGeometry(){state.profile='CUSTOM';state.custom=[];state.faceFeatures=[];state.sketchPrimitive=null;sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.started=false;}
       function selectSketchTool(tool){
         sketchSync();
@@ -3346,12 +3418,12 @@
       function renderSketchEditor(fp){
         sketchSync();const ed=sketchEditor,wrap=document.getElementById('section-preview');
         const drawing=ed.tool!=='select';
-        wrap.classList.toggle('sketch-input',drawing);
+        wrap.classList.toggle('sketch-input',drawing);wrap.classList.toggle('sketch-edit',!drawing&&state.profile==='CUSTOM'&&fp.kind==='linear'&&fp.valid);
         wrap.innerHTML=drawing||state.sketchPrimitive?sketchGraphic(ed.points,state.sketchPrimitive,ed.anchor,ed.hover,ed.tool):renderSection2D(fp);
         document.querySelectorAll('[data-sketch-tool]').forEach(b=>{const active=b.dataset.sketchTool===ed.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
         document.getElementById('sketch-undo').disabled=!ed.history.length;
         document.getElementById('sketch-close').hidden=!(ed.tool==='line'&&ed.points.length>=3);
-        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':'Точные размеры — в параметрах ниже';
+        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':fp.kind==='linear'?(state.profile==='CUSTOM'?'Размеры и углы · перетащите точки формы':'Нажмите на размер или угол для изменения'):'Размеры и элементы — в параметрах ниже';
       }
 
       let faceEditIndex=-1,faceEditorOwner=null,faceEditorProfile=null,faceEditorItems=null;
@@ -3427,7 +3499,7 @@
         document.getElementById('sketch-undo').addEventListener('click',()=>{
           sketchSync();const ed=sketchEditor,prev=ed.history.pop();if(!prev)return;
           Object.assign(state,JSON.parse(prev.snapshot));Object.assign(ed,{tool:prev.tool,points:prev.points,anchor:prev.anchor,hover:null,started:prev.started,key:sketchGeometryKey()});
-          stopMachinePlayback();trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;syncInputsFromState();renderAll();
+          stopMachinePlayback();trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;document.getElementById('acc-shape').hidden=!state.sketchPrimitive;syncInputsFromState();renderAll();
         });
         document.getElementById('sketch-clear').addEventListener('click',()=>{
           sketchSync();if(!window.confirm('Очистить геометрию? Материал, K-фактор и фото чертежа останутся.'))return;
@@ -3438,12 +3510,23 @@
         });
         let drag=null;
         wrap.addEventListener('pointerdown',e=>{
-          if(sketchEditor.tool==='select'||e.button!==0||!e.isPrimary)return;
+          if(e.button!==0||!e.isPrimary)return;
+          if(sketchEditor.tool==='select'){
+            const node=e.target?.closest?.('[data-node]');
+            if(!node)return;
+            const g=node.parentNode,svg=g.ownerSVGElement,fp=computeCurrentProject(),matrix=svg.getScreenCTM();
+            if(!matrix||fp.kind!=='linear'||!fp.valid)return;
+            const index=Number(node.dataset.node),scale=Number(g.dataset.nodeScale),ox=Number(g.dataset.nodeOx),oy=Number(g.dataset.nodeOy);
+            if(!(scale>0))return;
+            drag={id:e.pointerId,vertex:true,index,points:cadNominalVertices(fp),matrix:matrix.inverse(),scale,ox,oy,x:e.clientX,y:e.clientY,node};
+            wrap.setPointerCapture(e.pointerId);e.preventDefault();return;
+          }
           const point=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());if(!point)return;
           drag={id:e.pointerId,point,x:e.clientX,y:e.clientY};wrap.setPointerCapture(e.pointerId);e.preventDefault();
         });
         wrap.addEventListener('pointermove',e=>{
           if(!drag||drag.id!==e.pointerId)return;
+          if(drag.vertex){const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(drag.matrix);drag.node.setAttribute('cx',q.x);drag.node.setAttribute('cy',q.y);return;}
           sketchEditor.hover=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());
           if(sketchEditor.hover){
             const ed=sketchEditor,points=ed.points.length?ed.points:ed.tool==='line'?[drag.point]:[],anchor=ed.anchor||(ed.tool==='line'?null:drag.point);
@@ -3452,13 +3535,19 @@
         });
         wrap.addEventListener('pointerup',e=>{
           if(!drag||drag.id!==e.pointerId)return;const from=drag;drag=null;
+          if(from.vertex){
+            if(Math.hypot(e.clientX-from.x,e.clientY-from.y)>5){const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(from.matrix);if(cadMoveVertex(from.points,from.index,{x:(q.x-from.ox)/from.scale,y:(q.y-from.oy)/from.scale}))return;}
+            renderAll();return;
+          }
           const to=sketchPoint(e.clientX,e.clientY,wrap.getBoundingClientRect());if(!to){sketchEditor.hover=null;renderAll();return;}
           const moved=Math.hypot(e.clientX-from.x,e.clientY-from.y)>8,ed=sketchEditor;
           if(moved&&!ed.points.length&&!ed.anchor){addSketchPoint(from.point);if(from.point.x===to.x&&from.point.y===to.y)return;}
           addSketchPoint(to);
         });
         wrap.addEventListener('pointercancel',()=>{drag=null;sketchEditor.hover=null;renderAll();});
-        wrap.addEventListener('click',e=>{if(sketchEditor.tool!=='select')return;const mark=e.target.closest('[data-bend-index]');if(mark){state.activeBend=Number(mark.dataset.bendIndex);renderAll();}});
+        wrap.addEventListener('change',e=>{const kind=e.target.dataset?.cadDim;if(!kind)return;if(!editCadDimension(kind,Number(e.target.dataset.index),e.target.value)){showToast('Проверьте размер или угол');renderAll();}});
+        wrap.addEventListener('keydown',e=>{if(e.target.dataset?.cadDim&&e.key==='Enter'){e.preventDefault();e.target.blur();}});
+        wrap.addEventListener('click',e=>{if(sketchEditor.tool!=='select'||e.target.dataset?.cadDim)return;const mark=e.target.closest('[data-bend-index]');if(mark){state.activeBend=Number(mark.dataset.bendIndex);renderAll();}});
         const convert=document.getElementById('sketch-convert');
         convert.addEventListener('input',e=>{
           const k=e.target.dataset.primitive;if(!k||!state.sketchPrimitive||!Object.hasOwn(state.sketchPrimitive,k))return;
@@ -3694,11 +3783,12 @@
         document.getElementById('fold-slider').value=state.foldPct;
         document.getElementById('fold-pct').textContent=foldDisabled?'—':fmt(state.foldPct,0)+'%';
         document.getElementById('hint-3d').textContent=fp.kind==='cone'?'Расчётная развёртка нейтральной поверхности':fp.kind==='box'?(fp.inset>0?'Короб: угловые отступы '+fmt(fp.inset)+' мм; столкновения не проверены':'Короб: толщина и радиусы показаны; угловые отступы не заданы'):fp.kind==='panel'?'Основание неподвижно · полки сгибаются':fp.kind==='plate'?'Пластина: вращение объёма':'Тяни пальцем для вращения';
-        document.getElementById('prev-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
-        document.getElementById('next-step').disabled=fp.kind==='cone'||fp.kind==='cyl'||fp.valid===false;
+        document.getElementById('prev-step').disabled=foldDisabled||fp.kind==='cone'||fp.kind==='cyl';
+        document.getElementById('next-step').disabled=foldDisabled||fp.kind==='cone'||fp.kind==='cyl';
         document.getElementById('cad-toolbar').hidden=state.cadMode!=='2d';
         document.getElementById('sketch-status').hidden=state.cadMode!=='2d';
-        document.getElementById('cad-step-footer').hidden=state.cadMode!=='3d'||fp.valid===false||!fp.bendCount;
+        document.getElementById('cad-step-footer').hidden=true;
+        document.getElementById('cad-dim-mode').hidden=state.cadMode!=='2d'||fp.kind==='cyl'||fp.kind==='cone'||fp.kind==='plate';
         document.getElementById('section-preview').hidden = state.cadMode !== '2d';
         document.getElementById('view3d-wrap').hidden = state.cadMode === '2d';
         if (state.cadMode === '2d') {
@@ -3719,7 +3809,7 @@
           }else{collisionEl.textContent=trajectoryText(result);collisionEl.style.color=result?.hit?'#f87171':'#fbbf24';}
 
         }
-        const spatialBadge=document.getElementById('spatial-preview-status');spatialBadge.hidden=!(trajectoryResult?.spatial&&trajectoryResult.signature===collisionSignature(fp));spatialBadge.textContent=spatialBadge.hidden?'':trajectoryText(trajectoryResult);spatialBadge.style.color=trajectoryResult?.hit?'#f87171':'#fbbf24';
+        const spatialBadge=document.getElementById('spatial-preview-status');spatialBadge.hidden=!(trajectoryResult?.spatial&&trajectoryResult.signature===collisionSignature(fp));spatialBadge.textContent=spatialBadge.hidden?'':trajectoryText(trajectoryResult);spatialBadge.style.color=trajectoryResult?.hit?'#f87171':'#fbbf24';document.getElementById('cad-step-footer').hidden=state.cadMode!=='3d'||spatialBadge.hidden;
         document.getElementById('flat-mark-controls').style.display=fp.kind==='linear'||fp.kind==='panel'||fp.kind==='empty'?'flex':'none';
         document.getElementById('flat-mark-mode').value=state.flatMarkMode;
         document.getElementById('flat-mark-edge').value=state.flatMarkEdge;document.getElementById('flat-mark-edge').disabled=fp.kind==='panel';
@@ -4561,7 +4651,7 @@
             const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
             if (found) {
               if(composer)composer.cancelVoice();
-              cancelAiRequest();state = restoreProject(found.state);state.projectId=found.id;document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;
+              cancelAiRequest();state = restoreProject(found.state);state.projectId=found.id;document.getElementById('acc-shape').hidden=!state.sketchPrimitive;
               if(composer)composer.resetProject(state.aiDraft);
               syncInputsFromState();
               renderAll();
@@ -4623,7 +4713,7 @@
           document.getElementById('projects-count').textContent = String(loadProjects().length);
           bindEvents();
           if(composer)composer.resetProject(state.aiDraft);
-          document.getElementById('acc-shape').hidden=state.profile==='CUSTOM'&&!state.custom.length&&!state.sketchPrimitive;
+          document.getElementById('acc-shape').hidden=!state.sketchPrimitive;
           syncInputsFromState();
           renderAll();
           renderAiMessages();
