@@ -20,7 +20,7 @@
  }
  function requestContext(question,configured){
    // A drawing build or explicit reread must never fall back to chat-only context.
-   return isBuildRequest(question)||/(перечитай|перечитать|прочитай заново|снова прочитай|повторно (прочитай|распознай)|заново (прочитай|распознай|проанализируй)/i.test(String(question||''))?'project':configured;
+   return isBuildRequest(question)||/(перечитай|перечитать|прочитай заново|снова прочитай|повторно прочитай|повторно распознай|заново прочитай|заново распознай|заново проанализируй)/i.test(String(question||''))?'project':configured;
  }
  // Strictly validate the shape of evidence; it is still model-reported, not verified OCR.
  function reviewFor(memory){
