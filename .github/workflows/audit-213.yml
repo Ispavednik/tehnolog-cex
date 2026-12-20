@@ -1,0 +1,47 @@
+name: Slesar PRO 2.1.3 audit (read-only)
+on:
+  push:
+    branches: [audit/slesar-pro-2.1.3]
+    paths: ['.github/workflows/audit-213.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Replay source tests
+        run: |
+          set -e
+          for t in tests/*.test.cjs; do echo "FILE: $t"; node "$t"; done
+      - name: Inventory and dependency audit
+        run: |
+          npm install --ignore-scripts --no-audit
+          npm ls --all
+          echo "FULL AUDIT"
+          npm audit --json || true
+          echo "PRODUCTION AUDIT"
+          npm audit --omit=dev --json || true
+      - uses: actions/download-artifact@v4
+        with:
+          name: TechnoCekh-signed-candidate-50600053348
+          run-id: 50600053348
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Verify exact signed APK
+        run: |
+          set -euo pipefail
+          cd candidate
+          sha256sum app-release.apk
+          cat update.json
+          unzip -t app-release.apk | tail -1
+          BT=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$BT/apksigner" verify --verbose --print-certs app-release.apk
+          "$BT/aapt" dump badging app-release.apk
+          "$BT/aapt" dump permissions app-release.apk
+          "$BT/aapt" dump xmltree app-release.apk AndroidManifest.xml
+          unzip -l app-release.apk | grep -E 'lib/|assets/public/|classes[0-9]*\.dex'
