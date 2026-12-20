@@ -16,6 +16,8 @@ const server=http.createServer((req,res)=>{
   await page.waitForSelector('[data-prof="C"]',{state:'attached'});
   assert.equal(await page.evaluate(()=>typeof window.SlesarDrawingCadRuntime?.createDraft),'function','CAD runtime must load in the Android web bundle');
   assert.equal(await page.evaluate(()=>typeof window.SlesarDrawingCAD?.requestCandidate),'function','CAD provider bridge must load in the browser');
+  assert.equal(await page.locator('#sheet-cad-card').count(),1,'saved CAD document panel must exist in the main workspace');
+  assert.equal(await page.locator('#sheet-cad-card').isHidden(),true,'saved CAD panel stays hidden until a draft is explicitly confirmed');
   await page.evaluate(()=>{document.querySelector('[data-prof="C"]').click();document.querySelector('[data-cadmode="2d"]').click()});
   const angle=page.locator('#section-preview [data-cad-dim="angle"]').first();
   await angle.fill('80');await angle.press('Enter');
