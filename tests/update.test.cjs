@@ -34,7 +34,7 @@ function manifest(r){
  const nodes=new Map(), timers=[], requests=[], downloads=[];
  const element=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,disabled:false,handlers:{},addEventListener(event,fn){this.handlers[event]=fn;}});return nodes.get(id);};
  const legacy={auto:false,wifi:true,channel:'stable'};
- const future=release('2.1.8',20108),futureMeta=manifest(future);
+ const future=release('2.1.9',20109),futureMeta=manifest(future);
  const nativeUpdater={getInfo:async()=>({...v,certificateSha256:'b'.repeat(64)}),addListener:async()=>({remove:async()=>{}}),downloadAndInstall:async m=>{downloads.push(m);return {status:'installerOpened'};}};
  const context={window:{TechnoUpdate:U,TechnoAppVersion:v,Capacitor:{isNativePlatform:()=>true,registerPlugin:n=>n==='TechnoUpdater'?nativeUpdater:{get:async({url})=>{requests.push(url);return {status:200,data:url.includes('/releases?')?[future]:futureMeta};}}}},document:{getElementById:element,addEventListener(){},visibilityState:'visible'},localStorage:{getItem:()=>JSON.stringify(legacy),setItem:(k,x)=>{assert.deepEqual(JSON.parse(x),{channel:'stable'});}},setTimeout:fn=>timers.push(fn),Date};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../www/update-ui.js'),'utf8'),context);
