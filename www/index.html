@@ -1042,7 +1042,7 @@
 
       function showBootError(msg) {
         const el = document.getElementById('boot-error');
-        if (el) { el.hidden = false; el.textContent = 'Ошибка запуска: ' + msg; }
+        if (el) { el.hidden = false; el.textContent = 'Ошибка приложения: ' + msg; }
       }
       window.addEventListener('error', function (ev) {
         if (ev && ev.message) showBootError(ev.message);
@@ -1130,9 +1130,43 @@
       function calibrationProfiles() {
         try{const data=JSON.parse(StorageSafe.get('ceh_k_profiles')||'[]');return Array.isArray(data)?data:[];}catch(e){return [];}
       }
+      // WebView can dispatch change/blur synchronously while removing a focused child.
+      // Never rebuild that subtree inside the event stack. Commit data now; update DOM in a new task.
+      let uiRenderDepth=0,uiDeferDepth=0,uiRefreshTimer=null,uiSyncPending=false;
+      function requestUiRefresh(sync=false){
+        uiSyncPending=uiSyncPending||sync;
+        if(uiRefreshTimer!==null)return;
+        uiRefreshTimer=setTimeout(()=>{
+          uiRefreshTimer=null;
+          const sync=uiSyncPending;uiSyncPending=false;
+          if(sync)syncInputsFromState();
+          renderAll();
+        },0);
+      }
+      function deferUiWrites(fn){
+        uiDeferDepth++;
+        try{return fn();}finally{uiDeferDepth--;}
+      }
+      function guardedUiRender(fn,sync=false){
+        if(uiDeferDepth||uiRenderDepth){requestUiRefresh(sync);return;}
+        uiRenderDepth++;
+        try{return fn();}finally{uiRenderDepth--;}
+      }
+      const optionMarkup=new WeakMap();
+      function updateSelectMarkup(el,html){
+        // Keep native select and option nodes alive during animation and selection.
+        if(optionMarkup.get(el)===html)return;
+        if(document.activeElement===el&&typeof el.blur==='function')deferUiWrites(()=>el.blur());
+        el.innerHTML=html;optionMarkup.set(el,html);
+      }
+      function replaceEditableMarkup(el,html){
+        const active=document.activeElement;
+        if(active&&active!==el&&el.contains?.(active)&&typeof active.blur==='function')deferUiWrites(()=>active.blur());
+        el.innerHTML=html;
+      }
       function refreshCalibrationSelect() {
         const el=document.getElementById('cal-profile'),prev=el.value;
-        el.innerHTML='<option value="">Выберите профиль</option>'+calibrationProfiles().map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+' · t='+fmt(c.t)+' R='+fmt(c.R)+' · K='+fmt(c.k,4)+'</option>').join('');
+        updateSelectMarkup(el,'<option value="">Выберите профиль</option>'+calibrationProfiles().map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+' · t='+fmt(c.t)+' R='+fmt(c.R)+' · K='+fmt(c.k,4)+'</option>').join(''));
         if(Array.from(el.options).some(o=>o.value===prev))el.value=prev;
       }
 
@@ -1644,7 +1678,13 @@
           pose.cells.map(c=>polygon(c,hitCells.has(c.i)?'#ef4444':'#38bdf8',hitCells.has(c.i)?'#fca5a5':'#38bdf8')).join('')+machineDeflectionSvg(pose,deformAngle,tx,ty,scale)+
           '<text x="20" y="286" fill="#93c5fd" font-size="12">Гиб '+(pose.idx+1)+' · '+Math.round(pose.f*100)+'% · голубой: заготовка · серый: оснастка</text></svg>';
       }
+      let machineRenderDepth=0;
       function renderMachinePanel(fp){
+        if(uiDeferDepth||machineRenderDepth){requestUiRefresh();return;}
+        machineRenderDepth++;uiRenderDepth++;
+        try{return renderMachinePanelNow(fp);}finally{uiRenderDepth--;machineRenderDepth--;}
+      }
+      function renderMachinePanelNow(fp){
         const panel=document.getElementById('machine-panel');
         if(state.activeTab!=='simulation'||!panel.open){stopMachinePlayback();return;}
         const err=machineConfigError(state.machine),ids=machineCapable(fp)?bendOrderFor(fp):[];
@@ -1661,7 +1701,7 @@
         const orderBox=document.getElementById('machine-order');if(document.activeElement!==orderBox)orderBox.value=ids.map(i=>i+1).join(', ');
         const select=document.getElementById('machine-stage');
         state.machineStage=Math.max(0,Math.min(ids.length-1,Math.round(Number(state.machineStage)||0)));
-        select.innerHTML=ids.map((v,i)=>'<option value="'+i+'">Операция '+(i+1)+' · '+machineBendName(fp,v)+'</option>').join('');
+        updateSelectMarkup(select,ids.map((v,i)=>'<option value="'+i+'">Операция '+(i+1)+' · '+machineBendName(fp,v)+'</option>').join(''));
         select.value=state.machineStage;
         const progress=Math.max(0,Math.min(100,Number(state.machineProgress)||0));document.getElementById('machine-progress').value=progress;
         document.getElementById('machine-progress-label').textContent=Math.round(progress)+'%';
@@ -3160,7 +3200,13 @@
       }
       function prepareDrawingBuild(actions,review,project){
         const fail=error=>({error});
-        if(!review)return fail('Нет структурированной проверки чертежа: перечитайте основную надпись, техтребования и размерные привязки.');
+        // A malformed/missing model report is not a geometry error. Keep the
+        // actual command values provisional, never treat them as verified OCR.
+        if(!review)review={
+          parameters:Object.fromEntries(['thickness','radius','material','dimMode','width'].map(k=>[k,{value:null,source:'Отчёт модели не получен'}])),
+          notesStatus:'partial',missing:['Модель не вернула структурированный отчёт. Проверьте указанные на чертеже размеры, материал, радиусы, требования и вырезы.'],
+          unsupported:[],estimates:['Все размеры контура и элементы из команд модели пока не сверены с чертежом.']
+        };
         if(!Array.isArray(actions)||!actions.every(validateAgentArgs))return fail('Пакет содержит недопустимые команды.');
         actions=actions.map(normalizeAgentAction);
         const profile=actions.filter(a=>a.tool==='set_profile').at(-1)?.args.profile||(actions.some(a=>a.tool==='set_custom_bends')?'CUSTOM':null);
@@ -3372,7 +3418,7 @@
           const msg=state.aiMessages[pendingIdx]={role:'assistant',text:(projectContext&&actions?replyText.replace(/\x60\x60\x60(?:json)?\s*[\s\S]*?\x60\x60\x60/gi,'').trim():replyText)||'Команды готовы к применению.',actions,base:requestSnapshot,drawingUncertainty};
           if(actions&&projectContext){
             const validation=buildError?{error:buildError}:agentPreview(msg);
-            if(validation.error){msg.executionStatus='Не выполнено: '+validation.error;msg.text='Приложение отклонило предложенный пакет. Проект не изменён.';if(buildError){msg.actions=null;msg.retryPrompt=q;}}
+            if(validation.error){msg.executionStatus='Не выполнено: '+validation.error;msg.text='Приложение отклонило предложенный пакет. Проект не изменён.\n\n'+msg.text;if(buildError){msg.actions=null;msg.retryPrompt=q;}}
             else if(sameAgentConfig(cfg)&&state.aiEnabled&&agentBase()===requestSnapshot&&(cfg.applyMode==='auto'||agentReadOnly(actions))){
               const r=applyAgentActions(actions,false,requestSnapshot,drawingUncertainty);
               if(r){firstResult=r;msg.actions=null;msg.results=r.results;msg.executionStatus=agentOutcome(r);if(drawingBuild&&drawingUncertainty)msg.text+='\n\n'+D.uncertaintyText(drawingUncertainty);}
@@ -3540,7 +3586,7 @@
         const drawing=ed.tool!=='select';
         const rect=wrap.getBoundingClientRect();ed.viewHeight=drawing&&rect.width>0?Math.max(180,Math.min(800,Math.round(rect.height/rect.width*320/5)*5)):180;
         wrap.classList.toggle('sketch-input',drawing);wrap.classList.toggle('sketch-edit',!drawing&&state.profile==='CUSTOM'&&fp.kind==='linear'&&fp.valid);
-        wrap.innerHTML=drawing||state.sketchPrimitive?sketchGraphic(ed.points,state.sketchPrimitive,ed.anchor,ed.hover,ed.tool,ed.viewHeight):renderSection2D(fp);
+        replaceEditableMarkup(wrap,drawing||state.sketchPrimitive?sketchGraphic(ed.points,state.sketchPrimitive,ed.anchor,ed.hover,ed.tool,ed.viewHeight):renderSection2D(fp));
         document.querySelectorAll('[data-sketch-tool]').forEach(b=>{const active=b.dataset.sketchTool===ed.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
         document.getElementById('sketch-undo').disabled=!ed.history.length;
         document.getElementById('sketch-close').hidden=!(ed.tool==='line'&&ed.points.length>=3);
@@ -3566,7 +3612,7 @@
         document.getElementById('face-count').textContent=String(items?.length||0);
         const target=document.getElementById('face-target'),multi=state.profile==='BOX'||fp.kind==='panel'||state.profile==='CUSTOM';
         document.getElementById('face-target-wrap').hidden=!multi;
-        if(multi){const prev=target.value,names=state.profile==='CUSTOM'?Object.keys(fp.faces||{}):state.profile==='BOX'?['bottom',...BOX_FACES]:['bottom',...(Array.isArray(state.plate.flanges)?state.plate.flanges.filter(flangeShape):[]).map(f=>edgeFaceName(f.edge))];target.innerHTML=names.map(n=>'<option value="'+n+'">'+faceLabel(n)+'</option>').join('');target.value=names.includes(prev)?prev:(names[0]||'bottom');}
+        if(multi){const prev=target.value,names=state.profile==='CUSTOM'?Object.keys(fp.faces||{}):state.profile==='BOX'?['bottom',...BOX_FACES]:['bottom',...(Array.isArray(state.plate.flanges)?state.plate.flanges.filter(flangeShape):[]).map(f=>edgeFaceName(f.edge))];updateSelectMarkup(target,names.map(n=>'<option value="'+n+'">'+faceLabel(n)+'</option>').join(''));target.value=names.includes(prev)?prev:(names[0]||'bottom');}
         const name=multi?target.value:'bottom',face=fp.faces?.[name];
         document.getElementById('face-basis').textContent=face?'X вдоль грани, Y от '+(name==='bottom'?(face.outline?.kind&&face.outline.kind!=='rect'?'рамки габарита':'угла прямой зоны'):'касательной гиба')+' · '+fmt(face.L)+' × '+fmt(face.W)+' мм':'Сначала задайте размеры';
         document.getElementById('face-status').textContent=(fp.valid===false?fp.invalidReason:'')||'Вырезы сквозные. Зазоры под резку и прочность не проверяются.';
@@ -3579,7 +3625,7 @@
       }
       function bindFaceEvents(){
         document.getElementById('face-kind').addEventListener('change',syncFaceEditorKind);
-        document.getElementById('face-target').addEventListener('change',()=>renderFacePanel(computeCurrentProject()));
+        document.getElementById('face-target').addEventListener('change',()=>requestUiRefresh());
         document.getElementById('face-cancel').addEventListener('click',resetFaceEditor);
         document.getElementById('face-add').addEventListener('click',()=>{
           if(!Array.isArray(state.faceFeatures)){showToast('Исправьте список вырезов');return;}
@@ -3679,7 +3725,7 @@
           addSketchPoint(to);
         });
         wrap.addEventListener('pointercancel',()=>{drag=null;sketchEditor.hover=null;renderAll();});
-        wrap.addEventListener('change',e=>{const kind=e.target.dataset?.cadDim;if(!kind)return;if(!editCadDimension(kind,Number(e.target.dataset.index),e.target.value)){showToast('Проверьте размер или угол');renderAll();}});
+        wrap.addEventListener('change',e=>{const kind=e.target.dataset?.cadDim;if(!kind)return;const index=Number(e.target.dataset.index),value=e.target.value;deferUiWrites(()=>{if(!editCadDimension(kind,index,value)){showToast('Проверьте размер или угол');renderAll();}});});
         wrap.addEventListener('keydown',e=>{if(e.target.dataset?.cadDim&&e.key==='Enter'){e.preventDefault();e.target.blur();}});
         wrap.addEventListener('click',e=>{if(sketchEditor.tool!=='select'||e.target.dataset?.cadDim)return;const mark=e.target.closest('[data-bend-index]');if(mark){state.activeBend=Number(mark.dataset.bendIndex);renderAll();}});
         const convert=document.getElementById('sketch-convert');
@@ -3837,7 +3883,8 @@
         document.getElementById('ai-undo-btn').hidden = !state.undoSnapshot;
       }
 
-      function syncInputsFromState() {
+      function syncInputsFromState(){return guardedUiRender(syncInputsFromStateNow,true);}
+      function syncInputsFromStateNow() {
         document.getElementById('profile').value = state.profile;
         document.getElementById('material').value = state.material;
         document.getElementById('thickness').value = state.thickness;
@@ -3852,7 +3899,8 @@
         buildSegmentInputs();
       }
 
-      function renderAll() {
+      function renderAll(){return guardedUiRender(renderAllNow);}
+      function renderAllNow() {
         const du=document.getElementById('drawing-uncertainty');du.hidden=!state.drawingUncertainty;du.textContent=state.drawingUncertainty?'Предварительная геометрия · уточнения в чате ИИ':'';document.getElementById('flat-uncertainty').hidden=!state.drawingUncertainty;
         if (!['2d','3d'].includes(state.cadMode)) state.cadMode = '3d';
         if(state.activeTab!=='bending'&&document.querySelector('.cad-primary')?.classList.contains('cad-expanded'))setCadExpanded(false);
@@ -4317,7 +4365,7 @@
         for(const k of MACHINE_KEYS)document.getElementById('machine-'+k).addEventListener('change',e=>{
           state.machine[k]=e.target.value.trim()===''?NaN:Number(e.target.value);machineResult=null;renderMachinePanel(computeCurrentProject());
         });
-        document.getElementById('machine-stage').addEventListener('change',e=>setMachineStage(Number(e.target.value)));
+        document.getElementById('machine-stage').addEventListener('change',e=>deferUiWrites(()=>setMachineStage(Number(e.target.value))));
         document.getElementById('machine-progress').addEventListener('input',e=>{stopMachinePlayback();state.machineProgress=Number(e.target.value);renderMachinePanel(computeCurrentProject());});
         function useBendOrder(order) {
           stopMachinePlayback();state.bendOrder=order.slice();state.machineStage=0;state.machineProgress=0;state.foldPct=0;state.activeBend=order[0]||0;
