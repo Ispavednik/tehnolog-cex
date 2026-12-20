@@ -3078,7 +3078,7 @@
         if(r.context.machine)machineResult=r.context.machine;
         if(actions.some(a=>['set_machine_pose','scan_machine'].includes(a.tool)))document.getElementById('machine-panel').open=true;
         journalAgent((changed?'Применено: ':'Проверено: ')+actions.map(a=>a.tool).join(', '));
-        if(changed){syncInputsFromState();document.getElementById('acc-shape').hidden=!state.sketchPrimitive;}renderAll();
+        if(changed){syncInputsFromState();document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));}renderAll();
         if(r.context.projectDialog){document.getElementById('project-name-input').value=state.projectName==='Новый проект'?'':state.projectName;renderProjectsModal();document.getElementById('projects-modal').hidden=false;}
         showToast('Агент: '+(changed?'применено':'проверено')+' '+actions.length);
         return {count:actions.length,results:r.results,changed};
@@ -3322,7 +3322,7 @@
       function sketchSnapshot(){return JSON.stringify({profile:state.profile,custom:state.custom,sketchPrimitive:state.sketchPrimitive,box:state.box,plate:state.plate,faceFeatures:state.faceFeatures,cyl:state.cyl,cone:state.cone,segments:state.segments,bendOrder:state.bendOrder,machineFlips:state.machineFlips,activeBend:state.activeBend,foldPct:state.foldPct,machineStage:state.machineStage,machineProgress:state.machineProgress});}
       function rememberSketch(){sketchEditor.history.push({snapshot:sketchSnapshot(),points:sketchEditor.points.map(p=>({...p})),anchor:sketchEditor.anchor,tool:sketchEditor.tool,started:sketchEditor.started});if(sketchEditor.history.length>30)sketchEditor.history.shift();}
       function sketchInvalidate(){state.bendOrder=[];state.machineFlips=[];state.activeBend=0;state.foldPct=100;state.machineStage=0;state.machineProgress=0;trajectoryResult=null;machineResult=null;stopMachinePlayback();state.undoSnapshot=null;state.undoBase=null;}
-      function sketchChanged(){sketchEditor.key=sketchGeometryKey();sketchInvalidate();document.getElementById('acc-shape').hidden=!state.sketchPrimitive;syncInputsFromState();renderAll();}
+      function sketchChanged(){sketchEditor.key=sketchGeometryKey();sketchInvalidate();document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));syncInputsFromState();renderAll();}
       function cadNominalVertices(fp){
         let x=0,y=0,angle=0;const points=[{x,y}];
         fp.geom.straightPaths.forEach((p,i)=>{x+=Number(p.length)*Math.cos(angle);y+=Number(p.length)*Math.sin(angle);points.push({x,y});angle+=(fp.angles[i]||0)*(fp.dirs[i]||1)*Math.PI/180;});
@@ -3499,7 +3499,7 @@
         document.getElementById('sketch-undo').addEventListener('click',()=>{
           sketchSync();const ed=sketchEditor,prev=ed.history.pop();if(!prev)return;
           Object.assign(state,JSON.parse(prev.snapshot));Object.assign(ed,{tool:prev.tool,points:prev.points,anchor:prev.anchor,hover:null,started:prev.started,key:sketchGeometryKey()});
-          stopMachinePlayback();trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;document.getElementById('acc-shape').hidden=!state.sketchPrimitive;syncInputsFromState();renderAll();
+          stopMachinePlayback();trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));syncInputsFromState();renderAll();
         });
         document.getElementById('sketch-clear').addEventListener('click',()=>{
           sketchSync();if(!window.confirm('Очистить геометрию? Материал, K-фактор и фото чертежа останутся.'))return;
@@ -4651,7 +4651,7 @@
             const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
             if (found) {
               if(composer)composer.cancelVoice();
-              cancelAiRequest();state = restoreProject(found.state);state.projectId=found.id;document.getElementById('acc-shape').hidden=!state.sketchPrimitive;
+              cancelAiRequest();state = restoreProject(found.state);state.projectId=found.id;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));
               if(composer)composer.resetProject(state.aiDraft);
               syncInputsFromState();
               renderAll();
@@ -4713,7 +4713,7 @@
           document.getElementById('projects-count').textContent = String(loadProjects().length);
           bindEvents();
           if(composer)composer.resetProject(state.aiDraft);
-          document.getElementById('acc-shape').hidden=!state.sketchPrimitive;
+          document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));
           syncInputsFromState();
           renderAll();
           renderAiMessages();
