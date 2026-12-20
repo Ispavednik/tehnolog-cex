@@ -15,6 +15,7 @@ on:
       - 'tests/drawing-cad-runtime.test.cjs'
       - 'scripts/test-original-drawing-browser.cjs'
       - 'scripts/test-cad-render-browser.cjs'
+      - 'scripts/test-drawing-upload-e2e.cjs'
       - 'vision/**'
       - '.github/workflows/original-drawing-smoke.yml'
   workflow_dispatch:
@@ -31,6 +32,11 @@ jobs:
           node-version: 22
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
+      # Use the same generated CAD assets that prepare-android ships in the APK.
+      - run: |
+          cp cad/sheet-core.js www/cad/sheet-core.js
+          cp bridge/drawing-cad.js www/bridge/drawing-cad.js
       - run: node scripts/test-original-drawing-browser.cjs
+      - run: node scripts/test-drawing-upload-e2e.cjs
       - run: node scripts/test-cad-render-browser.cjs
       - run: node tests/drawing-cad-runtime.test.cjs

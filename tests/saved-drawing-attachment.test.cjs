@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),C=require('../www/composer-core.js');
+const url='data:image/png;base64,AAAA';
+const saved={dataUrl:url};
+assert.equal(C.openAiContent('build',[],saved)[1].image_url.url,url);
+assert.deepEqual(C.geminiParts('build',[],saved)[1],{inline_data:{mime_type:'image/png',data:'AAAA'}});
+assert.throws(()=>C.openAiContent('build',[saved]),/Некорректное вложение/);
+assert.throws(()=>C.openAiContent('build',[],{dataUrl:'invalid'}),/Некорректный оригинал/);
+console.log('PASS: saved project photo legacy shape normalized, user attachment validation unchanged');
+const large='data:image/jpeg;base64,'+Buffer.alloc(8817*1024,128).toString('base64');
+const details=[1,2,3,4].map(n=>({kind:'image',name:'detail-'+n+'.jpg',dataUrl:'data:image/jpeg;base64,AAAA'}));
+const a=C.openAiContent('build',details,{dataUrl:large});
+assert.equal(a.length,6);assert.equal(a[1].image_url.url,large);
+const g=C.geminiParts('build',details,{dataUrl:large});
+assert.equal(g.length,6);assert.equal(g[1].inline_data.data,large.split(',')[1]);
+console.log('PASS: 8817 KiB original plus four detail attachments preserved in both provider payloads');

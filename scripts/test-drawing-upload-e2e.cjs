@@ -1,0 +1,71 @@
+'use strict';
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto');
+const root=path.resolve(__dirname,'../www');
+const server=http.createServer((req,res)=>{
+ const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
+ if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
+ res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.html')?'text/html; charset=utf-8':'application/octet-stream');
+ fs.createReadStream(file).pipe(res);
+});
+function candidate(hash){
+ const end={zone:6,at:'end',offset:0},ns={zone:2,at:'start',offset:0},ne={zone:2,at:'end',offset:0};
+ const P=(op,u,v)=>({op,u,v});
+ const fields=['material','thickness','straight.0','straight.1','straight.2','straight.3','bend.0.radius','bend.0.angle','bend.0.dir','bend.1.radius','bend.1.angle','bend.1.dir','bend.2.radius','bend.2.angle','bend.2.dir','blank.outer'];
+ return {schema:'slesar.sheet-candidate/1',photoSha256:hash,sectionId:null,material:'steel',thickness:2,straights:[20,30,40,20],bends:[{radius:3,angle:90,dir:1},{radius:3,angle:90,dir:-1},{radius:3,angle:90,dir:1}],blank:{outer:[P('M',0,0),P('L',end,0),P('L',end,50),P('L',ne,50),P('L',ne,38),P('L',ns,38),P('L',ns,50),P('L',0,50),{op:'Z'}],holes:[]},provenance:fields.map(field=>({field,kind:'drawing',source:'synthetic fixture'})),missing:[],unsupported:[]};
+}
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const b=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
+ try{
+ const p=await b.newPage({viewport:{width:390,height:840}});
+ const pageErrors=[];p.on('pageerror',e=>pageErrors.push(e.message));
+ await p.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+server.address().port+'/')?r.continue():r.abort());
+ p.on('dialog',d=>d.accept());
+ await p.goto('http://127.0.0.1:'+server.address().port+'/');await p.waitForFunction(()=>document.getElementById('projects-count').textContent==='0');
+ const png=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=2000;c.height=1500;const ctx=c.getContext('2d'),img=ctx.createImageData(c.width,c.height);for(let n=0;n<img.data.length;n+=65536)crypto.getRandomValues(img.data.subarray(n,n+65536));for(let n=3;n<img.data.length;n+=4)img.data[n]=255;ctx.putImageData(img,0,0);return c.toDataURL('image/png').split(',')[1]});
+ const bytes=Buffer.from(png,'base64'),hash=crypto.createHash('sha256').update(bytes).digest('hex');
+ assert(bytes.length>8*1024*1024);console.log('source bytes',bytes.length);
+ await p.locator('#photo-file-input').setInputFiles({name:'drawing.png',mimeType:'image/png',buffer:bytes});
+ const wk='tehnolog_ceh_workspace_v1';
+ await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)||'{}').state?.photoRef?.id,wk,{timeout:30000});
+ await p.reload();await p.waitForFunction(()=>document.getElementById('photo-thumb').getAttribute('src')?.startsWith('data:image/png;base64,'));
+ // Mock provider in the browser: no external network or paid API.
+ let seen=[];
+ await p.exposeFunction('mockDrawingProvider',async(url,body)=>{
+  if(!url.includes('chat/completions')&&!url.includes('generateContent'))throw Error('unexpected mock URL');
+  const gem=url.includes('generateContent'),data=JSON.parse(body);
+  const images=gem?data.contents.at(-1).parts.filter(x=>x.inline_data).map(x=>'data:'+x.inline_data.mime_type+';base64,'+x.inline_data.data):data.messages.at(-1).content.filter(x=>x.type==='image_url').map(x=>x.image_url.url);
+  assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
+  assert.equal(images.length,5);seen.push({gem,count:images.length});
+  const raw=JSON.stringify(candidate(hash));
+  return gem?{candidates:[{content:{parts:[{text:raw}]}}]}:{choices:[{message:{content:raw}}]};
+ });
+ await p.evaluate(()=>{const prior=window.fetch;window.fetch=async(url,options)=>{if(String(url).includes('chat/completions')||String(url).includes('generateContent'))return new Response(JSON.stringify(await window.mockDrawingProvider(String(url),options.body)),{status:200,headers:{'Content-Type':'application/json'}});return prior(url,options);};});
+ await p.evaluate(()=>document.getElementById('nav-ai-btn').click());
+ await p.waitForFunction(()=>!document.getElementById('ai-settings-toggle').disabled);
+ async function configure(provider){
+  await p.evaluate(provider=>{
+   const e=id=>document.getElementById(id);
+   if(e('ai-config-panel').hidden)e('ai-settings-toggle').click();
+   e('ai-provider').value=provider;e('ai-provider').dispatchEvent(new Event('change'));
+   if(provider!=='gemini')e('ai-endpoint').value='https://mock.invalid/v1';
+   e('ai-model').value='mock-vision';e('ai-key').value='mock-key';e('ai-apply-mode').value='confirm';e('ai-context-mode').value='auto';
+   e('ai-save-cfg-btn').click();
+  },provider);
+  await p.waitForFunction(()=>document.getElementById('ai-config-panel').hidden,{},{timeout:15000});
+ }
+ await configure('anymodel');
+ await p.evaluate(()=>document.getElementById('photo-build-3d').click());
+ await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('CAD-предпросмотр подготовлен')||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
+ let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.equal(seen.length,1);
+ await configure('gemini');
+ await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
+ await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
+ msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.equal(seen.length,2);
+ assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5}]);
+ assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
+ assert.deepEqual(pageErrors,[]);
+ console.log('PASS: actual UI buttons, restored original >8 MiB, full AnyModel and Gemini payloads, CAD preview without applying');
+ }finally{await b.close();server.close();}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1});
