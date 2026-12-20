@@ -787,6 +787,17 @@
               <summary style="font-weight:700;cursor:pointer">Сохранённая CAD-модель по чертежу</summary>
               <div id="sheet-cad-meta" class="muted" style="font-size:11px;margin:6px 0"></div>
               <div id="sheet-cad-notes" class="tool-call-badge" style="white-space:pre-wrap;margin:6px 0"></div>
+              <details id="sheet-cad-edit" style="margin:8px 0">
+                <summary style="cursor:pointer;font-weight:650">Уточнить параметры CAD-модели</summary>
+                <div class="grid-2" style="gap:7px;margin-top:8px">
+                  <label class="field">Материал<select id="sheet-cad-edit-material" class="input-plain"><option value="steel">Сталь</option><option value="stainless">Нержавеющая сталь</option><option value="aluminum">Алюминий</option><option value="unknown">Не определён</option></select></label>
+                  <label class="field">Толщина, мм<input id="sheet-cad-edit-thickness" class="input-plain" type="number" min="0.1" max="100" step="0.1"></label>
+                  <label class="field">Единый K-фактор<input id="sheet-cad-edit-k" class="input-plain" type="number" min="0" max="0.8" step="0.001"></label>
+                </div>
+                <div id="sheet-cad-edit-bends" style="margin-top:8px"></div>
+                <button type="button" class="btn btn-primary" id="sheet-cad-edit-apply" style="margin-top:8px;width:100%">Пересчитать и сохранить уточнения</button>
+                <div class="muted" style="font-size:11px;margin-top:6px">Изменение числа гибов здесь запрещено. При изменении материала или толщины требуется явно указать K. Модель остаётся предварительной.</div>
+              </details>
               <div style="font-size:11px;color:#9fb4c5">Развёртка · размеры в мм</div>
               <canvas id="sheet-cad-flat" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px"></canvas>
               <div style="font-size:11px;color:#9fb4c5;margin-top:8px">Согнутая 3D-сетка · не является проверкой столкновений</div>
@@ -4041,6 +4052,16 @@
           document.getElementById('sheet-cad-meta').textContent='Развёртка '+fmt(summary.flatLength??p.blank.length)+' × '+fmt(summary.flatWidth??p.blank.width)+' мм · гибов '+(summary.bendCount??p.plan.zones.filter(z=>z.kind==='bend').length)+' · K: '+String(savedCad.kSource||'—');
           const notes=[...(savedCad.uncertainties||[]).map(x=>'Оценка '+x.field+': '+x.reason),...(savedCad.missing||[]).map(x=>'Не хватает: '+x),...(savedCad.unsupported||[]).map(x=>'Не поддерживается: '+x),...(savedCad.warnings||[])];
           document.getElementById('sheet-cad-notes').textContent=notes.length?notes.join('\\n'):'Источники размеров и параметров приложены к CAD-документу.';
+          const editSignature=JSON.stringify([savedCad.material,p.plan.t,p.plan.k,p.plan.zones.map(z=>[z.kind,z.r,z.alpha,z.dir,z.start,z.end]),savedCad.manualEdits||[]]);
+          const editor=document.getElementById('sheet-cad-edit');
+          if(editor.dataset.signature!==editSignature){
+            editor.dataset.signature=editSignature;
+            document.getElementById('sheet-cad-edit-material').value=savedCad.material||'unknown';
+            document.getElementById('sheet-cad-edit-thickness').value=String(p.plan.t);
+            document.getElementById('sheet-cad-edit-k').value=String(Array.isArray(p.plan.k)?p.plan.k[0]:p.plan.k);
+            const bendZones=p.plan.zones.filter(z=>z.kind==='bend');
+            document.getElementById('sheet-cad-edit-bends').innerHTML=bendZones.map((z,i)=>'<div class="grid-2" style="gap:6px;padding:7px 0;border-top:1px solid var(--line)"><strong style="grid-column:1/-1">Гиб '+(i+1)+'</strong><label class="field">Радиус R, мм<input class="input-plain" type="number" min="0.1" max="1000" step="0.1" data-cad-edit-radius="'+i+'" value="'+String(z.r)+'"></label><label class="field">Угол, °<input class="input-plain" type="number" min="1" max="179" step="0.1" data-cad-edit-angle="'+i+'" value="'+String(z.alpha*180/Math.PI)+'"></label><label class="field">Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>В одну сторону</option><option value="-1"'+(z.dir===-1?' selected':'')+'>В обратную</option></select></label></div>').join('');
+          }
           const flat=document.getElementById('sheet-cad-flat'),folded=document.getElementById('sheet-cad-folded');
           try{
             window.SlesarDrawingCadRuntime.drawFlat(flat.getContext('2d'),p,flat.width,flat.height);
@@ -4967,6 +4988,26 @@
             const r=applyAgentActions(m.actions,false,m.base,m.drawingUncertainty);if(r){m.actions=null;m.results=r.results;m.executionStatus=agentOutcome(r);if(m.drawingUncertainty)m.text+='\n\n'+window.TechnoDrawing.uncertaintyText(m.drawingUncertainty);}
             renderAiMessages();
           }
+        });
+        document.getElementById('sheet-cad-edit-apply').addEventListener('click',function(){
+          const doc=state.sheetCadDocument;if(!doc?.prepared){showToast('Нет сохранённой CAD-модели');return;}
+          const bendZones=doc.prepared.plan.zones.filter(z=>z.kind==='bend');
+          const bends=bendZones.map((z,i)=>({
+            radius:Number(document.querySelector('[data-cad-edit-radius="'+i+'"]').value),
+            angle:Number(document.querySelector('[data-cad-edit-angle="'+i+'"]').value),
+            dir:Number(document.querySelector('[data-cad-edit-dir="'+i+'"]').value)
+          }));
+          const material=document.getElementById('sheet-cad-edit-material').value;
+          const thickness=Number(document.getElementById('sheet-cad-edit-thickness').value);
+          const k=Number(document.getElementById('sheet-cad-edit-k').value);
+          if(!Number.isFinite(thickness)||thickness<=0||!Number.isFinite(k)||k<0||k>.8||bends.some(b=>!Number.isFinite(b.radius)||b.radius<=0||!Number.isFinite(b.angle)||b.angle<=0||b.angle>=180||![1,-1].includes(b.dir))){showToast('Проверьте толщину, K-фактор и параметры каждого гиба');return;}
+          if(!window.confirm('Пересчитать развёртку и заменить сохранённую предварительную CAD-модель?'))return;
+          try{
+            const revised=window.SlesarDrawingCadRuntime.reviseDocument({document:doc,edits:{material,thickness,k,bends}});
+            state.sheetCadDocument=revised;
+            if(!persistWorkspace(true)){state.sheetCadDocument=doc;showToast('Не удалось сохранить уточнения. Исходная CAD-модель восстановлена.');return;}
+            renderAll();showToast('CAD-модель и развёртка пересчитаны');
+          }catch(err){showToast(err.message||'Не удалось пересчитать CAD-модель');}
         });
         document.getElementById('ai-undo-btn').addEventListener('click', function () {
           if (!state.undoSnapshot) return;
