@@ -3,6 +3,8 @@ const root=path.resolve(__dirname,'../www');
 const appSource=fs.readFileSync(path.join(root,'index.html'),'utf8');
 assert.match(appSource,/addEventListener\('click',\s*async function \(e\)/,'CAD confirmation handler must await asynchronous actions');
 assert.match(appSource,/await window\.SlesarDrawingCadRuntime\.applyDraft\(/,'CAD save must await freshness validation before reading the document');
+assert.match(appSource,/C\.openAiContent\(user,\[\],C\.originalImageAttachment\(originalImage\)\)/,'CAD provider must send the saved project image as a validated image attachment');
+assert.match(appSource,/C\.geminiParts\(user,\[\],C\.originalImageAttachment\(originalImage\)\)/,'Gemini CAD provider must send the saved project image as a validated image attachment');
 const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
