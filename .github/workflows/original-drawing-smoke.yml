@@ -8,6 +8,7 @@ on:
       - 'www/composer-core.js'
       - 'www/composer-ui.js'
       - 'scripts/test-original-drawing-browser.cjs'
+      - 'scripts/test-cad-render-browser.cjs'
       - '.github/workflows/original-drawing-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -24,3 +25,4 @@ jobs:
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node scripts/test-original-drawing-browser.cjs
+      - run: node scripts/test-cad-render-browser.cjs
