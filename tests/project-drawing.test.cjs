@@ -26,3 +26,14 @@ for(const id of ['ai-clear-chat','drawing-memory-details','drawing-memory-text',
 assert(!html.includes('id="ai-attach-project-photo"'));assert(html.includes('persistDrawingMemory()'));assert(html.includes('D.key(state.photoDataUrl)!==drawing.key'));
 new vm.Script(fs.readFileSync(path.join(__dirname,'../www/project-drawing.js'),'utf8'));
 console.log('PASS: project drawing persistence, automatic first read, cached memory, explicit reread, replacement, isolated attachments and chat clearing');
+
+const followup='Построй скобу целиком. Все виды, разрезы и развёртку рассматривай как изображения одной детали. Сопоставь проекции между собой.';
+const cached={photoDataUrl:photo,drawingMemory:{photoKey:D.key(photo),text:'Неполное чтение чертежа'}};
+assert.equal(D.isBuildRequest(followup),true,'follow-up with engineering views must go to drawing CAD');
+assert.equal(D.requestContext(followup,'chat'),'project');
+assert.equal(D.plan(cached,followup).photo.dataUrl,photo,'never replace the original with cached memory in this build');
+assert.equal(D.isBuildRequest('Сопоставь проекции.\nПострой скобу.'),true);
+assert.equal(D.isBuildRequest('Построй развёртку по размерам 30 и 40 мм'),false,'manual dimension task is not a photo build');
+assert.equal(D.isBuildRequest('Объясни как построить проект по чертежу'),false);
+assert.equal(D.plan(cached,'Проверь гиб').photo,null);
+console.log('PASS: drawing build follow-up recognizes engineering projections and reattaches original');

@@ -76,7 +76,7 @@ function candidate(hash){
  await p.locator('#ai-gallery-input').setInputFiles({name:'detail.png',mimeType:'image/png',buffer:bytes});
  await p.waitForFunction(()=>document.getElementById('ai-attachments').textContent.includes('detail.png'));
  await p.evaluate(()=>{document.getElementById('ai-vision-confirm').checked=true;});
- await p.locator('#ai-input').fill('Построй проект по чертежу. Толщина 2 мм.');
+ await p.locator('#ai-input').fill('Построй скобу целиком. Все виды, разрезы и развёртку рассматривай как изображения одной детали. Сопоставь проекции. Толщина 2 мм.');
  await p.locator('#ai-send-btn').click();
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('Ответ получен, но чертёж требует уточнения'),{},{timeout:45000});
  assert.match(await p.locator('#ai-messages').textContent(),/Укажите длину второй полки/);

@@ -16,7 +16,9 @@
  }
  function isBuildRequest(q){
    const text=String(q||'');
-   return /(?:построй|построить|создай|создать|сделай|сделать|сгенерируй).*(?:черт[её]ж|фото)/i.test(text)&&!/(?:объясни|расскажи) как/i.test(text);
+   const build=/(?:построй|построить|создай|создать|сделай|сделать|сгенерируй)/i.test(text);
+   const source=/(?:черт[её]ж|фото|все\s+(?:вид[ыа]|проекции|разрезы)|сопостав\S*\s+(?:все\s+)?(?:вид[ыа]|проекци\S*|разрез\S*))/i.test(text);
+   return build&&source&&!/(?:объясни|расскажи)\s+как/i.test(text);
  }
  function requestContext(question,configured){
    // A drawing build or explicit reread must never fall back to chat-only context.
