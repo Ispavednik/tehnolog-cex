@@ -1311,7 +1311,7 @@
       let state = createDefaultState();
       let composer = null, activeAiRequest=null;
       let cadPreview=null; // one session-only preview, never stored in the project or chat backup
-      let cadUndo=null,cadUndoBase=null;
+      let cadUndo=null,cadUndoBase=null,cadStoredCache=null;
       let aiConfig = {
         provider: 'anymodel',
         endpoint: 'https://anymodel.org/v1',
@@ -3946,6 +3946,14 @@
             return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + (m.role==='user'?escapeHtml(m.text):renderAgentText(m.text)) + agentResultHtml(m.results) + toolsHtml + retryBuild + '</div>';
           }).join('');
         }
+        if(state.sheetCadDocument&&(!cadPreview||cadPreview.owner!==state||cadPreview.photo!==state.photoDataUrl||cadPreview.base!==agentBase())){
+          try{
+            const key=JSON.stringify(state.sheetCadDocument);
+            if(!cadStoredCache||cadStoredCache.key!==key){const restored=window.SlesarAndroidCADSession.restoreDocument(state.sheetCadDocument);cadStoredCache={key,result:restored.result,visuals:window.SlesarAndroidCAD.visual(restored.result)};}
+            const d=state.sheetCadDocument,r=cadStoredCache.result,v=cadStoredCache.visuals;
+            wrap.insertAdjacentHTML('beforeend','<div class="msg msg-ai"><div class="tool-call-badge">Сохранённая CAD-модель · '+r.summary.bendCount+' гиба · '+r.summary.cutoutCount+' выреза · версия '+d.version+'</div><div class="agent-preview"><strong>Развёртка</strong>'+v.flat+(v.fold?'<strong>3D-макет</strong>'+v.fold:'')+'</div></div>');
+          }catch(_){wrap.insertAdjacentHTML('beforeend','<div class="msg msg-ai"><div class="tool-call-badge">Сохранённая CAD-модель не прошла повторную проверку. Её геометрия не используется.</div></div>');}
+        }
         wrap.scrollTop = wrap.scrollHeight;
         document.getElementById('ai-undo-btn').hidden = !state.undoSnapshot;
       }
@@ -4870,7 +4878,7 @@
               const tx=Session.commit(state.sheetCadDocument,p.result);
               state.sheetCadDocument=tx.document;cadUndo=tx.undo;cadUndoBase=null;
               journalAgent('Сохранена CAD-модель · '+p.result.summary.bendCount+' гиба · '+p.result.summary.cutoutCount+' выреза');
-              cadUndoBase=agentBase();p.message.executionStatus='CAD-модель сохранена в проект · требуется проверка размеров и допусков';
+              cadUndoBase=agentBase();p.base=cadUndoBase;p.message.executionStatus='CAD-модель сохранена в проект · требуется проверка размеров и допусков';cadStoredCache=null;
               persistWorkspace(true);renderAll();renderAiMessages();showToast('CAD-модель сохранена в проект');
             }catch(err){showToast('CAD-модель не сохранена: '+String(err.message||err));}
             return;
@@ -4880,7 +4888,7 @@
             if(!cadUndo||cadUndoBase!==agentBase()){showToast('Проект изменился. Безопасный откат CAD недоступен.');return;}
             try{
               state.sheetCadDocument=window.SlesarAndroidCADSession.undo(state.sheetCadDocument,cadUndo);
-              cadUndo=null;cadUndoBase=null;journalAgent('Откат сохранения CAD-модели');
+              cadUndo=null;cadUndoBase=null;if(cadPreview)cadPreview.base=agentBase();cadStoredCache=null;journalAgent('Откат сохранения CAD-модели');
               if(cadPreview?.message)cadPreview.message.executionStatus='Сохранение CAD-модели отменено';
               persistWorkspace(true);renderAll();renderAiMessages();showToast('CAD-модель возвращена к предыдущей версии');
             }catch(err){showToast(err.message||'Откат CAD не выполнен');}
