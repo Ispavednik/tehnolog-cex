@@ -782,6 +782,18 @@
             </div>
           </div>
 
+          <div class="card" id="sheet-cad-card" hidden style="padding:10px;margin-top:8px">
+            <details id="sheet-cad-details">
+              <summary style="font-weight:700;cursor:pointer">Сохранённая CAD-модель по чертежу</summary>
+              <div id="sheet-cad-meta" class="muted" style="font-size:11px;margin:6px 0"></div>
+              <div style="font-size:11px;color:#9fb4c5">Развёртка · размеры в мм</div>
+              <canvas id="sheet-cad-flat" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px"></canvas>
+              <div style="font-size:11px;color:#9fb4c5;margin-top:8px">Согнутая 3D-сетка · не является проверкой столкновений</div>
+              <canvas id="sheet-cad-folded" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px"></canvas>
+              <div class="tool-call-badge">Предварительная модель. Технологическая и производственная проверка не выполнена.</div>
+            </details>
+          </div>
+
           <!-- Accordion 3: Tooling & Blueprint Photo -->
           <div class="card tool-card">
             <button type="button" class="acc-btn" data-acc="acc-tool">
@@ -4000,6 +4012,18 @@
       function renderAll(){return guardedUiRender(renderAllNow);}
       function renderAllNow() {
         const du=document.getElementById('drawing-uncertainty');du.hidden=!state.drawingUncertainty;du.textContent=state.drawingUncertainty?'Предварительная геометрия · уточнения в чате ИИ':'';document.getElementById('flat-uncertainty').hidden=!state.drawingUncertainty;
+        const savedCad=state.sheetCadDocument,panel=document.getElementById('sheet-cad-card');
+        panel.hidden=!(savedCad&&savedCad.prepared);
+        if(!panel.hidden){
+          const p=savedCad.prepared,summary=savedCad.summary||{};
+          document.getElementById('sheet-cad-meta').textContent='Развёртка '+fmt(summary.flatLength??p.blank.length)+' × '+fmt(summary.flatWidth??p.blank.width)+' мм · гибов '+(summary.bendCount??p.plan.zones.filter(z=>z.kind==='bend').length)+' · K: '+String(savedCad.kSource||'—');
+          const flat=document.getElementById('sheet-cad-flat'),folded=document.getElementById('sheet-cad-folded');
+          try{
+            window.SlesarDrawingCadRuntime.drawFlat(flat.getContext('2d'),p,flat.width,flat.height);
+            const mesh=window.SlesarDrawingCadRuntime.buildFoldedMesh(p);
+            window.SlesarDrawingCadRuntime.drawFolded(folded.getContext('2d'),mesh,folded.width,folded.height);
+          }catch(err){document.getElementById('sheet-cad-meta').textContent+=' · Ошибка визуализации: '+String(err.message||err);}
+        }
         if (!['2d','3d'].includes(state.cadMode)) state.cadMode = '3d';
         if(state.activeTab!=='bending'&&document.querySelector('.cad-primary')?.classList.contains('cad-expanded'))setCadExpanded(false);
         // Tabs
