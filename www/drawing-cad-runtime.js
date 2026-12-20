@@ -52,6 +52,7 @@
       });
     }
     const thickness=edits.thickness??old.plan.t,k=edits.k??old.plan.k,material=edits.material??document.material;
+    if((material!==document.material||thickness!==old.plan.t)&&edits.k===undefined)fail('При изменении материала или толщины нужно явно подтвердить новый K-фактор');
     if(!['steel','stainless','aluminum','unknown'].includes(material))fail('Неизвестный материал');
     const nextPlan=CAD.schedule({thickness,k,straights,bends});
     if(oldZones.length!==nextPlan.zones.length)fail('Структура гибов изменилась');
