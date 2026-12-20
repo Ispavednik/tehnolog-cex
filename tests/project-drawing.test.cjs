@@ -37,3 +37,12 @@ assert.equal(D.isBuildRequest('Построй развёртку по разме
 assert.equal(D.isBuildRequest('Объясни как построить проект по чертежу'),false);
 assert.equal(D.plan(cached,'Проверь гиб').photo,null);
 console.log('PASS: drawing build follow-up recognizes engineering projections and reattaches original');
+
+// A wide section must fit wholly within an overlapping crop; 52% tiles split it.
+const regions=D.detailRegions(2000,1500);
+assert.equal(regions.length,4);
+assert(regions.some(r=>r.x<=200&&r.y<=225&&r.x+r.w>=1200&&r.y+r.h>=675));
+assert(regions.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=2000&&r.y+r.h<=1500));
+const hi=C.openAiContent('Построй',[],{dataUrl:photo},true);
+assert.deepEqual(hi[1].image_url,{url:photo,detail:'high'});
+assert.equal(C.openAiContent('Привет',[],{dataUrl:photo})[1].image_url.detail,undefined);

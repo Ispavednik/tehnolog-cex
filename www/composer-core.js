@@ -58,9 +58,9 @@
    const extension=mime==='image/jpeg'?'jpg':mime==='image/png'?'png':'webp';
    return {kind:'image',name:'Чертёж проекта.'+extension,dataUrl};
  }
- function openAiContent(q,items,projectPhoto){
+ function openAiContent(q,items,projectPhoto,highDetail=false){
    const text=textFor(q,items),images=imageInputs(items,projectPhoto);
-   return images.length?[{type:'text',text},...images.map(a=>({type:'image_url',image_url:{url:a.dataUrl}}))]:text;
+   return images.length?[{type:'text',text},...images.map(a=>({type:'image_url',image_url:{url:a.dataUrl,...(highDetail?{detail:'high'}:{})}}))]:text;
  }
  function geminiParts(q,items,projectPhoto){
    return [{text:textFor(q,items)},...imageInputs(items,projectPhoto).map(a=>({inline_data:{mime_type:imageMime(a.dataUrl),data:a.dataUrl.split(',')[1]}}))];

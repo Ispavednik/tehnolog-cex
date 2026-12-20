@@ -3419,7 +3419,9 @@
                 if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
                 const originalAttachment=C.originalImageAttachment(originalImage);
                 const visionAttachments=items.length?items:await D.detailImages(originalAttachment,C);
-                const visionUser=user+(items.length?'\nAfter the original, additional images or text are user-supplied detail references. Only use references that match the original part; do not combine unrelated drawings.':'');
+                const visionUser=user+(items.length?'\nAfter the original, additional images or text are user-supplied detail references. Only use references that match the original part; do not combine unrelated drawings.':visionAttachments.length?'\nAfter the full original, inspect these overlapping zoomed crops in order: '+visionAttachments.map(a=>a.name).join(', ')+'. Each crop belongs to the same original; use the full drawing to follow the entire section.':'');
+                if(state===requestState)journalAgent('CAD: '+cfg.model+' · оригинал '+Math.round(originalImage.length/4*3/1024)+' КБ · дополнительных изображений '+visionAttachments.filter(a=>a.kind==='image').length+' · '+(items.length?'вложения пользователя':visionAttachments.map(a=>a.width+'×'+a.height).join(', ')||'фрагменты недоступны')+' · '+(cfg.provider==='gemini'?'Gemini':'detail=high'));
+
                 let response;
                 if(cfg.provider==='gemini'){
                   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
@@ -3427,13 +3429,14 @@
                     body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:C.geminiParts(visionUser,visionAttachments,originalAttachment)}]})});
                 }else{
                   response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
-                    body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(visionUser,visionAttachments,originalAttachment)}]})});
+                    body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(visionUser,visionAttachments,originalAttachment,true)}]})});
                 }
                 if(!response.ok)throw Error(agentHttpMessage(response.status));
                 const data=await response.json();
                 const raw=cfg.provider==='gemini'?data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\\n'):data.choices?.[0]?.message?.content;
                 if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула CAD-кандидат');
                 cadResponseReceived=true;
+                if(state===requestState)journalAgent('CAD: ответ модели получен, символов: '+raw.length);
                 // If the drawing does not identify the material, use the project's selected
                 // material only as an explicitly estimated fallback, never as drawing evidence.
                 try{
@@ -3556,7 +3559,7 @@
         }catch(err){
           if(state===requestState){
             state.aiMessages[userIdx].failed=true;
-            state.aiMessages[pendingIdx]={role:'assistant',text:(run.cancelled||run.timedOut||err?.name==='AbortError'?'Запрос прерван: ':err?.name==='DrawingInputError'?'Ответ получен, но чертёж требует уточнения: ':cadResponseReceived?'Ответ получен, но CAD не построен: ':'Не удалось получить ответ: ')+(run.cancelled?'запрос остановлен':run.timedOut?'истекло время ожидания ('+run.timeout+' с). Провайдер не ответил вовремя':err?.name==='AbortError'?'соединение прервано':String(err?.message||'ошибка').split(cfg.apiKey).join('[ключ]').slice(0,250))+' · черновик и вложения сохранены.',failed:true};
+            state.aiMessages[pendingIdx]={role:'assistant',text:(run.cancelled||run.timedOut||err?.name==='AbortError'?'Запрос прерван: ':err?.name==='DrawingInputError'?'Ответ получен, но чертёж требует уточнения: ':cadResponseReceived?'Ответ получен, но CAD не построен: ':'Не удалось получить ответ: ')+(run.cancelled?'запрос остановлен':run.timedOut?'истекло время ожидания ('+run.timeout+' с). Провайдер не ответил вовремя':err?.name==='AbortError'?'соединение прервано':String(err?.message||'ошибка').split(cfg.apiKey).join('[ключ]').slice(0,err?.name==='DrawingInputError'?2500:250))+' · черновик и вложения сохранены.',failed:true};
             renderAiMessages();
           }
           return false;
@@ -5160,3 +5163,4 @@
   <script src="update-ui.js"></script>
 </body>
 </html>
+

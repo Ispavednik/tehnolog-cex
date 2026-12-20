@@ -47,7 +47,11 @@
    if(review.observedBends!==bendCount)return null;
    return {view:x.view,bendCount,items:x.items.map(({len,angle,dir})=>({len,angle,dir}))};
  }
- // Lossless supplementary crops only. The original byte string is always retained.
+ // Supplementary crops only. The original byte string is always retained.
+ function detailRegions(w,h){
+   const cw=Math.ceil(w*.65),ch=Math.ceil(h*.65);
+   return [[0,0],[w-cw,0],[0,h-ch],[w-cw,h-ch]].map(([x,y],i)=>({x,y,w:cw,h:ch,label:['верхний левый','верхний правый','нижний левый','нижний правый'][i]}));
+ }
  // Skip extras on oversized images, unsupported runtimes, or when they exceed the request budget.
  async function detailImages(photo,C){
    if(typeof Image!=='function'||typeof document==='undefined'||!photo?.dataUrl||!C)return [];
@@ -57,20 +61,21 @@
      const w=im.naturalWidth,h=im.naturalHeight;
      // Keep memory use bounded, but do not silently skip ordinary high-resolution phone photos.
      if(w<900||h<650||w*h>24_000_000)return [];
-     const cw=Math.ceil(w*.52),ch=Math.ceil(h*.52),regions=[[0,0],[w-cw,0],[0,h-ch],[w-cw,h-ch]];
+     const regions=detailRegions(w,h);
      const result=[];let total=photo.dataUrl.length;
      const budget=Math.min(C.MAX_TOTAL||48*1024*1024,photo.dataUrl.length+12*1024*1024);
      for(let i=0;i<regions.length;i++){
+       const {x,y,w:cw,h:ch,label}=regions[i];
        const canvas=document.createElement('canvas');canvas.width=cw;canvas.height=ch;
        const context=canvas.getContext('2d');if(!context)return [];
        context.fillStyle='#fff';context.fillRect(0,0,cw,ch);
-       context.drawImage(im,regions[i][0],regions[i][1],cw,ch,0,0,cw,ch);
+       context.drawImage(im,x,y,cw,ch,0,0,cw,ch);
        let dataUrl=canvas.toDataURL('image/jpeg',.92);
        if(total+dataUrl.length>budget)dataUrl=canvas.toDataURL('image/jpeg',.82);
        canvas.width=canvas.height=0;
-       if(total+dataUrl.length>budget)return [];
+       if(total+dataUrl.length>budget)break;
        total+=dataUrl.length;
-       result.push({kind:'image',name:'Фрагмент чертежа '+(i+1)+'.jpg',dataUrl});
+       result.push({kind:'image',name:'Фрагмент чертежа '+label+'.jpg',dataUrl,width:cw,height:ch});
      }
      C.check(result);return result;
    }catch(_){return [];}
@@ -147,5 +152,5 @@
    return ['Геометрия предварительная. Уточнить: ',...u.estimates.map(x=>'• Предварительно: '+x),...u.missing.map(x=>'• Не прочитано: '+x),...u.unsupported.map(x=>'• Не построено: '+x)].join('\n');
  }
  function clearChat(state){state.aiMessages=[];}
- return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,linearTraceFor,detailImages,normalizeUncertainty,uncertaintyText,displayMemory,isBuildRequest,requestContext,plan,instructions,parseResponse,replacePhoto,clearChat};
+ return {MAX_MEMORY,MAX_PHOTO_LENGTH,key,photoKey,validRef,storeOriginal,hydratePhoto,snapshotPhoto,memoryFor,reviewFor,linearTraceFor,detailRegions,detailImages,normalizeUncertainty,uncertaintyText,displayMemory,isBuildRequest,requestContext,plan,instructions,parseResponse,replacePhoto,clearChat};
 });

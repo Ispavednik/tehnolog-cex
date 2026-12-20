@@ -37,6 +37,7 @@ function candidate(hash){
   const gem=url.includes('generateContent'),data=JSON.parse(body);
   const images=gem?data.contents.at(-1).parts.filter(x=>x.inline_data).map(x=>'data:'+x.inline_data.mime_type+';base64,'+x.inline_data.data):data.messages.at(-1).content.filter(x=>x.type==='image_url').map(x=>x.image_url.url);
   assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
+  if(!gem)assert(data.messages.at(-1).content.filter(x=>x.type==='image_url').every(x=>x.image_url.detail==='high'));
   const clarification=seen.length===2;
   assert.equal(images.length,clarification?2:5);seen.push({gem,count:images.length});
   if(clarification){
@@ -69,6 +70,8 @@ function candidate(hash){
  await p.evaluate(()=>document.getElementById('photo-build-3d').click());
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('CAD-предпросмотр подготовлен')||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
  let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.match(msg,/Неоднозначные источники/);assert.equal(seen.length,1);
+ assert.match(await p.locator('#ai-journal-list').textContent(),/1300×975/);
+ assert.match(await p.locator('#ai-journal-list').textContent(),/detail=high/);
  await configure('gemini');
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
