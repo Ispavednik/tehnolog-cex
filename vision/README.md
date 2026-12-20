@@ -31,6 +31,10 @@ Example coordinates are illustrative, not calibrated for any specific sheet.
 - A circle candidate is not necessarily a hole. Multiple contours may be the inner and outer boundaries of the same feature.
 - Evidence does not contain executable agent commands. No pixel value is interpreted as millimetres.
 
+## Automatic layout proposals (phase 2, experimental)
+
+When `--regions` is omitted, the extractor now proposes spatial groups from the page using connected components after a small dilation. These boxes are returned as `proposed_regions` and processed as `unclassified`. This is deliberately NOT projection/section classification: the tool does not decide front/side/section, does not infer scale or dimensions, and does not create CAD geometry. Review the proposed boxes before assigning a role or using them for detailed OCR. Synthetic tests cover separated drawing groups and verify that roles remain unclassified.
+
 ## Acceptance roadmap
 1. Run baseline tests on synthetic geometry and clean OCR.
 2. Obtain original private photo files for “Дно” and “Скоба”, annotate regions and dimension associations, and measure recognition recall and errors. Do not commit those drawings without permission.
