@@ -13,7 +13,7 @@ class Element{
  const plugin={async addListener(_name,cb){callback=cb;return{remove(){}};},async start(x){id=x.sessionId;},async stop(x){assert.equal(x.sessionId,id);stops++;},async cancel(){}};
  const win={TechnoComposer:C,Capacitor:{isNativePlatform:()=>true,registerPlugin:()=>plugin}};
  class MockImage{constructor(){this.width=10;this.height=10;}set src(_){this.onload();}}
- const box={window:win,document:{getElementById:el,createElement:tag=>tag==='canvas'?{getContext:()=>({fillRect(){},drawImage(){}}),toDataURL:()=> 'data:image/jpeg;base64,AAAA'}:new Element()},Date,URL:{createObjectURL:()=> 'blob:mock',revokeObjectURL(){}},Image:MockImage,TextDecoder};
+ const box={window:win,document:{getElementById:el,createElement:tag=>tag==='canvas'?{getContext:()=>({fillRect(){},drawImage(){}}),toDataURL:()=> 'data:image/jpeg;base64,AAAA'}:new Element()},Date,URL:{createObjectURL:()=> 'blob:mock',revokeObjectURL(){}},Image:MockImage,FileReader:class{readAsDataURL(){this.result="data:image/jpeg;base64,AAAA";this.onload()}},TextDecoder};
  vm.createContext(box);vm.runInContext(fs.readFileSync(path.join(__dirname,'../www/composer-ui.js'),'utf8'),box);
  const api=win.bindTechnoComposer({getPhoto:()=> 'data:image/jpeg;base64,AAAA',onDraft:t=>{draft=t;},send:async(text,files,accept)=>{calls.push({text,files});accept();return deferred?await deferred:sendOK;}});
  el('ai-input').value='полка';await el('ai-mic-btn').fire('click');
