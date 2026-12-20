@@ -2,7 +2,7 @@ name: Slesar PRO mobile browser smoke
 on:
   push:
     branches: [audit/slesar-pro-2.1.3]
-    paths: ['.github/workflows/audit-browser.yml']
+    paths: ['.github/workflows/audit-browser.yml', 'scripts/audit-browser-smoke.cjs']
 permissions:
   contents: read
   actions: read
