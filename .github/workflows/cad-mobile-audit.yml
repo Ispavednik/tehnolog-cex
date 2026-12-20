@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a453c40af003fa26dc24356e2990a303bebd93d9
+          ref: aa7f9ab9fadc61feac1226124ad43847cc33fa2c
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -43,7 +43,12 @@ jobs:
             const bounds=await page.locator('#flat-preview').evaluate(e=>({client:e.clientWidth,scroll:e.scrollWidth}));assert(bounds.scroll<=bounds.client+1,JSON.stringify(bounds));
             const order=await page.locator('.cad-primary,.sheet-card,.flat-card,.shape-card').evaluateAll(es=>es.map(e=>[e.className,e.getBoundingClientRect().top]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]));assert.deepEqual(order,['card cad-primary','card sheet-card','card flat-card','card shape-card']);
             await page.screenshot({path:'cad-'+width+'-2d.png',fullPage:true});
+            await page.locator('#sketch-expand').click();assert.equal(await page.locator('.cad-expanded').count(),1);
+            await page.locator('#cad-viewport-toggle').click();assert.equal(await page.locator('.cad-expanded').count(),0);
+            await page.locator('[data-dimmode="inner"]').click();assert.equal(await page.locator('[data-cad-dim="length"]').count(),2);
             await page.locator('[data-cadmode="3d"]').click();
+            await page.locator('#cad-viewport-toggle').click();assert.equal(await page.locator('.cad-expanded').count(),1);
+            await page.locator('#cad-viewport-toggle').click();assert.equal(await page.locator('.cad-expanded').count(),0);
             const coords=async()=>page.locator('.controls-3d .btn,#fold-slider').evaluateAll(es=>es.map(e=>[e.id,e.offsetTop,e.offsetLeft,e.offsetWidth]));
             const at100=await coords();await page.locator('#fold-slider').evaluate(e=>{e.value=0;e.dispatchEvent(new Event('input',{bubbles:true}));});assert.deepEqual(await coords(),at100);
             await page.screenshot({path:'cad-'+width+'-3d.png',fullPage:true});assert.deepEqual(errors,[]);
