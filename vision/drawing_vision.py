@@ -161,6 +161,45 @@ def geometry(mask, origin):
             "truncated": len(lines)>500 or len(regions)>500 or len(circles)>200}
 
 
+
+def propose_regions(gray, max_regions=12):
+    """Propose spatial drawing-content groups without assigning engineering roles."""
+    if gray is None or gray.ndim != 2 or gray.size == 0:
+        raise ValueError("Expected a non-empty grayscale image")
+    if not isinstance(max_regions, int) or not 1 <= max_regions <= 32:
+        raise ValueError("Invalid region limit")
+    h, w = gray.shape
+    mask = ink_mask(gray)
+    kx = max(9, min(61, round(w * .012)))
+    ky = max(7, min(41, round(h * .012)))
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kx, ky))
+    grouped = cv2.dilate(mask, kernel, iterations=1)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(grouped, 8)
+    min_area = max(80, round(w * h * .00035))
+    boxes = []
+    for x, y, bw, bh, area in stats[1:]:
+        if area < min_area or bw < max(24, round(w * .035)) or bh < max(18, round(h * .025)):
+            continue
+        mx, my = max(4, round(w * .008)), max(4, round(h * .008))
+        x0, y0 = max(0, x-mx), max(0, y-my)
+        x1, y1 = min(w, x+bw+mx), min(h, y+bh+my)
+        boxes.append([x0, y0, x1-x0, y1-y0])
+    merged = []
+    for x, y, bw, bh in sorted(boxes, key=lambda b: (b[1], b[0])):
+        match = next((i for i, (a,b,c,d) in enumerate(merged)
+                      if x <= a+c and a <= x+bw and y <= b+d and b <= y+bh), None)
+        if match is None:
+            merged.append([x,y,bw,bh])
+        else:
+            a,b,c,d = merged[match]
+            nx, ny = min(a,x), min(b,y)
+            merged[match] = [nx,ny,max(a+c,x+bw)-nx,max(b+d,y+bh)-ny]
+    merged.sort(key=lambda b: (b[1], b[0]))
+    return [{"id": "layout_%02d" % i, "role": "unclassified",
+             "bbox": box, "status": "candidate_region"}
+            for i, box in enumerate(merged[:max_regions], 1)]
+
+
 def paired_section_trace(gray, origin):
     """Conservative candidate for separated, long, orthogonal double-edge sections.
 
@@ -329,6 +368,8 @@ def thin_broken_section_trace(gray, origin):
 def extract(path, regions=None, languages="rus+eng", ocr=True):
     image, digest = load_original(path)
     h, w = image.shape
+    auto_regions = regions is None
+    regions = propose_regions(image) if auto_regions else regions
     regions = regions or [{"id": "sheet", "role": "unclassified", "bbox": [0,0,w,h]}]
     results = []
     ids = set()
@@ -345,8 +386,8 @@ def extract(path, regions=None, languages="rus+eng", ocr=True):
                         **({"section_trace":paired_section_trace(crop,(x,y))} if region["role"]=="section" else
                            {"section_trace":thin_broken_section_trace(crop,(x,y))} if region["role"]=="thin_broken_section" else {})})
     return {"schema": "slesar.drawing-evidence/1", "image": {"sha256": digest,"width_px":w,"height_px":h},
-            "regions": results, "status": "evidence_only", "bend_count": None,
-            "limitations": ["Regions are caller-labelled, not automatically identified.",
+            "regions": results, "proposed_regions": regions if auto_regions else [], "status": "evidence_only", "bend_count": None,
+            "limitations": ["Proposed regions are spatial groups only; projection and section roles are not classified.",
                             "Lines and contours may include dimension lines, hatching, text, and duplicate surfaces.",
                             "Pixel lengths are not physical dimensions. OCR candidates are unverified.",
                             "No geometry is executed; bend count and topology remain unresolved."]}
