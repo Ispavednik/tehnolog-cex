@@ -1,1 +1,1 @@
-window.TechnoAppVersion = {"schema":1,"packageName":"ru.tehnolog.ceh","versionName":"2.1.2","versionCode":20102};
+window.TechnoAppVersion = {"schema":1,"packageName":"ru.tehnolog.ceh","versionName":"2.1.3","versionCode":20103};
