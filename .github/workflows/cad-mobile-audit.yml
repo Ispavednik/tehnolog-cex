@@ -45,7 +45,7 @@ jobs:
             await page.screenshot({path:'cad-'+width+'-2d.png',fullPage:true});
             await page.locator('#sketch-expand').click();assert.equal(await page.locator('.cad-expanded').count(),1);
             await page.locator('#cad-viewport-toggle').click();assert.equal(await page.locator('.cad-expanded').count(),0);
-            await page.locator('[data-dimmode="inner"]').click();assert.equal(await page.locator('[data-cad-dim="length"]').count(),2);
+            await page.locator('#cad-dim-mode [data-dimmode="inner"]').click();assert.equal(await page.locator('[data-cad-dim="length"]').count(),2);
             await page.locator('[data-cadmode="3d"]').click();
             await page.locator('#cad-viewport-toggle').click();assert.equal(await page.locator('.cad-expanded').count(),1);
             await page.locator('#cad-viewport-toggle').click();assert.equal(await page.locator('.cad-expanded').count(),0);
