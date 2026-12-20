@@ -4929,9 +4929,9 @@
             if(!window.confirm('Сохранить предварительную CAD-модель в проект? Она не проверена для производства.'))return;
             try{
               const applied=window.SlesarDrawingCadRuntime.applyDraft({state,draft:m.cadDraft,confirmed:true});
-              state.sheetCadDocument=applied.sheetCadDocument;m.cadApplied=true;
+              state.sheetCadDocument=applied.sheetCadDocument;m.cadApplied=true;m.cadDraft=null;
               m.executionStatus='CAD-модель сохранена в проекте · производство не подтверждено';
-              persistWorkspace(true);renderAiMessages();showToast('CAD-модель сохранена в проекте');
+              persistWorkspace(true);renderAll();renderAiMessages();showToast('CAD-модель сохранена в проекте');
             }catch(err){showToast(err.message||'Не удалось сохранить CAD-модель');}
             return;
           }
