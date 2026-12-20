@@ -3416,14 +3416,17 @@
               state:requestState,evidence:null,signal:ctrl.signal,
               complete:async({system,user,originalImage})=>{
                 if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
+                const originalAttachment=C.originalImageAttachment(originalImage);
+                const detailAttachments=await D.detailImages(originalAttachment,C);
+                const visionAttachments=[...detailAttachments];
                 let response;
                 if(cfg.provider==='gemini'){
                   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
                   response=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
-                    body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:C.geminiParts(user,[],C.originalImageAttachment(originalImage))}]})});
+                    body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:C.geminiParts(user,visionAttachments,originalAttachment)}]})});
                 }else{
                   response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
-                    body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(user,[],C.originalImageAttachment(originalImage))}]})});
+                    body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(user,visionAttachments,originalAttachment)}]})});
                 }
                 if(!response.ok)throw Error(agentHttpMessage(response.status));
                 const data=await response.json();
