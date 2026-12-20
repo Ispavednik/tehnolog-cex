@@ -3,6 +3,7 @@ const D=require('../www/project-drawing.js'),C=require('../www/composer-core.js'
 const photo='data:image/jpeg;base64,AAAA',other='data:image/jpeg;base64,BBBB';
 let s={photoDataUrl:photo,drawingMemory:null,aiMessages:[{text:'old'}],thickness:2};
 let p=D.plan(s,'Проверь гиб');assert.equal(p.photo.dataUrl,photo);assert.equal(p.memory,null);
+assert.equal(D.requestContext('Построй проект по чертежу.','chat'),'project');assert.equal(D.requestContext('Перечитай чертёж проекта.','chat'),'project');assert.equal(D.requestContext('Привет','chat'),'chat');assert.equal(D.requestContext('Проверь допуск','auto'),'auto');
 assert(D.instructions(p).includes('<drawing_memory>'));
 const parsed=D.parseResponse('Ответ <drawing_memory>A=30 мм. Радиус неразборчив.</drawing_memory>',p);assert.equal(parsed.reply,'Ответ');assert.equal(parsed.memory.photoKey,D.key(photo));
 s.drawingMemory=parsed.memory;
