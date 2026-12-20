@@ -43,7 +43,11 @@ Add a small adapter loaded by the existing app. It must be dormant unless a draw
 
 ### Slice C — preview/apply integration
 
-Connect the validated temporary CAD result to the existing preview and confirmation flow. Verify stale-request rejection and exact undo restoration. Do not persist until these tests pass.
+The existing AI chat now exposes an explicit **Save CAD model to project** action for a current, conflict-free preview. The optional `sheetCadDocument` field stores the versioned source candidate, original-image digest, local K value(s), K provenance and compact independent evidence. On load, the document is rebuilt through the CAD validator; cached mesh/geometry is never trusted. Legacy projects without the field remain unchanged. The session-only undo token restores the exact previous CAD document and refuses to run after any project change. The stored model is displayed in the existing AI chat after reopening. The model is NOT mapped into legacy profile commands or claimed to be editable in the legacy sketch viewport yet.
+
+The document lifecycle has dedicated tests for rebuild, schema/version rejection, image/K tampering, legacy compatibility and guarded exact undo. CI runs these alongside the CAD kernel, bridge, Android preview and browser rendering tests.
+
+Remaining in Slice C: expose the saved model in a dedicated editable CAD workspace, add project-level replacement/deletion semantics and verify physical Android storage limits before treating this slice as complete.
 
 ### Slice D — rendering and persistence
 
