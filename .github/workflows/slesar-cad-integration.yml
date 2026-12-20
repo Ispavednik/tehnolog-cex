@@ -8,6 +8,8 @@ on:
       - 'cad/**'
       - 'bridge/drawing-cad.js'
       - 'bridge/drawing-cad.test.cjs'
+      - 'bridge/android-cad-session.js'
+      - 'bridge/android-cad-session.test.cjs'
       - 'www/**'
       - 'tests/**'
       - 'scripts/**'
@@ -38,7 +40,7 @@ jobs:
         with:
           node-version: '20'
       - name: Run CAD kernel, drawing bridge and Android regression tests
-        run: node --test cad/sheet-core.test.cjs bridge/drawing-cad.test.cjs tests/*.test.cjs
+        run: node --test cad/sheet-core.test.cjs bridge/drawing-cad.test.cjs bridge/android-cad-session.test.cjs tests/*.test.cjs
   mobile-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 8
