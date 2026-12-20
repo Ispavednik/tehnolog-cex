@@ -1,0 +1,58 @@
+name: CAD mobile layout audit
+on:
+  push:
+    branches: [audit/cad-inline-mobile]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          for f in tests/*.test.cjs; do node "$f" || exit; done
+      - run: |
+          npm install --prefix /tmp/cad-browser playwright@1.51.1
+          /tmp/cad-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Mobile source interaction
+        run: |
+          cat > /tmp/cad-mobile.cjs <<'JS'
+          const {chromium}=require('/tmp/cad-browser/node_modules/playwright');
+          const http=require('http'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+          (async()=>{
+          const server=http.createServer((req,res)=>{const p=path.join(process.cwd(),'www',req.url==='/'?'index.html':req.url.split('?')[0]);try{res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':'text/html; charset=utf-8');res.end(fs.readFileSync(p))}catch{res.statusCode=404;res.end()}});
+          await new Promise(r=>server.listen(0,'127.0.0.1',r));
+          const browser=await chromium.launch({args:['--no-sandbox']});
+          try{
+          for(const width of [320,360,393]){
+            const page=await browser.newPage({viewport:{width,height:830},isMobile:true,hasTouch:true});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:')?r.continue():r.abort());
+            await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForTimeout(400);
+            await page.locator('#cad-forms summary').click();await page.locator('[data-prof="L"]').click();
+            const edit=async(kind,val)=>{const input=page.locator('[data-cad-dim="'+kind+'"]').first();await input.fill(val);await input.press('Enter');};
+            await edit('length','100,50');assert.equal(await page.locator('[data-cad-dim="length"]').first().inputValue(),'100,50');
+            await edit('angle','75');assert.equal(await page.locator('[data-cad-dim="angle"]').first().inputValue(),'75,0');
+            const bounds=await page.locator('#flat-preview').evaluate(e=>({client:e.clientWidth,scroll:e.scrollWidth}));assert(bounds.scroll<=bounds.client+1,JSON.stringify(bounds));
+            const order=await page.locator('.cad-primary,.sheet-card,.flat-card,.shape-card').evaluateAll(es=>es.map(e=>[e.className,e.getBoundingClientRect().top]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]));assert.deepEqual(order,['card cad-primary','card sheet-card','card flat-card','card shape-card']);
+            await page.screenshot({path:'cad-'+width+'-2d.png',fullPage:true});
+            await page.locator('[data-cadmode="3d"]').click();
+            const coords=async()=>page.locator('.controls-3d .btn,#fold-slider').evaluateAll(es=>es.map(e=>[e.id,e.offsetTop,e.offsetLeft,e.offsetWidth]));
+            const at100=await coords();await page.locator('#fold-slider').evaluate(e=>{e.value=0;e.dispatchEvent(new Event('input',{bubbles:true}));});assert.deepEqual(await coords(),at100);
+            await page.screenshot({path:'cad-'+width+'-3d.png',fullPage:true});assert.deepEqual(errors,[]);
+            console.log('PASS mobile',width,'px; editable dimensions; layout order and flat fit; unchanged controls at 0/100%; no JS errors');
+            await page.close();
+          }
+          }finally{await browser.close();server.close()}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          node /tmp/cad-mobile.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cad-mobile-screenshots
+          path: cad-*.png
