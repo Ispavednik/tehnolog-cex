@@ -15,6 +15,7 @@ on:
       - 'tests/drawing-cad-runtime.test.cjs'
       - 'scripts/test-original-drawing-browser.cjs'
       - 'scripts/test-cad-render-browser.cjs'
+      - 'vision/**'
       - '.github/workflows/original-drawing-smoke.yml'
   workflow_dispatch:
 permissions:
