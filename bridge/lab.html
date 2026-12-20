@@ -1,0 +1,78 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Слесарь PRO — лаборатория CAD</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#10151c;color:#e8eff5}*{box-sizing:border-box}body{max-width:1100px;margin:auto;padding:18px}h1{font-size:20px;margin:0 0 8px}p{margin:6px 0 16px;color:#a3b5c5}section{background:#19232e;border:1px solid #334455;border-radius:12px;padding:14px;margin:12px 0}.inputs{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}label{display:grid;gap:5px;color:#cad8e5}input,button{min-width:0;color:inherit;background:#111a23;border:1px solid #425a6c;padding:7px;border-radius:7px;font:inherit}input[type=file]{width:100%;font-size:13px}button{background:#0b839e;color:white;padding:10px;cursor:pointer}button:disabled{opacity:.55;cursor:default}.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}canvas{width:100%;display:block;background:#101923;border:1px solid #334455;border-radius:8px;height:300px}h2{font-size:15px;margin:0 0 8px}.status{white-space:pre-wrap;overflow-wrap:anywhere;color:#ffd68b;min-height:40px}.controls{display:flex;align-items:center;gap:10px;margin:14px 0 0}.controls input{flex:1;padding:0}.controls span{font-variant-numeric:tabular-nums;min-width:48px;text-align:right}
+</style></head><body>
+<h1>Слесарь PRO · лаборатория CAD</h1><p>Изолированная проверка распознавания и геометрии. Не изменяет проекты Android.</p>
+<section class="inputs">
+<label>Оригинал чертежа<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<label>Данные компьютерного зрения (JSON)<input id="evidence" type="file" accept=".json,application/json"></label>
+<label>Пакет ИИ (JSON)<input id="candidate" type="file" accept=".json,application/json"></label>
+<label>Локальный K (испытание)<input id="k" type="number" min="0" max=".5" step=".01" value=".4"></label>
+<button id="build">Проверить и построить</button>
+</section>
+<section id="status" class="status" role="status">Выберите оригинал и пакет проекта.</section>
+<section>
+<div class="views"><div><h2>Развёртка</h2><canvas id="flat"></canvas></div><div><h2>3D-модель</h2><canvas id="fold"></canvas></div></div>
+<div class="controls"><label for="fraction">Сгиб</label><input id="fraction" type="range" min="0" max="100" value="100" disabled><span id="pct">100%</span></div>
+</section>
+<script src="../cad/sheet-core.js"></script><script src="drawing-cad.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let result=null;
+const CAD=window.SlesarSheetCore,B=window.SlesarDrawingCAD;
+function fileData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Не удалось прочитать файл'));r.readAsDataURL(file);});}
+function context(canvas){
+ const css=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
+ canvas.width=Math.max(1,Math.round(css.width*dpr));canvas.height=Math.max(1,Math.round(css.height*dpr));
+ const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);return {c,w:css.width,h:css.height};
+}
+function fit(points,w,h){
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+ for(const [x,y] of points){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+ const s=Math.min((w-30)/Math.max(1,maxX-minX),(h-30)/Math.max(1,maxY-minY));
+ return ([x,y])=>[(x-(minX+maxX)/2)*s+w/2,(y-(minY+maxY)/2)*s+h/2];
+}
+function path(c,pts,project){
+ const a=project(pts[0]);c.moveTo(...a);
+ for(let i=1;i<pts.length;i++)c.lineTo(...project(pts[i]));
+ c.closePath();
+}
+function drawFlat(){
+ const {c,w,h}=context($('flat'));if(!result)return;
+ const {blank,bendLines}=result.prepared,rings=[blank.outer,...blank.holes].map(r=>r.map(p=>[p.u,p.v])),project=fit(rings[0],w,h);
+ c.beginPath();for(const ring of rings)path(c,ring,project);c.fillStyle='#236d87';c.fill('evenodd');c.strokeStyle='#91e0ed';c.lineWidth=1.4;c.stroke();
+ c.setLineDash([5,4]);c.strokeStyle='#ffba56';
+ for(const line of bendLines)for(const [a,b] of line.intervals){c.beginPath();c.moveTo(...project([line.u,a]));c.lineTo(...project([line.u,b]));c.stroke();}
+ c.setLineDash([]);
+}
+function drawFold(){
+ const {c,w,h}=context($('fold'));if(!result)return;
+ const f=Number($('fraction').value)/100;
+ const mesh=CAD.buildMesh(result.prepared,result.prepared.plan.zones.filter(z=>z.kind==='bend').map(()=>f));
+ const angle=.72,lift=.57,ca=Math.cos(angle),sa=Math.sin(angle),cl=Math.cos(lift),sl=Math.sin(lift);
+ const rotate=([x,y,z])=>{const a=x*ca-y*sa,b=x*sa+y*ca;return [a,b*sl-z*cl,b*cl+z*sl];};
+ const tris=mesh.triangles.map(t=>({p:[rotate(t.a),rotate(t.b),rotate(t.c)],kind:t.kind}));
+ const points=tris.flatMap(t=>t.p),project=fit(points,w,h);
+ for(const t of tris)t.depth=t.p.reduce((s,p)=>s+p[2],0)/3;
+ tris.sort((a,b)=>a.depth-b.depth);
+ for(const t of tris){c.beginPath();path(c,t.p,project);c.fillStyle=t.kind==='top'?'#60b8d1':t.kind==='bottom'?'#3885a0':'#27566c';c.fill();c.strokeStyle=c.fillStyle;c.lineWidth=.35;c.stroke();}
+}
+function redraw(){drawFlat();drawFold();}
+$('build').addEventListener('click',async()=>{
+ $('build').disabled=true;result=null;$('fraction').disabled=true;$('status').textContent='Проверка…';redraw();
+ try{
+ const photo=$('photo').files[0],packet=$('candidate').files[0],ef=$('evidence').files[0];
+ if(!photo||!packet)throw Error('Нужны оригинал чертежа и пакет проекта');
+ const data=await fileData(photo),hash=await B.hashOriginal(data);
+ const evidence=ef?JSON.parse(await ef.text()):null;
+ result=B.parseCandidate(await packet.text(),{photoSha256:hash,k:Number($('k').value),kSource:'Ручное значение в лаборатории',evidence});
+ const s=result.summary;
+ $('status').textContent=(result.conflicts.length?'Противоречие с распознанным контуром':'Предварительная модель')+' · '+s.flatLength.toFixed(2)+' × '+s.flatWidth.toFixed(2)+' мм · гибов '+s.bendCount+' · вырезов '+s.cutoutCount+'\n'+[...result.conflicts.map(x=>x.kind==='bend_count'?'Число гибов: распознано '+x.observed+', предложено '+x.proposed:'Не совпала последовательность гибов'),...result.warnings,...result.missing,...result.unsupported,'Не подтверждённых полей: '+result.uncertainties.length].join('\n');
+ $('fraction').disabled=false;redraw();
+ }catch(e){$('status').textContent='Не построено: '+e.message;}
+ finally{$('build').disabled=false;}
+});
+$('fraction').addEventListener('input',()=>{$('pct').textContent=$('fraction').value+'%';drawFold();});
+window.addEventListener('resize',redraw);redraw();
+</script></body></html>
