@@ -575,6 +575,7 @@
     <details style="padding:4px 10px;font-size:12px"><summary>Журнал действий</summary><div id="ai-journal-list" style="white-space:pre-wrap;max-height:110px;overflow:auto"></div></details>
     <div class="ai-config-panel" id="ai-config-panel" hidden>
       <div class="field"><label class="field-label" for="ai-provider">Провайдер</label><select id="ai-provider" class="input-plain"></select></div>
+      <div class="field" id="ai-provider-name-wrap" hidden><label class="field-label" for="ai-provider-name">Название провайдера</label><input id="ai-provider-name" class="input-plain" maxlength="60" placeholder="Например: мой API"></div>
       <div class="muted" id="ai-storage-status" role="status" aria-live="polite" style="font-size:11px"></div>
       <div class="ai-credentials">
         <div class="field" id="ai-endpoint-wrap"><label class="field-label" for="ai-endpoint">URL API</label><input type="url" id="ai-endpoint" class="input-plain" placeholder="https://…/v1"></div>
@@ -4313,26 +4314,22 @@
         u.pathname=u.pathname.replace(/\/+$/,'').replace(/\/(chat\/completions|models)$/,'')+'/'+suffix;
         return u.href;
       }
-      function updateAiProviderUI(provider){
-        document.getElementById('ai-endpoint-wrap').hidden=provider==='gemini';
-        document.getElementById('ai-load-models').disabled=provider==='gemini';
+      function updateAiProviderUI(){
+        document.getElementById('ai-endpoint-wrap').hidden=false;
       }
-      const providerLabels={anymodel:'AnyModel',openrouter:'OpenRouter',openai:'Другой API (OpenAI-совместимый)',gemini:'Google Gemini'};
       let connectionDraft=null;
       function providerChoice(){
-        const value=aiField('ai-provider').value;
-        return value.startsWith('saved:')?connections?.profiles.find(p=>p.id===value.slice(6))?.provider:value;
+        return window.TechnoConnections.providerForEndpoint(aiField('ai-endpoint').value);
       }
       function providerOptions(p){
         const select=aiField('ai-provider');select.replaceChildren();
         const add=(value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;select.appendChild(o);};
-        for(const [provider,label] of Object.entries(providerLabels))add(provider,label);
-        for(const item of connections?.profiles||[]){
-          if(item.id===p.id&&item.provider===p.provider)continue;
-          const first=connections.profiles.find(q=>q.provider===item.provider);
-          if(item.id!==first?.id || (p.provider===item.provider&&p.id!==item.id))add('saved:'+item.id,providerLabels[item.provider]+' · '+item.name);
-        }
-        select.value=p.provider;
+        const profiles=connections?.profiles||[];
+        for(const item of profiles)add(item.id,item.name);
+        const exists=profiles.some(item=>item.id===p.id);
+        add('@new','＋ Добавить провайдера');
+        if(exists){add('@rename','Переименовать выбранный');add('@delete','Удалить выбранный');}
+        select.value=exists?p.id:'@new';
       }
       function runtimeConnection(p){return {...p,applyMode:'confirm',followUp:false,contextMode:'auto',timeoutSec:120,skill:DEFAULT_AGENT_SKILL};}
       let visibleModels=[];
@@ -4352,11 +4349,13 @@
       }
       function setConnectionBusy(busy){
         connectionBusy=busy;
-        ['ai-provider','ai-endpoint','ai-key','ai-save-cfg-btn','ai-model','ai-model-open','ai-settings-toggle'].forEach(id=>aiField(id).disabled=busy||(!connections&&id!=='ai-settings-toggle'));
-        aiField('ai-load-models').disabled=busy||!connections||providerChoice()==='gemini';
+        ['ai-provider','ai-provider-name','ai-endpoint','ai-key','ai-save-cfg-btn','ai-model','ai-model-open','ai-settings-toggle'].forEach(id=>aiField(id).disabled=busy||(!connections&&id!=='ai-settings-toggle'));
+        aiField('ai-load-models').disabled=busy||!connections;
       }
       function setConnectionFields(p){
         connectionDraftId=p.id;connectionDraft=p;providerOptions(p);
+        aiField('ai-provider-name').value=p.name||'';
+        aiField('ai-provider-name-wrap').hidden=!!connections?.profiles.some(x=>x.id===p.id)||p.id==='unavailable';
         aiField('ai-endpoint').value=p.endpoint;
         aiField('ai-model').value=p.model;aiField('ai-key').value=p.apiKey;
         aiField('ai-vision-confirm').checked=false;fillAiModelList(modelCache.get(p.id)||[]);aiField('ai-model-status').textContent='';
@@ -4899,17 +4898,29 @@
           aiField('ai-key').value='';aiField('ai-model').value='';aiField('ai-vision-confirm').checked=false;
           fillAiModelList([]);aiField('ai-model-status').textContent='Введите ключ для выбранного URL';
         }
-        aiField('ai-provider').addEventListener('change',function(){
+        aiField('ai-provider').addEventListener('change',async function(){
           if(!connections||connectionBusy)return;
-          const selected=this.value,provider=providerChoice();
-          if(!provider||!providerLabels[provider])return;
-          if(!selected.startsWith('saved:')&&connectionDraft?.provider===provider)return;
-          const existing=selected.startsWith('saved:')?connections.profiles.find(p=>p.id===selected.slice(6)):connections.profiles.find(p=>p.provider===provider);
-          if(existing){setConnectionFields(runtimeConnection(existing));return;}
-          if(connections.profiles.length>=window.TechnoConnections.MAX){showToast('Достигнут лимит сохранённых подключений');providerOptions(connectionDraft);return;}
-          const nameBase=providerLabels[provider];let name=nameBase,i=2;
-          while(connections.profiles.some(p=>p.name.toLowerCase()===name.toLowerCase()))name=nameBase+' '+i++;
-          setConnectionFields({...connectionDefaults,id:'p_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),name,provider,endpoint:aiProviderDefault(provider),model:'',apiKey:''});
+          const selected=this.value;
+          if(selected==='@rename'){
+            providerOptions(connectionDraft);aiField('ai-provider-name-wrap').hidden=false;aiField('ai-provider-name').focus();return;
+          }
+          if(selected==='@delete'){
+            providerOptions(connectionDraft);
+            if(window.confirm('Удалить выбранного провайдера и его ключ?')){
+              const deletedId=connectionDraftId;
+              if(await changeConnections(window.TechnoConnections.drop(connections,deletedId,connectionDefaults))){
+                modelCache.delete(deletedId);showToast('Провайдер удалён');
+              }
+            }
+            return;
+          }
+          if(selected==='@new'){
+            if(connections.profiles.length>=window.TechnoConnections.MAX){showToast('Удалите ненужного провайдера: максимум '+window.TechnoConnections.MAX);providerOptions(connectionDraft);return;}
+            setConnectionFields({...connectionDefaults,id:'p_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),name:'',provider:'openai',endpoint:'',model:'',apiKey:''});
+            aiField('ai-provider-name').focus();return;
+          }
+          const existing=connections.profiles.find(p=>p.id===selected);
+          if(existing)setConnectionFields(runtimeConnection(existing));
         });
         aiField('ai-endpoint').addEventListener('input',clearAiCredentials);
         aiField('ai-key').addEventListener('input',()=>{modelCache.delete(connectionDraftId);fillAiModelList([]);aiField('ai-model-status').textContent='';});
@@ -4920,10 +4931,11 @@
           this.disabled=true;status.textContent='Загрузка…';
           const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),15000);
           try{
-            const resp=await fetch(aiApiUrl(url,'models'),{headers:{Authorization:'Bearer '+key},signal:ctrl.signal,redirect:'error'});
+            const resp=await fetch(aiApiUrl(url,'models'),{headers:p==='gemini'?{'x-goog-api-key':key}:{Authorization:'Bearer '+key},signal:ctrl.signal,redirect:'error'});
             if(!resp.ok)throw new Error('HTTP '+resp.status);
             const d=await resp.json();
-            const ids=Array.from(new Set((Array.isArray(d.data)?d.data:[]).map(m=>m&&m.id).filter(id=>typeof id==='string'&&id.length<256))).sort();
+            const source=p==='gemini'?(Array.isArray(d.models)?d.models.filter(m=>m?.supportedGenerationMethods?.includes('generateContent')).map(m=>String(m.name||'').replace(/^models\//,'')):[]):(Array.isArray(d.data)?d.data.map(m=>m?.id):[]);
+            const ids=Array.from(new Set(source.filter(id=>typeof id==='string'&&id.length>0&&id.length<256))).sort();
             if(draft!==connectionDraftId||p!==providerChoice() || url!==document.getElementById('ai-endpoint').value.trim() || key!==document.getElementById('ai-key').value.trim())return;
             modelCache.set(draft,ids);fillAiModelList(ids);if(!document.getElementById('ai-model').value&&ids.length)document.getElementById('ai-model').value=ids[0];
             status.textContent=ids.length?'Моделей: '+ids.length+' · выберите в строке команды':'Список пуст. Введите ID вручную.';
@@ -4933,9 +4945,9 @@
         aiField('ai-save-cfg-btn').addEventListener('click',async function(){
           if(connectionBusy||!connections)return;
           const provider=providerChoice(),endpoint=aiField('ai-endpoint').value.trim();
-          if(provider!=='gemini'){try{aiApiUrl(endpoint,'chat/completions');}catch(e){showToast('Укажите HTTPS URL API');return;}}
+          try{aiApiUrl(endpoint,'chat/completions');}catch(e){showToast('Укажите HTTPS URL API');return;}
           try{
-            const next=window.TechnoConnections.upsert(connections,runtimeConnection({...connectionDraft,provider,endpoint,model:aiField('ai-model').value.trim(),apiKey:aiField('ai-key').value.trim()}),connectionDefaults);
+            const next=window.TechnoConnections.upsert(connections,runtimeConnection({...connectionDraft,name:aiField('ai-provider-name').value.trim(),provider,endpoint,model:aiField('ai-model').value.trim(),apiKey:aiField('ai-key').value.trim()}),connectionDefaults);
             if(await changeConnections(next,true)){renderAiMessages();showToast('Настройки ИИ сохранены');}
           }catch(e){connectionStatus(e.message);}
         });

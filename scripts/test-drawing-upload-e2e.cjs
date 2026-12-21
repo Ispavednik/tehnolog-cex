@@ -56,42 +56,61 @@ function candidate(hash){
   const raw=JSON.stringify(c);
   return gem?{candidates:[{content:{parts:[{text:raw}]}}]}:{choices:[{message:{content:raw}}]};
  });
- await p.evaluate(()=>{const prior=window.fetch;window.fetch=async(url,options)=>{if(String(url).includes('chat/completions')||String(url).includes('generateContent'))return new Response(JSON.stringify(await window.mockDrawingProvider(String(url),options.body)),{status:200,headers:{'Content-Type':'application/json'}});return prior(url,options);};});
+ await p.evaluate(()=>{const prior=window.fetch;window.fetch=async(url,options)=>{
+  const u=String(url);
+  if(u.includes('chat/completions')||u.includes('generateContent'))return new Response(JSON.stringify(await window.mockDrawingProvider(u,options.body)),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.endsWith('/models')){
+   const h=new Headers(options.headers),gem=u.includes('generativelanguage.googleapis.com'),second=u.includes('second.invalid');
+   if(gem?h.get('x-goog-api-key')!=='gem-key':h.get('Authorization')!=='Bearer '+(second?'second-key':'mock-key'))return new Response('',{status:401});
+   const body=gem?{models:[{name:'models/mock-vision',supportedGenerationMethods:['generateContent']}]}:{data:[{id:'mock-vision'},{id:second?'second-model':'first-model'}]};
+   return new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+  return prior(url,options);
+ };});
  await p.evaluate(()=>document.getElementById('nav-ai-btn').click());
  await p.waitForFunction(()=>!document.getElementById('ai-settings-toggle').disabled);
- async function configure(provider){
-  await p.evaluate(provider=>{
-   const e=id=>document.getElementById(id);
-   if(e('ai-config-panel').hidden)e('ai-settings-toggle').click();
-   e('ai-provider').value=provider;e('ai-provider').dispatchEvent(new Event('change'));
-   if(provider!=='gemini')e('ai-endpoint').value='https://mock.invalid/v1';
-   e('ai-model').value='mock-vision';e('ai-key').value='mock-key';
-   e('ai-save-cfg-btn').click();
-  },provider);
-  await p.waitForFunction(()=>document.getElementById('ai-config-panel').hidden,{},{timeout:15000});
+ async function openSettings(){if(await p.locator('#ai-config-panel').isHidden())await p.locator('#ai-settings-toggle').click();}
+ async function saveSettings(){await p.locator('#ai-save-cfg-btn').click();await p.waitForFunction(()=>document.getElementById('ai-config-panel').hidden,{},{timeout:15000});}
+ async function configure(name,url,key,add){
+  await openSettings();
+  if(add){await p.locator('#ai-provider').selectOption('@new');await p.locator('#ai-provider-name').fill(name);}
+  else {await p.locator('#ai-provider').selectOption('@rename');await p.locator('#ai-provider-name').fill(name);}
+  await p.locator('#ai-endpoint').fill(url);await p.locator('#ai-key').fill(key);
+  await p.locator('#ai-load-models').click();
+  await p.waitForFunction(()=>document.getElementById('ai-model-status').textContent.includes('Моделей:'));
+  await p.locator('#ai-model').fill('mock-vision');await saveSettings();
  }
- await configure('anymodel');
+ await configure('Мой сервис А','https://mock.invalid/v1','mock-key',false);
  assert.equal(await p.locator('#ai-config-panel select').count(),1);
- assert.equal(await p.locator('#ai-config-panel input').count(),2);
+ assert.equal(await p.locator('#ai-provider-name-wrap').isHidden(),true);
  assert.equal(await p.locator('#ai-config-panel textarea').count(),0);
  await p.evaluate(()=>document.getElementById('photo-build-3d').click());
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('CAD-предпросмотр подготовлен')||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
  let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.match(msg,/Неоднозначные источники/);assert.equal(seen.length,1);
  assert.match(await p.locator('#ai-journal-list').textContent(),/1300×975/);
  assert.match(await p.locator('#ai-journal-list').textContent(),/detail=high/);
- await configure('gemini');
- // One provider selector; existing credentials restored only for their own saved provider.
- await p.evaluate(()=>document.getElementById('ai-settings-toggle').click());
- await p.locator('#ai-provider').selectOption('anymodel');
+ await configure('Мой сервис Б','https://second.invalid/v1','second-key',true);
+ // Two independent custom providers appear in exactly one selector.
+ await openSettings();
+ await p.locator('#ai-provider').selectOption({label:'Мой сервис А'});
  assert.equal(await p.locator('#ai-endpoint').inputValue(),'https://mock.invalid/v1');
  assert.equal(await p.locator('#ai-key').inputValue(),'mock-key');
+ await saveSettings();
+ await p.locator('#ai-model-open').click();
+ assert.equal(await p.locator('[data-model="first-model"]').count(),1);
+ assert.equal(await p.locator('[data-model="second-model"]').count(),0);
+ await p.locator('#ai-model-open').click();
+ await openSettings();
  await p.locator('#ai-endpoint').fill('https://other.invalid/v1');
  assert.equal(await p.locator('#ai-key').inputValue(),'');
- await p.locator('#ai-provider').selectOption('gemini');
- assert.equal(await p.locator('#ai-key').inputValue(),'mock-key');
- assert.equal(await p.locator('#ai-endpoint-wrap').isHidden(),true);
- await p.locator('#ai-save-cfg-btn').click();
- await p.waitForFunction(()=>document.getElementById('ai-config-panel').hidden);
+ await p.locator('#ai-provider').selectOption({label:'Мой сервис Б'});
+ assert.equal(await p.locator('#ai-key').inputValue(),'second-key');
+ await saveSettings();
+ await p.locator('#ai-model-open').click();
+ assert.equal(await p.locator('[data-model="second-model"]').count(),1);
+ assert.equal(await p.locator('[data-model="first-model"]').count(),0);
+ await p.locator('#ai-model-open').click();
+ await configure('Gemini','https://generativelanguage.googleapis.com/v1beta','gem-key',true);
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
  msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.match(msg,/CAD локально исправил направления/);assert.equal(seen.length,2);
@@ -123,6 +142,16 @@ function candidate(hash){
  await p.locator('#open-saved-cad').click();
  await p.waitForFunction(()=>document.getElementById('sheet-cad-details').open);
  assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=1.50/);
+ await p.evaluate(()=>document.getElementById('nav-ai-btn').click());
+ await p.waitForFunction(()=>!document.getElementById('ai-settings-toggle').disabled);
+ await openSettings();
+ const labels=await p.locator('#ai-provider option').allTextContents();
+ for(const name of ['Мой сервис А','Мой сервис Б','Gemini'])assert(labels.includes(name),name);
+ // The browser deliberately never persists API keys; names and model IDs remain.
+ await p.locator('#ai-provider').selectOption({label:'Мой сервис Б'});
+ assert.equal(await p.locator('#ai-endpoint').inputValue(),'https://second.invalid/v1');
+ assert.equal(await p.locator('#ai-model').inputValue(),'mock-vision');
+ assert.equal(await p.locator('#ai-key').inputValue(),'');
  assert.deepEqual(pageErrors,[]);
  console.log('PASS: actual UI buttons, restored original >8 MiB, full AnyModel and Gemini payloads, CAD preview without applying');
  }finally{await b.close();server.close();}

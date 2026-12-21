@@ -32,9 +32,17 @@ function bridge(events=[],initial=''){let payload=initial;return {async load(){e
  assert.equal((await C.create({storage:s3,native:false,defaults}).load()).profiles[0].apiKey,old.apiKey);assert(s3.getItem(C.LEGACY));
  const s4=storage({[C.LEGACY]:JSON.stringify(old)});const corrupt=bridge([], 'not JSON');
  await assert.rejects(()=>C.create({storage:s4,native:true,plugin:corrupt,defaults}).load());assert(s4.getItem(C.LEGACY));
+ // Two arbitrary names may use the same protocol without overwriting each other.
+ const a=C.upsert(bv,{...defaults,id:'a',name:'Сервис А',provider:'openai',endpoint:'https://a.test/v1',apiKey:'a-key',model:'a-model'});
+ const ab=C.upsert(a,{...defaults,id:'b',name:'Сервис Б',provider:'openai',endpoint:'https://b.test/v1',apiKey:'b-key',model:'b-model'});
+ assert.equal(C.select(ab,'a').profiles.find(x=>x.id==='a').apiKey,'a-key');
+ assert.equal(C.select(ab,'b').profiles.find(x=>x.id==='b').model,'b-model');
+ assert.equal(C.providerForEndpoint(C.DEFAULTS.gemini+'/'),'gemini');
+ assert.equal(C.providerForEndpoint('https://generativelanguage.googleapis.com.evil.test/v1beta'),'openai');
+ assert.equal(C.providerForEndpoint('https://a.test/v1'),'openai');
  const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
  assert(!html.includes('StorageSafe.set(AI_KEY'));assert(!html.includes('tehnolog_ceh_ai_v2'));
- for(const id of ['ai-connection-select','ai-connection-name','ai-connection-new','ai-connection-delete','ai-storage-status'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+ for(const id of ['ai-provider','ai-provider-name','ai-provider-name-wrap','ai-storage-status'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
  const java=fs.readFileSync(path.join(__dirname,'../native/android/TechnoSecrets.java'),'utf8');
  for(const token of ['AndroidKeyStore','AES/GCM/NoPadding','getNoBackupFilesDir','AtomicFile','payload.equals(decrypt(f))'])assert(java.includes(token));
  console.log('PASS: legacy migration and readback, named connections, restart, delete, failure preservation, browser key redaction and bridge wiring');

@@ -11,6 +11,15 @@
   u.pathname=u.pathname.replace(/\/+$/,'').replace(/\/(chat\/completions|models)$/,'')||'/';
   return u.href.replace(/\/$/,'');
  }
+ function providerForEndpoint(url){
+  try{
+   const normalized=endpoint('openai',url);
+   if(normalized===DEFAULTS.gemini)return 'gemini';
+   if(normalized===DEFAULTS.anymodel)return 'anymodel';
+   if(normalized===DEFAULTS.openrouter)return 'openrouter';
+  }catch(_){}
+  return 'openai';
+ }
  function identity(provider,url){return provider+'|'+endpoint(provider,url);}
  function string(v,max,label){if(typeof v!=='string'||v.length>max)throw Error('Некорректное поле: '+label);return v;}
  function profile(value,defaults={}){
@@ -91,5 +100,6 @@
  function upsert(v,p,defaults={}){const x=clone(v),next=profile(p,defaults),i=x.profiles.findIndex(z=>z.id===next.id);if(i<0){if(x.profiles.length>=MAX)throw Error('Максимум '+MAX+' подключений');x.profiles.push(next);}else x.profiles[i]=next;x.active=next.id;return vault(x,defaults);}
  function select(v,id){const x=clone(v);if(!x.profiles.some(p=>p.id===id))throw Error('Подключение не найдено');x.active=id;return x;}
  function drop(v,id,defaults){const x=clone(v);x.profiles=x.profiles.filter(p=>p.id!==id);if(!x.profiles.length)return defaultVault(defaults);if(x.active===id)x.active=x.profiles[0].id;return x;}
- return {create,endpoint,identity,profile,vault,redact,defaultVault,upsert,select,drop,DEFAULTS,MAX,LEGACY,META};
+ return {create,endpoint,providerForEndpoint,identity,profile,vault,redact,defaultVault,upsert,select,drop,DEFAULTS,MAX,LEGACY,META};
 });
+

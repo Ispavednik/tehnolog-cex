@@ -17,6 +17,8 @@ for(const u of ['http://example.test','https://a:b@example.test','https://exampl
 for(const id of ['ai-model','ai-model-list','ai-load-models','ai-settings-toggle','ai-input','ai-photo-attach','machine-panel','flat-preview','kfactor','photo-file-input']) {
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
 }
-assert(html.includes('https://anymodel.org/?ref=X2WPTDT'));
+assert(!html.includes('https://anymodel.org/?ref=X2WPTDT'));
+for(const id of ['ai-provider','ai-provider-name','ai-endpoint','ai-key'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+for(const id of ['ai-connection-select','ai-apply-mode','ai-context-mode','ai-skill-text'])assert(!html.includes('id="'+id+'"'),id);
 assert(html.indexOf('class="card machine-card"')<html.indexOf('id="machine-panel"'));
-console.log('PASS: syntax, URL normalization and invalid URLs, controls, registration link');
+console.log('PASS: syntax, URL normalization and invalid URLs, controls, simplified provider UI');
