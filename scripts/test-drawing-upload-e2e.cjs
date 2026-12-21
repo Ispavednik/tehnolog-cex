@@ -47,7 +47,7 @@ function candidate(hash){
    return {candidates:[{content:{parts:[{text:raw}]}}]};
   }
   if(gem){
-   const flat={schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,bendLines:[8.7,30.5,74.8,89.7],bends:[-1,1,1,-1].map(dir=>({radius:1.5,angle:90,dir})),holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),foldedSpans:[74,24.5],missing:[],unsupported:[]};
+   const flat={schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,bendLines:[8.7,30.5,74.8,89.7],bends:[-1,1,-1,1].map(dir=>({radius:1.5,angle:90,dir})),holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),foldedSpans:[74,24.5],missing:[],unsupported:[]};
    return {candidates:[{content:{parts:[{text:JSON.stringify(flat)}]}}]};
   }
   const c=candidate(hash);
@@ -65,21 +65,36 @@ function candidate(hash){
    if(e('ai-config-panel').hidden)e('ai-settings-toggle').click();
    e('ai-provider').value=provider;e('ai-provider').dispatchEvent(new Event('change'));
    if(provider!=='gemini')e('ai-endpoint').value='https://mock.invalid/v1';
-   e('ai-model').value='mock-vision';e('ai-key').value='mock-key';e('ai-apply-mode').value='confirm';e('ai-context-mode').value='auto';
+   e('ai-model').value='mock-vision';e('ai-key').value='mock-key';
    e('ai-save-cfg-btn').click();
   },provider);
   await p.waitForFunction(()=>document.getElementById('ai-config-panel').hidden,{},{timeout:15000});
  }
  await configure('anymodel');
+ assert.equal(await p.locator('#ai-config-panel select').count(),1);
+ assert.equal(await p.locator('#ai-config-panel input').count(),2);
+ assert.equal(await p.locator('#ai-config-panel textarea').count(),0);
  await p.evaluate(()=>document.getElementById('photo-build-3d').click());
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('CAD-предпросмотр подготовлен')||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
  let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.match(msg,/Неоднозначные источники/);assert.equal(seen.length,1);
  assert.match(await p.locator('#ai-journal-list').textContent(),/1300×975/);
  assert.match(await p.locator('#ai-journal-list').textContent(),/detail=high/);
  await configure('gemini');
+ // One provider selector; existing credentials restored only for their own saved provider.
+ await p.evaluate(()=>document.getElementById('ai-settings-toggle').click());
+ await p.locator('#ai-provider').selectOption('anymodel');
+ assert.equal(await p.locator('#ai-endpoint').inputValue(),'https://mock.invalid/v1');
+ assert.equal(await p.locator('#ai-key').inputValue(),'mock-key');
+ await p.locator('#ai-endpoint').fill('https://other.invalid/v1');
+ assert.equal(await p.locator('#ai-key').inputValue(),'');
+ await p.locator('#ai-provider').selectOption('gemini');
+ assert.equal(await p.locator('#ai-key').inputValue(),'mock-key');
+ assert.equal(await p.locator('#ai-endpoint-wrap').isHidden(),true);
+ await p.locator('#ai-save-cfg-btn').click();
+ await p.waitForFunction(()=>document.getElementById('ai-config-panel').hidden);
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
- msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.equal(seen.length,2);
+ msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.match(msg,/CAD локально исправил направления/);assert.equal(seen.length,2);
  await p.locator('#ai-gallery-input').setInputFiles({name:'detail.png',mimeType:'image/png',buffer:bytes});
  await p.waitForFunction(()=>document.getElementById('ai-attachments').textContent.includes('detail.png'));
  await p.evaluate(()=>{document.getElementById('ai-vision-confirm').checked=true;});

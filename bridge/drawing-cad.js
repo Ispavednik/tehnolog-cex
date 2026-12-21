@@ -217,6 +217,44 @@ function validateFlat(flat,hash){
     inputError('Некорректные габариты согнутого профиля.');
   return flat;
 }
+// Exact extremal points of the straight/constant-radius section: two ends
+// and any cardinal tangents inside each arc, at both sheet surfaces.
+function foldedSectionSpans(plan){
+  const map=CAD.foldMap(plan,plan.zones.filter(z=>z.kind==='bend').map(()=>1));
+  let theta=0,min=[Infinity,Infinity],max=[-Infinity,-Infinity];
+  const sample=u=>{for(const off of [-plan.t/2,plan.t/2]){
+    const p=map(u,0,off);for(const [i,axis] of [0,2].entries()){min[i]=Math.min(min[i],p[axis]);max[i]=Math.max(max[i],p[axis]);}
+  }};
+  for(const z of plan.zones){
+    sample(z.start);sample(z.end);
+    if(z.kind==='bend'){
+      const turn=z.dir*z.alpha,next=theta+turn,quarter=Math.PI/2;
+      for(let q=Math.ceil(Math.min(theta,next)/quarter);q<=Math.floor(Math.max(theta,next)/quarter);q++){
+        const ratio=(q*quarter-theta)/turn;
+        if(ratio>0&&ratio<1)sample(z.start+(z.end-z.start)*ratio);
+      }
+      theta=next;
+    }
+  }
+  return max.map((v,i)=>v-min[i]);
+}
+function spanConflicts(observed,spans){
+  return observed.flatMap((v,i)=>v!==null&&Math.abs(v-spans[i])>Math.max(.5,.005*v)?[{kind:'folded_span',axis:i,observed:v,proposed:spans[i]}]:[]);
+}
+function uniqueMatchingBends(spec,observed){
+  if(observed.some(v=>v===null)||!spec.bends.length||spec.bends.length>12)return null;
+  // Opposite sign for *every* bend is a mirror. Preserve the first sign
+  // proposed by the model, then enumerate each remaining class exactly once.
+  let found=null;
+  for(let mask=0;mask<(1<<(spec.bends.length-1));mask++){
+    const bends=spec.bends.map((b,i)=>({...b,dir:i===0?b.dir:mask&(1<<(i-1))?1:-1}));
+    const spans=foldedSectionSpans(CAD.schedule({...spec,bends}));
+    if(spanConflicts(observed,spans).length)continue;
+    if(found)return null; // Multiple non-mirror configurations: don't guess.
+    found=bends;
+  }
+  return found;
+}
 function buildDimensionedFlat(flat,context){
   const {length,width,bends,bendLines,thickness}=flat;
   // A bend line is the centre of its neutral-layer allowance. Keep the
@@ -235,18 +273,21 @@ function buildDimensionedFlat(flat,context){
     provenance:[{field:'thickness',kind:'estimated',source:'Толщина прочитана ИИ; сверить с материалом'},{field:'blank.outer',kind:'estimated',source:'Размеры полной развёртки прочитаны ИИ'},
       ...straights.map((_,i)=>({field:'straight.'+i,kind:'derived',source:'Из координат линий гиба и локальных припусков'}))],
     missing:flat.missing,unsupported:flat.unsupported};
-  const draft=buildCandidate(candidate,context);
-  const plan=draft.prepared.plan, map=CAD.foldMap(plan,bends.map(()=>1)),pts=[];
-  for(const z of plan.zones){const count=z.kind==='bend'?Math.ceil(z.alpha*180/Math.PI):1;
-    for(let i=0;i<=count;i++)for(const off of [-thickness/2,thickness/2])pts.push(map(z.start+(z.end-z.start)*i/count,0,off));
+  let draft=buildCandidate(candidate,context);
+  let conflicts=spanConflicts(flat.foldedSpans,foldedSectionSpans(draft.prepared.plan));
+  if(conflicts.length&&!draft.conflicts.length){
+    const corrected=uniqueMatchingBends({thickness,k:context.k,straights,bends},flat.foldedSpans);
+    if(corrected){
+      const repaired=buildCandidate({...candidate,bends:corrected,provenance:[...candidate.provenance,
+        ...corrected.map((_,i)=>({field:'bend.'+i+'.dir',kind:'estimated',source:'Однозначный по двум прочитанным габаритам вариант, с точностью до зеркального отражения'}))]},context);
+      if(!repaired.conflicts.length){
+        draft=repaired;
+        conflicts=spanConflicts(flat.foldedSpans,foldedSectionSpans(draft.prepared.plan));
+        draft.warnings.push('CAD локально исправил направления гибов '+bends.map(b=>b.dir).join(', ')+' → '+corrected.map(b=>b.dir).join(', ')+'. Единственный вариант по габаритам с точностью до зеркального отражения. Сверьте профиль с чертежом; зеркальность не подтверждена.');
+      }
+    }
   }
-  const spans=[0,2].map(axis=>Math.max(...pts.map(p=>p[axis]))-Math.min(...pts.map(p=>p[axis])));
-  for(let i=0;i<2;i++){
-    const observed=flat.foldedSpans[i],proposed=spans[i];
-    // Comparison gate, not a manufacturing tolerance. K is provisional.
-    if(observed!==null&&Math.abs(observed-proposed)>Math.max(.5,.005*observed))
-      draft.conflicts.push({kind:'folded_span',axis:i,observed,proposed});
-  }
+  draft.conflicts.push(...conflicts);
   if(draft.conflicts.length)draft.status='preview_conflict';
   draft.warnings.push('Размерная развёртка сохранена: '+length+' × '+width+' мм; полки вычислены из линий гиба и локального K. Размеры прочитаны ИИ, требуется сверка.');
   if(flat.foldedSpans.some(v=>v===null))draft.warnings.push('Не все габариты согнутого профиля прочитаны.');

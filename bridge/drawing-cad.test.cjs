@@ -180,6 +180,28 @@ test('dimensioned flat requires matching topology and rejects outside holes or i
  await assert.rejects(call(c),/лини|гиб/);
  c=dimensionedFlat(digest);c.holes[0].v=0;
  await assert.rejects(call(c),/Hole|отверст/);
- c=dimensionedFlat(digest);c.bends.forEach(b=>b.dir=1);
+ c=dimensionedFlat(digest);c.foldedSpans=[999,999];
  const r=await call(c);assert.equal(r.status,'preview_conflict');
+});
+
+test('unique profile correction preserves flat and holes and does not call AI again',async()=>{
+ const digest=await B.hashOriginal(original),c=dimensionedFlat(digest);
+ c.bends.forEach((b,i)=>b.dir=[-1,1,-1,1][i]);
+ let calls=0;
+ const r=await B.requestCandidate({photoDataUrl:original,complete:async()=>{calls++;return JSON.stringify(c);},resolveK:async()=>({k:.3492,kSource:'local'})});
+ assert.equal(calls,1);assert.equal(r.status,'preview_unverified');
+ assert.deepEqual(r.prepared.plan.zones.filter(z=>z.kind==='bend').map(z=>z.dir),[-1,1,1,-1]);
+ assert.ok(Math.abs(r.summary.flatLength-108.3)<1e-8);assert.equal(r.summary.cutoutCount,4);
+ assert.deepEqual(r.prepared.bendLines.map(z=>+z.u.toFixed(2)),c.bendLines);
+ assert.match(r.warnings.join(' '),/зеркальн/);assert.equal(r.manufacturingVerified,false);
+});
+test('ambiguous or incomplete folded dimensions never trigger a direction guess',async()=>{
+ const digest=await B.hashOriginal(original);
+ const call=async c=>B.requestCandidate({photoDataUrl:original,complete:async()=>JSON.stringify(c),resolveK:async()=>({k:.4,kSource:'local'})});
+ const c=dimensionedFlat(digest);c.bends.forEach((b,i)=>b.dir=[-1,1,-1,1][i]);c.foldedSpans=[null,24.5];
+ assert.equal((await call(c)).status,'preview_conflict');
+ const a=dimensionedFlat(digest),ba=1.5*1.4*Math.PI/2;
+ a.length=50+4*ba;a.bendLines=[0,1,2,3].map(i=>(i+1)*10+(i+.5)*ba);
+ a.holes=[];a.bends.forEach(b=>b.dir=1);a.foldedSpans=[27.5,16];
+ assert.equal((await call(a)).status,'preview_conflict');
 });
