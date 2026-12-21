@@ -39,7 +39,8 @@ function candidate(hash){
   assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
   if(!gem)assert(data.messages.at(-1).content.filter(x=>x.type==='image_url').every(x=>x.image_url.detail==='high'));
   const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):data.messages.at(-1).content.filter(x=>x.type==='text').map(x=>x.text).join(' ');
-  const repair=text.includes('АВТОПРОВЕРКА CAD (шаг 2 из 2)'),clarification=text.includes('Толщина 2 мм'),continuation=text.includes('Предыдущая ошибка локальной CAD-проверки');
+  const fallback=text.includes('АВТОПОВТОР CAD ПОСЛЕ УТОЧНЕНИЯ'),repair=text.includes('АВТОПРОВЕРКА CAD (шаг 2 из 2)'),clarification=text.includes('Толщина 2 мм'),continuation=text.includes('Предыдущая ошибка локальной CAD-проверки');
+  if(fallback){assert.match(text,/Не возвращай slesar.sheet-needs-input\/1/);assert.match(text,/slesar.sheet-section\/1/);assert.match(text,/Укажите длину второй полки/);}
   if(continuation){
    const system=gem?data.systemInstruction.parts.map(x=>x.text).join(' '):data.messages[0].content;
    assert.match(system,/slesar\.sheet-section\/1/);assert.match(text,/Укажите длину второй полки/);
@@ -63,6 +64,12 @@ function candidate(hash){
   if(gem){
    const flat={schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,bendLines:[8.7,30.5,74.8,89.7],bends:(repair?[-1,1,1,-1]:[-1,1,-1,1]).map(dir=>({radius:1.5,angle:90,dir})),holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),foldedSpans:[74,24.5],missing:[],unsupported:[]};
    return {candidates:[{content:{parts:[{text:JSON.stringify(flat)}]}}]};
+  }
+  // OpenAI-compatible mock first asks for clarification, then yields the
+  // original valid candidate. This exercises successful automatic recovery.
+  if(!fallback){
+   const raw=JSON.stringify({schema:'slesar.sheet-needs-input/1',photoSha256:hash,questions:['Укажите длину второй полки']});
+   return {choices:[{message:{content:raw}}]};
   }
   const c=candidate(hash);
   // Providers can repeat source annotations or send an imprecise field name.
@@ -100,7 +107,7 @@ function candidate(hash){
  assert.equal(await p.locator('#ai-config-panel textarea').count(),0);
  await p.evaluate(()=>document.getElementById('photo-build-3d').click());
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('CAD-предпросмотр подготовлен')||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
- let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.match(msg,/Неоднозначные источники/);assert.equal(seen.length,1);
+ let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.match(msg,/Неоднозначные источники/);assert.equal(seen.length,2);
  assert.match(await p.locator('#ai-journal-list').textContent(),/1300×975/);
  assert.match(await p.locator('#ai-journal-list').textContent(),/detail=high/);
  await configure('Мой сервис Б','https://second.invalid/v1','second-key',true);
@@ -127,7 +134,7 @@ function candidate(hash){
  await configure('Gemini','https://generativelanguage.googleapis.com/v1beta','gem-key',true);
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
- msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.doesNotMatch(msg,/CAD локально исправил направления/);assert.equal(seen.length,4,JSON.stringify(seen)+' '+await p.locator('#ai-journal-list').textContent());
+ msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.doesNotMatch(msg,/CAD локально исправил направления/);assert.equal(seen.length,5,JSON.stringify(seen)+' '+await p.locator('#ai-journal-list').textContent());
  await p.locator('#ai-gallery-input').setInputFiles({name:'detail.png',mimeType:'image/png',buffer:bytes});
  await p.waitForFunction(()=>document.getElementById('ai-attachments').textContent.includes('detail.png'));
  await p.evaluate(()=>{document.getElementById('ai-vision-confirm').checked=true;});
@@ -137,16 +144,16 @@ function candidate(hash){
  assert.match(await p.locator('#ai-messages').textContent(),/Укажите длину второй полки/);
  assert.match(await p.locator('[data-build-retry]').last().textContent(),/Исправить/);
  assert.equal(await p.locator('[data-save-cad]').count(),2);
- assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5},{gem:true,count:2},{gem:true,count:1},{gem:true,count:2}]);
+ assert.deepEqual(seen,[{gem:false,count:5},{gem:false,count:5},{gem:true,count:5},{gem:true,count:2},{gem:true,count:1},{gem:true,count:2},{gem:true,count:2}]);
  // Both a short continuation and the retry button must invoke the CAD Bridge
  // on the same original, without repeatedly nesting the original task.
  await p.locator('#ai-input').fill('Продолжи');
  await p.locator('#ai-send-btn').click();
  await p.waitForFunction(()=>document.querySelectorAll('[data-build-retry]').length>=2,{},{timeout:45000});
- assert.equal(seen.length,6);
+ assert.equal(seen.length,9);
  await p.locator('[data-build-retry]').last().click();
  await p.waitForFunction(()=>document.querySelectorAll('[data-build-retry]').length>=3,{},{timeout:45000});
- assert.equal(seen.length,7);
+ assert.equal(seen.length,11);
  assert.equal(await p.locator('[data-save-cad]').count(),2);
 
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);

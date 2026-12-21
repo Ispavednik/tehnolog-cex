@@ -328,3 +328,40 @@ test('short CAD continuation is tied to latest failed drawing and retry prefixes
   assert.match(html,/composer\.runPrompt\(window\.TechnoDrawing\.retryBuildPrompt\(m\)\)/);
   assert.match(html,/Исходная задача:/);
 });
+
+test('prompt requires a provisional multi-view section and correctly expands square mounting patterns',async()=>{
+  const hash=await Bridge.hashOriginal(original),prompt=Bridge.makePrompt(hash,null);
+  assert.match(prompt,/slesar\.sheet-needs-input\/1 is ALLOWED ONLY if even the basic profile or bend count cannot be determined, OR no overall dimension is readable/);
+  assert.match(prompt,/MUST return a preliminary slesar\.sheet-section\/1/);
+  assert.match(prompt,/□S/);assert.match(prompt,/\(±S\/2, ±S\/2\) simultaneously along u AND v/);
+  assert.match(prompt,/Never use only one axis/);assert.match(prompt,/NEVER copy empty-project defaults such as t=2 mm or R=2\.5 mm/);
+  assert.match(prompt,/common to ALL faces/);assert.match(prompt,/straights\.length/);assert.match(prompt,/same sheet/);
+});
+
+test('needs-input fallback builds a real section once, preserves questions on failure and stops on cancellation',async()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
+  assert.match(html,/let cadDraft=await createCadDraftWithClarificationRetry\(/);
+  assert.match(html,/Не возвращай slesar\.sheet-needs-input\/1\. Построй лучший предварительный slesar\.sheet-section\/1/);
+  let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],end=script.lastIndexOf('})();');
+  script=script.slice(0,end)+'globalThis.retry=createCadDraftWithClarificationRetry;'+script.slice(end);
+  const context={console,document:{readyState:'loading',addEventListener(){}},window:{addEventListener(){},localStorage:{getItem:()=>null}}};
+  vm.createContext(context);vm.runInContext(script,context);
+  const hash=await Bridge.hashOriginal(original);
+  const needs=JSON.stringify({schema:'slesar.sheet-needs-input/1',photoSha256:hash,questions:['Укажите привязку отверстия']});
+  const section=JSON.stringify({schema:'slesar.sheet-section/1',photoSha256:hash,material:'steel',thickness:1,width:56,lengths:[{value:136,basis:'outer'},{value:142,basis:'outer'},{value:136,basis:'outer'}],bends:[{radius:1,angle:90,dir:1},{radius:1,angle:90,dir:1}],holes:[],missing:['Неясная привязка отверстия'],unsupported:[]});
+  const state={projectId:'retry',photoDataUrl:original,material:'steel',thickness:2,radius:2.5},run=()=>true;
+  let calls=0,notices=0;
+  const options={state,userText:'Построй проект по чертежу.',signal:new AbortController().signal,resolveK:async()=>({k:.35,kSource:'test'}),complete:async q=>{
+    assert.equal(q.originalImage,original);calls++;
+    if(calls===1)return needs;
+    assert.match(q.user,/Не возвращай slesar\.sheet-needs-input\/1/);assert.match(q.user,/Укажите привязку отверстия/);
+    return section;
+  }};
+  const draft=await context.retry(Runtime.createDraft,options,run,()=>notices++);
+  assert.equal(calls,2);assert.equal(notices,1);assert.equal(draft.prepared.plan.t,1);assert.equal(draft.summary.flatWidth,56);assert.equal(draft.summary.bendCount,2);assert.equal(draft.needsVerification,true);
+  calls=0;await assert.rejects(context.retry(Runtime.createDraft,{...options,complete:async()=>{calls++;return needs;}},run,()=>{}),/Требуется уточнение чертежа: Укажите привязку отверстия/);assert.equal(calls,2);
+  calls=0;await assert.rejects(context.retry(Runtime.createDraft,{...options,complete:async()=>{calls++;if(calls===1)return needs;throw Error('HTTP 500');}},run,()=>{}),/Укажите привязку отверстия.*HTTP 500/);assert.equal(calls,2);
+  calls=0;await assert.rejects(context.retry(Runtime.createDraft,{...options,complete:async()=>{calls++;return 'invalid JSON';}},run,()=>{}),/JSON candidate/);assert.equal(calls,1);
+  const ctrl=new AbortController();calls=0;
+  await assert.rejects(context.retry(Runtime.createDraft,{...options,signal:ctrl.signal,complete:async()=>{calls++;return needs;}},run,()=>ctrl.abort()),/Требуется уточнение/);assert.equal(calls,1);
+});
