@@ -469,3 +469,90 @@ test('separate Step 2 timer, clean network retry errors, CAD routing for saved a
   assert.match(html, /const resetTimer=\(\)=>\{/);
   assert.match(html, /resetTimer\(\);\s*let cadDraft=await CADRuntime\.createDraft/);
 });
+
+test('flat segmentChain solver + hole dedupe builds 4-bend bracket (108.3x26) cleanly', async () => {
+  const hash = await Bridge.hashOriginal(original);
+  const flatWithChain = {
+    schema: 'slesar.sheet-flat/1',
+    photoSha256: hash,
+    material: 'steel',
+    thickness: '1.5',
+    length: 108.3,
+    width: 26,
+    segmentChain: [8.7, 21.8, 44.3, 14.9, 18.7],
+    bends: [-1, 1, -1, 1].map(dir => ({ radius: 1.5, angle: 90, dir })),
+    // 4 real holes + 4 duplicates as if read from two projections
+    holes: [
+      { u: 4, v: 5, diameter: 2.7 }, { u: 4, v: 21, diameter: 2.7 },
+      { u: 101.3, v: 5, diameter: 2.7 }, { u: 101.3, v: 21, diameter: 2.7 },
+      { u: 4.1, v: 5.0, diameter: 2.7 }, { u: 4.0, v: 21.1, diameter: 2.7 },
+      { u: 101.2, v: 5.0, diameter: 2.7 }, { u: 101.3, v: 21.0, diameter: 2.7 }
+    ],
+    foldedSpans: [74, 24.5]
+  };
+  const draft = await Runtime.createDraft({
+    state: { projectId: 'bracket-chain', photoDataUrl: original, material: 'steel', thickness: 1.5 },
+    complete: async () => JSON.stringify(flatWithChain),
+    resolveK: async () => ({ k: 0.3492, kSource: 'test' })
+  });
+  assert.equal(draft.status, 'preview_unverified');
+  assert.equal(draft.conflicts.length, 0);
+  assert.equal(draft.summary.bendCount, 4);
+  assert.equal(draft.summary.cutoutCount, 4);
+  assert.ok(Math.abs(draft.summary.flatLength - 108.3) < 0.05);
+  assert.equal(draft.summary.flatWidth, 26);
+});
+
+test('mountSquare auto-expands 4 corner holes (±S/2, ±S/2) and skips colliding hole instead of crashing', async () => {
+  const hash = await Bridge.hashOriginal(original);
+  const section = {
+    schema: 'slesar.sheet-section/1',
+    photoSha256: hash,
+    material: 'steel',
+    thickness: 1,
+    width: 56,
+    lengths: [{ value: 136, basis: 'outer' }, { value: 140, basis: 'inner' }, { value: 136, basis: 'outer' }],
+    bends: [{ radius: 1, angle: 90, dir: 1 }, { radius: 1, angle: 90, dir: 1 }],
+    foldedSpans: [136, 142],
+    holes: [
+      { leg: 0, x: 28, y: 14, basis: 'outer', diameter: 14, mountSquare: { size: 17, diameter: 3.4 } },
+      { leg: 0, x: 28, y: 47, basis: 'outer', diameter: 24, mountSquare: { size: 22, diameter: 3.4 } },
+      // Accidental overlapping secondary hole should be skipped with a warning, not crash the whole part
+      { leg: 0, x: 28, y: 18, basis: 'outer', diameter: 4 }
+    ],
+    missing: [],
+    unsupported: []
+  };
+  const draft = await Runtime.createDraft({
+    state: { projectId: 'mount-sq', photoDataUrl: original, material: 'steel', thickness: 1 },
+    complete: async () => JSON.stringify(section),
+    resolveK: async () => ({ k: 0.35, kSource: 'test' })
+  });
+  assert.equal(draft.status, 'preview_unverified');
+  // 2 main holes + 8 auto-expanded square corners = 10; overlapping hole skipped cleanly
+  assert.equal(draft.summary.cutoutCount, 10);
+  assert.ok(draft.missing.some(m => m.includes('перекрывается')));
+});
+
+test('conflict override allows opening conflicted draft for manual editing while preserving default block', async () => {
+  const hash = await Bridge.hashOriginal(original);
+  const state = { projectId: 'conflict-override', photoDataUrl: original, material: 'steel', thickness: 1 };
+  const draft = await Runtime.createDraft({
+    state,
+    complete: async () => JSON.stringify({
+      schema: 'slesar.sheet-section/1', photoSha256: hash, material: 'steel', thickness: 1, width: 56,
+      lengths: [{ value: 136, basis: 'outer' }, { value: 140, basis: 'outer' }, { value: 136, basis: 'outer' }],
+      bends: [{ radius: 1, angle: 90, dir: 1 }, { radius: 1, angle: 90, dir: 1 }],
+      foldedSpans: [136, 142], holes: [], missing: [], unsupported: []
+    }),
+    resolveK: async () => ({ k: 0.35, kSource: 'test' })
+  });
+  assert.equal(draft.status, 'preview_conflict');
+  await assert.rejects(Runtime.applyDraft({ state, draft, confirmed: true }), /конфликт/);
+  const applied = await Runtime.applyDraft({ state, draft, confirmed: true, allowConflict: true });
+  assert.equal(applied.sheetCadDocument.manufacturingVerified, false);
+
+  const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
+  assert.match(html, /data-save-cad-conflict/);
+  assert.ok(fs.existsSync(path.join(__dirname, '../start-preview.bat')));
+});

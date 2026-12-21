@@ -4330,7 +4330,7 @@
                 '<div class="tool-call-badge">K: '+escapeHtml(d.kSource||'не указан')+'</div>'+
                 (notes.length?'<div class="tool-call-badge">'+notes.map(escapeHtml).join('<br>')+'</div>':'')+
                 '<div class="tool-call-badge">Проверка производства: не выполнена. Автоматическое применение отключено.</div>'+
-                (conflict?'':'<button type="button" class="btn btn-primary" data-save-cad="'+idx+'" style="min-height:32px">Применить деталь в проекте</button>')+
+                (conflict?'<button type="button" class="btn" data-save-cad-conflict="'+idx+'" style="min-height:32px;margin-top:6px">Открыть как черновик и поправить вручную</button>':'<button type="button" class="btn btn-primary" data-save-cad="'+idx+'" style="min-height:32px">Применить деталь в проекте</button>')+
                 (m.cadApplied?'<div class="tool-call-badge">CAD-модель сохранена в проекте</div>':'')+'</div></div>';
             }
             if (m.actions && m.actions.length) {
@@ -5359,15 +5359,16 @@
         });
         document.getElementById('ai-messages').addEventListener('click', async function (e) {
           if(e.target.closest('[data-open-saved-cad]')){openSavedCad();return;}
-          const saveCad=e.target.closest('[data-save-cad]');
+          const saveCad=e.target.closest('[data-save-cad],[data-save-cad-conflict]');
           if(saveCad){
-            const index=Number(saveCad.dataset.saveCad),m=state.aiMessages[index];
+            const isConflictOverride=saveCad.hasAttribute('data-save-cad-conflict');
+            const index=Number(isConflictOverride?saveCad.dataset.saveCadConflict:saveCad.dataset.saveCad),m=state.aiMessages[index];
             if(!m?.cadDraft||m.cadApplied)return;
             if(m.base!==agentBase()){showToast('Параметры проекта изменились. Постройте CAD-черновик заново.');return;}
-            if(!window.confirm('Сохранить предварительную CAD-модель в проект? Она не проверена для производства.'))return;
+            if(!window.confirm(isConflictOverride?'Обнаружен конфликт габаритов. Загрузить черновик в конструктор для ручной правки?':'Сохранить предварительную CAD-модель в проект? Она не проверена для производства.'))return;
             try{
               const confirmedState=state,confirmedDraft=m.cadDraft;
-              const applied=await window.SlesarDrawingCadRuntime.applyDraft({state:confirmedState,draft:confirmedDraft,confirmed:true});
+              const applied=await window.SlesarDrawingCadRuntime.applyDraft({state:confirmedState,draft:confirmedDraft,confirmed:true,allowConflict:isConflictOverride});
               if(state!==confirmedState||m.cadDraft!==confirmedDraft||state.aiMessages[index]!==m)throw Error('Проект или черновик изменился. Повторите подтверждение.');
               const previous={...state},oldMessage={...m};
               if(!window.SlesarDrawingCadRuntime.syncProject(state,applied.sheetCadDocument))throw Error('Не удалось загрузить геометрию');

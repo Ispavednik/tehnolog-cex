@@ -24,10 +24,10 @@
     if(!validState(state)||!draft||draft.schema!=='slesar.sheet-draft/1'||(state.projectId??null)!==draft.projectId||revisionOf(state)!==draft.revision)return false;
     try{return await Bridge.hashOriginal(state.photoDataUrl)===draft.photoSha256;}catch(_){return false;}
   }
-  async function applyDraft({state,draft,confirmed=false}){
+  async function applyDraft({state,draft,confirmed=false,allowConflict=false}){
     if(confirmed!==true)fail('Нужно явное подтверждение применения черновика');
     if(!await isFresh(state,draft))fail('Проект или исходный чертёж изменился. Постройте черновик заново');
-    if(draft.status==='preview_conflict')fail('Есть конфликт с независимыми данными чертежа. Исправьте его перед применением');
+    if(draft.status==='preview_conflict'&&allowConflict!==true)fail('Есть конфликт с независимыми данными чертежа. Исправьте его перед применением');
     const document={schema:'slesar.sheet-cad-document/1',photoSha256:draft.photoSha256,
       material:draft.material,prepared:draft.prepared,summary:draft.summary,kSource:draft.kSource,
       provenance:draft.provenance,uncertainties:draft.uncertainties,missing:draft.missing,
