@@ -254,7 +254,7 @@ test('actual render-and-compare canvas and conservative repair selection',async(
   const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
   assert.match(html,/function renderCadVerificationSheet\(cadDraft\)/);
   assert.match(html,/cadDraft\.status==='preview_conflict'\|\|cadDraft\.needsVerification===true/);
-  assert.match(html,/Fast single-shot mode: 1 user tap = 1 direct model call/);
+  assert.match(html,/Automatic 2-step flow from 1 button:/);
   let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],end=script.lastIndexOf('})();');
   script=script.slice(0,end)+'globalThis.test={renderCadVerificationSheet,preferCadRepair};'+script.slice(end);
   const labels=[],canvasContext={fillRect(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},stroke(){},fill(){},setLineDash(){},fillText(t){labels.push(t);},measureText(t){return {width:t.length*8};}};
@@ -364,4 +364,84 @@ test('needs-input fallback builds a real section once, preserves questions on fa
   calls=0;await assert.rejects(context.retry(Runtime.createDraft,{...options,complete:async()=>{calls++;return 'invalid JSON';}},run,()=>{}),/JSON candidate/);assert.equal(calls,1);
   const ctrl=new AbortController();calls=0;
   await assert.rejects(context.retry(Runtime.createDraft,{...options,signal:ctrl.signal,complete:async()=>{calls++;return needs;}},run,()=>ctrl.abort()),/Требуется уточнение/);assert.equal(calls,1);
+});
+
+test('relaxed lengths[i] accepts string value and metadata; errors show received object', async () => {
+  const hash = await Bridge.hashOriginal(original);
+  const section = {
+    schema: 'slesar.sheet-section/1',
+    photoSha256: hash,
+    material: 'steel',
+    thickness: 1,
+    width: 56,
+    lengths: [
+      { value: '136', basis: 'outer', label: 'A' },
+      { value: 140, basis: 'outer', startBasis: 'inner', endBasis: 'inner', note: 'перемычка' },
+      { value: '136', basis: 'outer', source: 'вид А' }
+    ],
+    bends: [{ radius: 1, angle: 90, dir: 1 }, { radius: 1, angle: 90, dir: 1 }],
+    foldedSpans: [136, 142],
+    holes: [],
+    missing: [],
+    unsupported: []
+  };
+  const draft = await Runtime.createDraft({
+    state: { projectId: 'relaxed-len', photoDataUrl: original, material: 'steel', thickness: 1 },
+    complete: async () => JSON.stringify(section),
+    resolveK: async () => ({ k: 0.35, kSource: 'test' })
+  });
+  assert.equal(draft.status, 'preview_unverified');
+  assert.equal(draft.summary.flatWidth, 56);
+
+  const bad = { ...section, lengths: [{ value: 'bad', basis: 'outer' }, { value: 140, basis: 'inner' }, { value: 136, basis: 'outer' }] };
+  await assert.rejects(
+    Runtime.createDraft({
+      state: { projectId: 'bad-len', photoDataUrl: original, material: 'steel', thickness: 1 },
+      complete: async () => JSON.stringify(bad),
+      resolveK: async () => ({ k: 0.35, kSource: 'test' })
+    }),
+    /Уточните номинальный размер полки 1 \(получено: \{"value":"bad","basis":"outer"\}\)/
+  );
+});
+
+test('two-step text-to-CAD pipeline sends no image on step 2 and preserves step 1 summary in index.html', async () => {
+  const hash = await Bridge.hashOriginal(original);
+  const reading = 'П-профиль, 2 гиба 90°, R1, t=1 мм, ширина 56 мм, полки 136/140 внутр./136.';
+  const p = Bridge.makeTextToCadPrompt(hash, reading, null);
+  assert.match(p, /NO image attached/);
+  assert.ok(p.includes(reading));
+  assert.match(p, /□S/);
+
+  let receivedArgs = null;
+  const draft = await Runtime.createDraft({
+    state: { projectId: 'two-step', photoDataUrl: original, material: 'steel', thickness: 1 },
+    readingText: reading,
+    complete: async args => {
+      receivedArgs = args;
+      return JSON.stringify({
+        schema: 'slesar.sheet-section/1',
+        photoSha256: hash,
+        material: 'steel',
+        thickness: 1,
+        width: 56,
+        lengths: [{ value: 136, basis: 'outer' }, { value: 140, basis: 'inner' }, { value: 136, basis: 'outer' }],
+        bends: [{ radius: 1, angle: 90, dir: 1 }, { radius: 1, angle: 90, dir: 1 }],
+        foldedSpans: [136, 142],
+        holes: [],
+        missing: [],
+        unsupported: []
+      });
+    },
+    resolveK: async () => ({ k: 0.35, kSource: 'test' })
+  });
+  assert.equal(receivedArgs.textOnly, true);
+  assert.equal(receivedArgs.originalImage, undefined);
+  assert.equal(draft.summary.flatWidth, 56);
+
+  const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
+  assert.match(html, /const readDrawingPlainText=/);
+  assert.match(html, /const callCadTextOnly=/);
+  assert.match(html, /Шаг 1\/2: читаю чертёж/);
+  assert.match(html, /Шаг 2\/2: собираю 2D\/3D-модель/);
+  assert.ok(html.includes('finally{clearTimeout(timer);if(activeAiRequest===run)activeAiRequest=null;}'));
 });

@@ -3600,7 +3600,7 @@
         const requestState=state, requestSnapshot=agentBase(), cfg={...aiConfig};
         const history=state.aiMessages.filter(m=>!m.pending&&!m.failed&&['user','assistant'].includes(m.role)).slice(-12).map(agentHistoryMessage);
         const userIdx=state.aiMessages.push({role:'user',text:q+(items.length?'\nВложения: '+items.map(a=>a.name).join(', '):'')})-1;
-        const timeout=agentTimeoutSeconds(cfg),pendingIdx=state.aiMessages.push({role:'assistant',text:(drawing.photo?'Читаю чертёж':projectContext?'Готовлю ответ по проекту':'Ожидаю ответ модели')+'… · до '+timeout+' с',pending:true})-1;
+        const timeout=agentTimeoutSeconds(cfg);let pendingIdx=state.aiMessages.push({role:'assistant',text:(drawing.photo?'Читаю чертёж':projectContext?'Готовлю ответ по проекту':'Ожидаю ответ модели')+'… · до '+timeout+' с',pending:true})-1;
         if(typeof onAccepted==='function')onAccepted();
         renderAiMessages();
         const sysPrompt=agentSystemPrompt(cfg,kind,drawing);
@@ -3618,7 +3618,52 @@
           if(drawingBuild&&(continuation||q.includes('Исходная задача:')||q.includes('Предыдущая ошибка локальной CAD-проверки'))&&(!drawing.photo||!window.SlesarDrawingCadRuntime))throw Error('CAD Bridge недоступен: повтор построения остановлен, проект не изменён.');
           if(drawingBuild&&drawing.photo&&window.SlesarDrawingCadRuntime){
             const CADRuntime=window.SlesarDrawingCadRuntime;
-            const callCadModel=async({system,user,originalImage},verificationImage=null)=>{
+            const callCadTextOnly=async({system,user})=>{
+              if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
+              run.stage='Шаг 2/2: собираю 2D/3D-модель ('+cfg.model+')';
+              if(state===requestState)journalAgent('CAD шаг 2/2 (текст→JSON, без фото): '+cfg.model);
+              let response;
+              if(cfg.provider==='gemini'){
+                const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
+                response=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
+                  body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:user}]}]})});
+              }else{
+                response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
+                  body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:user}]})});
+              }
+              if(!response.ok)throw Error(agentHttpMessage(response.status));
+              const data=await response.json();
+              const raw=cfg.provider==='gemini'?geminiReplyText(data):data.choices?.[0]?.message?.content;
+              if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула CAD-кандидат');
+              cadResponseReceived=true;
+              run.stage='Строю CAD из ответа ('+raw.length+' симв.)';
+              if(state===requestState)journalAgent('CAD шаг 2/2: ответ получен, символов: '+raw.length);
+              return raw;
+            };
+            const readDrawingPlainText=async(originalImage)=>{
+              if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
+              const originalAttachment=C.originalImageAttachment(originalImage);
+              const origKb=Math.round(originalImage.length/4*3/1024);
+              run.stage='Шаг 1/2: читаю чертёж ('+cfg.model+' · '+(origKb>=1024?(origKb/1024).toFixed(1)+' МБ':origKb+' КБ')+')';
+              if(state===requestState)journalAgent('CAD шаг 1/2 (свободное чтение фото, без JSON): '+cfg.model+' · оригинал '+origKb+' КБ');
+              const readPrompt='Прочитай этот машиностроительный чертёж детали из листового металла по-русски. Кратко и точно перечисли: 1) форму/профиль и число гибов, 2) материал, толщину листа t и радиусы гибов R, 3) полную ширину полосы (общую для всех граней), 4) длины каждой полки по порядку и явно укажи, наружные они или внутренние (если есть габариты — укажи их отдельно), 5) все отверстия/вырезы: на какой грани находятся, диаметры, квадратные группы □S и все координаты/цепочки размеров. Не выдумывай нечитаемое — явно отметь, что неразборчиво. Не пиши JSON.';
+              let response;
+              if(cfg.provider==='gemini'){
+                const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
+                response=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
+                  body:JSON.stringify({contents:[{role:'user',parts:C.geminiParts(readPrompt,items,originalAttachment)}]})});
+              }else{
+                response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
+                  body:JSON.stringify({model:cfg.model,messages:[{role:'user',content:C.openAiContent(readPrompt,items,originalAttachment,true)}]})});
+              }
+              if(!response.ok)throw Error(agentHttpMessage(response.status));
+              const data=await response.json();
+              const raw=cfg.provider==='gemini'?geminiReplyText(data):data.choices?.[0]?.message?.content;
+              if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула описание чертежа');
+              return raw.trim();
+            };
+            const callCadModel=async({system,user,originalImage,textOnly},verificationImage=null)=>{
+              if(textOnly)return callCadTextOnly({system,user});
               if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
               const originalAttachment=C.originalImageAttachment(originalImage);
               const isVerification=verificationImage!==null;
@@ -3699,9 +3744,24 @@
                 'локальная оценка K; справочные таблицы не являются калибровкой';
               return {k:values,kSource:source+' · '+effectiveMaterial+' · t='+thickness+' мм'};
             };
-            // Fast single-shot mode: 1 user tap = 1 direct model call on its own fresh timer.
-            // Automatic second/third calls on a shared 120s clock caused timeouts on reasoning models.
-            let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,complete:args=>callCadModel(args),resolveK:resolveCadK});
+            // Automatic 2-step flow from 1 button:
+            // Step 1/2 reads the photo in plain Russian (no JSON schemas).
+            // Step 2/2 converts that text into CAD JSON with NO image attached.
+            const isRetry=Boolean(continuation||q.includes('Исходная задача:')||q.includes('Предыдущая ошибка локальной CAD-проверки'));
+            let readingText=isRetry&&drawing.memory?.text?drawing.memory.text:null;
+            if(!readingText){
+              readingText=await readDrawingPlainText(drawing.photo.dataUrl);
+              if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
+              if(state===requestState&&D.key(state.photoDataUrl)===drawing.key){
+                state.drawingMemory={photoKey:drawing.key,text:readingText.slice(0,12000),updatedAt:Date.now()};
+                persistDrawingMemory();
+                const memMsg={role:'assistant',text:'Разбор чертежа (шаг 1/2):\n\n'+readingText};
+                state.aiMessages.splice(pendingIdx,0,memMsg);
+                pendingIdx+=1;
+                renderAiMessages();
+              }
+            }
+            let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,readingText,complete:args=>callCadModel(args),resolveK:resolveCadK});
             if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
             if(state!==requestState||!await CADRuntime.isFresh(state,cadDraft))throw Error('Проект или чертёж изменился во время CAD-расчёта. Повторите построение');
             state.aiMessages[pendingIdx]={role:'assistant',
