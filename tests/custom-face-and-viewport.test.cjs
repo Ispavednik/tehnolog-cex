@@ -23,7 +23,7 @@ const outer=a.renderSection2D(fp);const len=fp.flatLength;a.setDimensionMode(a.s
 assert.equal(fp.faces.leg2.features.length,2);
 assert(!a.editCadDimension('length',1,'20'));assert(a.computeCurrentProject().valid);
 const base=a.agentBase();a.state.cadMode='2d';a.state.activeBend=1;a.state.foldPct=50;assert.equal(a.agentBase(),base);
-const savedProfile=a.state.profile;a.state.profile='C';a.state.faceFeatures=[];a.state.dimMode='outer';a.setDimensionMode(a.state,'inner');const crowded=a.renderSection2D(a.computeCurrentProject());assert.equal((crowded.match(/data-cad-dim="length"/g)||[]).length,5);assert.equal((crowded.match(/data-cad-dim="angle"/g)||[]).length,4);a.state.profile=savedProfile;
+const savedProfile=a.state.profile;a.state.profile='C';a.state.faceFeatures=[];a.state.dimMode='outer';a.setDimensionMode(a.state,'inner');const crowded=a.renderSection2D(a.computeCurrentProject());assert.equal((crowded.match(/data-cad-dim="length"/g)||[]).length,5);assert.equal((crowded.match(/data-cad-dim="angle"/g)||[]).length,0);a.state.profile=savedProfile;
 a.setCadExpanded(true);assert(el('.cad-primary').classList.contains('cad-expanded'));assert(ctx.window.technoCloseCad());assert(!el('.cad-primary').classList.contains('cad-expanded'));assert(!ctx.window.technoCloseCad());
 assert(!html.includes('>Проверить гиб</button>'));assert(html.includes('>Построить проект</button>'));assert(html.includes('>Перечитать чертёж</button>'));
 (async()=>{Object.assign(a.aiConfig,{apiKey:'mock',model:'mock',applyMode:'auto',contextMode:'project',followUp:false});a.state.photoDataUrl='data:image/jpeg;base64,YQ==';let payload;

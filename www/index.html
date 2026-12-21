@@ -492,7 +492,7 @@
         <summary class="btn" aria-label="Главное меню">⋮ <span id="update-indicator" hidden aria-label="Доступно обновление">●</span></summary>
         <div class="menu-items">
           <button type="button" class="btn" id="update-menu-btn">Обновления</button>
-          <button type="button" class="btn" id="reset-btn">Сброс проекта</button>
+          <button type="button" class="btn" id="reset-btn">Новый проект</button>
         </div>
       </details>
     </div>
@@ -961,6 +961,8 @@
           <button type="button" class="btn btn-primary" id="confirm-save-project-btn">Сохранить</button>
         </div>
         <div class="row-gap">
+          <button type="button" class="btn" id="new-project-btn">Новый проект</button>
+          <button type="button" class="btn" id="save-as-project-btn">Сохранить как</button>
           <button type="button" class="btn" id="export-json-btn">Экспорт JSON</button>
           <label class="btn" for="import-json-input">Импорт JSON</label>
           <input type="file" id="import-json-input" accept=".json,application/json" hidden />
@@ -1361,6 +1363,7 @@
         if (!['outer','inner'].includes(next)) return;
         const previous = ['outer','inner'].includes(project.dimMode) ? project.dimMode : 'tangent';
         if (previous === next) return;
+        if(project.sheetCadDocument){project.dimMode=next;return;}
         const R = Math.max(0, Number(project.radius) || 0), t = Math.max(0, Number(project.thickness) || 0);
         const translate = (v, angles, i) => Number(v) + panelSetback(angles,i,R,t,next) - panelSetback(angles,i,R,t,previous);
         PROFILES.filter(p => !p.mode).forEach(p => {
@@ -2226,7 +2229,7 @@
         return '<svg data-panel="'+(flat?'flat':'base')+'" viewBox="0 0 520 '+(flat?270:280+Math.ceil(fp.flanges.length/2)*78)+'" xmlns="http://www.w3.org/2000/svg"><text x="260" y="20" text-anchor="middle" fill="#e2e8f0" font-size="12">'+(flat?'Развёртка '+fmt(L)+' × '+fmt(W):'Основание по касательным '+fmt(L)+' × '+fmt(W))+' мм</text>'+outline+faceSvgContours(fp.face,ox,oy,sc)+marks+(flat?cuts:'')+elevations+'</svg>';
       }
       function renderSection2D(fp) {
-        if(fp.kind==='drawing')return window.SlesarDrawingCadRuntime.sectionSvg(fp.prepared);
+        if(fp.kind==='drawing')return window.SlesarDrawingCadRuntime.sectionSvg(fp.prepared,state.dimMode);
         if(fp.kind==='empty')return '<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><path d="M160 0V180 M0 90H320" stroke="#405361" stroke-dasharray="4 4"/><circle cx="160" cy="90" r="2" fill="#38bdf8"/><text x="160" y="73" text-anchor="middle" fill="#94a3b8" font-size="11">Постройте чертёж</text></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         const vbW = fp.kind==='linear'?340:520, vbH = fp.kind==='linear'?360:290;
@@ -2353,7 +2356,7 @@
           const x=Number(tx(arc.midX)),y=Number(ty(arc.midY));
           const dx=Math.cos(arc.midArcAngle)*(inner?-1:1),dy=Math.sin(arc.midArcAngle)*(inner?-1:1);
           parts.push('<circle data-bend-index="'+arc.index+'" cx="'+x+'" cy="'+y+'" r="4" fill="#f59e0b"/>');
-          field('angle',arc.index,fp.angles[arc.index],x+dx*32,y+dy*32,dx,dy);
+          parts.push('<text x="'+(x+dx*12)+'" y="'+(y+dy*12)+'" text-anchor="middle" fill="#fbbf24" font-size="11">'+(arc.index+1)+'</text>');
         });
         if(hit)hit.forEach(cell=>parts.push('<polygon points="'+cell.v.map(p=>tx(p.x)+','+ty(p.y)).join(' ')+'" fill="rgba(239,68,68,.75)" stroke="#fca5a5" stroke-width="1.5"/>'));
         if(handles.length){
@@ -3650,8 +3653,10 @@
           const zones=fp.prepared.plan.zones,straight=zones.filter(z=>z.kind==='straight'),bends=zones.filter(z=>z.kind==='bend');
           if(kind==='length'&&index<straight.length){
             const lengths=straight.map(z=>z.end-z.start);
-            if(value===Number(lengths[index].toFixed(2)))return true;
-            lengths[index]=value;return updateDrawingParameters({straights:lengths},true);
+            const dim=window.SlesarDrawingCadRuntime.sectionDimensions(fp.prepared,state.dimMode)[index];
+            if(value===Number(dim.value.toFixed(2)))return true;
+            lengths[index]=value-dim.extra;
+            if(lengths[index]<=0){showToast('Размер меньше зоны гиба');return false;}return updateDrawingParameters({straights:lengths},true);
           }
           if(!['angle','radius'].includes(kind)||index>=bends.length||kind==='angle'&&value>=180){showToast('Проверьте угол или радиус');return false;}
           const old=kind==='angle'?bends[index].alpha*180/Math.PI:bends[index].r;
@@ -3741,7 +3746,7 @@
         document.querySelectorAll('[data-sketch-tool]').forEach(b=>{const active=b.dataset.sketchTool===ed.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
         document.getElementById('sketch-undo').disabled=!ed.history.length;
         document.getElementById('sketch-close').hidden=!(ed.tool==='line'&&ed.points.length>=3);
-        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':fp.kind==='linear'?(state.profile==='CUSTOM'?'Размеры и углы · перетащите точки формы':'Нажмите на размер или угол для изменения'):fp.kind==='drawing'?'Нажмите на длину, угол или R · длины по касательным':'Размеры и элементы — в параметрах ниже';
+        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':fp.kind==='linear'?(state.profile==='CUSTOM'?'Нажмите на размер · углы в параметрах ниже':'Нажмите на размер · углы в параметрах ниже'):fp.kind==='drawing'?'Нажмите на размер полки · углы и R в параметрах ниже':'Размеры и элементы — в параметрах ниже';
       }
 
       let faceEditIndex=-1,faceEditorOwner=null,faceEditorProfile=null,faceEditorItems=null;
@@ -3913,7 +3918,7 @@
         if(drawing){
           segWrap.hidden=true;customWrap.hidden=true;dimWrap.hidden=true;convert.hidden=true;
           const zones=drawing.prepared.plan.zones.filter(z=>z.kind==='bend');
-          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Прямые участки (по касательным), мм</div>'+drawing.prepared.plan.zones.filter(z=>z.kind==='straight').map(z=>'<label>'+('АБВГДЕЖЗИКЛМН'[z.i]||z.i+1)+'<input class="input-plain" type="number" min=".01" step=".01" data-cad-edit-length="'+z.i+'" value="'+fmt(z.end-z.start)+'"></label>').join('')+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('');
+          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Размеры полок: '+(state.dimMode==='inner'?'внутренние':'наружные')+', мм</div>'+window.SlesarDrawingCadRuntime.sectionDimensions(drawing.prepared,state.dimMode).map(z=>'<label>'+('АБВГДЕЖЗИКЛМН'[z.i]||z.i+1)+'<input class="input-plain" type="number" min=".01" step=".01" data-cad-edit-length="'+z.i+'" value="'+fmt(z.value)+'"></label>').join('')+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('');
           return;
         }
         convert.hidden=!state.sketchPrimitive;
@@ -3978,7 +3983,7 @@
           // Keep #flange on first segment for agreed DOM selector compatibility
           const id = idx === 0 ? 'flange' : ('seg-' + idx);
           return stepperHtml(id, pDef.segLabels[idx] || ('Участок ' + (idx + 1)), letters[idx] || '', v, 1);
-        }).join('');
+        }).join('')+pDef.angles.map((angle,i)=>'<label class="field">Угол гиба '+(i+1)+' °<input class="input-plain" type="number" min="0" max="179" data-preset-angle="'+i+'" value="'+angle+'"></label>').join('');
       }
 
       function renderCustomRows() {
@@ -4167,7 +4172,7 @@
         document.getElementById('cad-toolbar').hidden=state.cadMode!=='2d';
         document.getElementById('sketch-status').hidden=state.cadMode!=='2d';
         document.getElementById('cad-step-footer').hidden=true;
-        document.getElementById('cad-dim-mode').hidden=drawingMode||state.cadMode!=='2d'||fp.kind==='cyl'||fp.kind==='cone'||fp.kind==='plate';
+        document.getElementById('cad-dim-mode').hidden=state.cadMode!=='2d'||fp.kind==='cyl'||fp.kind==='cone'||fp.kind==='plate';
         document.getElementById('section-preview').hidden = state.cadMode !== '2d';
         document.getElementById('view3d-wrap').hidden = state.cadMode === '2d';
         if (state.cadMode === '2d') {
@@ -4256,11 +4261,10 @@
           if(syncSavedChat&&state.projectId){
             const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
             if(entry){
-              const chat=snapshot.aiMessages,draft=snapshot.aiDraft,journal=snapshot.agentJournal,cad=snapshot.sheetCadDocument??null;
-              if(JSON.stringify([entry.state.aiMessages,entry.state.aiDraft,entry.state.agentJournal,entry.state.sheetCadDocument??null])!==JSON.stringify([chat,draft,journal,cad])){
+              const chat=snapshot.aiMessages,draft=snapshot.aiDraft,journal=snapshot.agentJournal;
+              if(JSON.stringify([entry.state.aiMessages,entry.state.aiDraft,entry.state.agentJournal])!==JSON.stringify([chat,draft,journal])){
                 Object.assign(entry.state,{aiMessages:chat,aiDraft:draft,agentJournal:journal});
-                if(cad)entry.state.sheetCadDocument=cad;else delete entry.state.sheetCadDocument;
-                // Sync chat and the confirmed CAD document; preserve all manual geometry and drawing data.
+                // Only chat is automatically synchronized; saved geometry changes on explicit Save.
                 ok=StorageSafe.set(PROJ_KEY,JSON.stringify(list))&&ok;
               }
             }
@@ -4308,6 +4312,34 @@
         if(!StorageSafe.set(PROJ_KEY,JSON.stringify(arr))){showToast('Не удалось сохранить: память заполнена. Экспортируйте проекты.');return false;}
         document.getElementById('projects-count').textContent = String(arr.length);return true;
       }
+      function saveCurrentProject(rawName,copy=false){
+        const name=String(rawName||'').trim()||('Проект '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));
+        const list=loadProjects();
+        let id=!copy&&list.some(x=>x.id===state.projectId)?state.projectId:null;
+        if(!id){do{id='p_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,12);}while(list.some(x=>x.id===id));}
+        const entry={id,name,date:new Date().toLocaleDateString('ru-RU'),state:JSON.parse(JSON.stringify(workspaceSnapshot({...state,projectId:id,projectName:name})))};
+        const idx=list.findIndex(x=>x.id===id);
+        if(idx>=0)list[idx]=entry;else list.unshift(entry);
+        if(!saveProjects(list))return false;
+        state.projectId=id;state.projectName=name;persistWorkspace();
+        return true;
+      }
+      function projectContent(project){
+        const s=workspaceSnapshot(project);
+        // Ignore transient tabs/camera and independently persisted chat.
+        const keys=['profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','partWidth','segments','custom','box','plate','cyl','cone','faceFeatures','sketchPrimitive','sheetCadDocument','photoDataUrl','photoRef','tools','bendOrder','machineFlips','machine'];
+        return JSON.stringify(keys.map(k=>s[k]??null));
+      }
+      function canLeaveProject(){
+        const entry=loadProjects().find(p=>p.id===state.projectId);
+        if(projectContent(state)===projectContent(entry?restoreProject(entry.state):createDefaultState())&&
+          (entry||(!state.aiMessages.length&&!state.aiDraft)))return true;
+        if(window.confirm('Есть несохранённые изменения. Сохранить проект перед переходом?')){
+          const name=window.prompt('Название проекта',state.projectName==='Новый проект'?'':state.projectName);
+          return name!==null&&saveCurrentProject(name);
+        }
+        return window.confirm('Продолжить без сохранения изменений?');
+      }
       function persistDrawingMemory(){
         if(!state.projectId||!state.drawingMemory)return;
         const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
@@ -4316,6 +4348,7 @@
       function renderProjectsModal() {
         const list = loadProjects();
         document.getElementById('projects-count').textContent = String(list.length);
+        document.getElementById('confirm-save-project-btn').textContent=state.projectId?'Сохранить текущий':'Сохранить новый';
         const wrap = document.getElementById('projects-list');
         if (!list.length) {
           wrap.innerHTML = '<div class="muted" style="font-size:12.5px;">Пока нет сохранённых проектов. Введи название выше и нажми «Сохранить».</div>';
@@ -4479,17 +4512,22 @@
         });
 
         // Hide settings / Reset
-        document.getElementById('reset-btn').addEventListener('click', function () {
+        function newProject(){
+          if(!canLeaveProject())return;
           if(composer)composer.cancelVoice();
-          const keepAi = state.aiEnabled;
-          persistWorkspace(true);cancelAiRequest();state = createDefaultState();document.getElementById('acc-shape').hidden=true;
+          const keepAi=state.aiEnabled;
+          ++projectOpenGeneration;++photoGeneration;cancelAiRequest();stopMachinePlayback();
+          state=createDefaultState();state.aiEnabled=keepAi;
+          trajectoryResult=null;machineResult=null;cam3d={yaw:-0.62,pitch:0.44,zoom:1};
+          document.getElementById('acc-shape').hidden=true;
+          document.getElementById('projects-modal').hidden=true;
+          document.getElementById('main-menu').open=false;
           if(composer)composer.resetProject('');
-          state.aiEnabled = keepAi;
-          syncInputsFromState();
-          renderAll();
-          renderAiMessages();
-          showToast('Параметры сброшены');
-        });
+          syncInputsFromState();renderAll();renderAiMessages();
+          showToast('Новый проект');
+        }
+        document.getElementById('reset-btn').addEventListener('click',newProject);
+        document.getElementById('new-project-btn').addEventListener('click',newProject);
 
         // Accordions
         document.querySelectorAll('.acc-btn[data-acc]').forEach(function (btn) {
@@ -4682,7 +4720,7 @@
         // Dim mode toggle
         document.querySelectorAll('[data-dimmode]').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            setDimensionMode(state, btn.getAttribute('data-dimmode'));
+            if(currentDrawingGeometry()){state.dimMode=btn.getAttribute('data-dimmode');sketchEditor.key=sketchGeometryKey();}else setDimensionMode(state, btn.getAttribute('data-dimmode'));
             syncInputsFromState();
             renderAll();
           });
@@ -4725,6 +4763,7 @@
           if (id) applySegInput(id, e.target.value);
         });
         segCont.addEventListener('change', function (e) {
+          if(e.target.dataset.presetAngle!==undefined){editCadDimension('angle',Number(e.target.dataset.presetAngle),e.target.value);syncInputsFromState();renderAll();return;}
           if(e.target.id==='plate-kind'){
             const g=plateOutlineGeometry(state.plate),L=g.L||120,W=g.W||80;
             const kind=e.target.value,newPlate=kind==='circle'?plateWithOutline({kind:'circle',diameter:Math.min(L,W)}):kind==='polygon'?plateWithOutline({kind:'polygon',points:[{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}]}):{L,W};
@@ -5079,7 +5118,9 @@
           const fp=currentDrawingGeometry();if(!fp)return;
           const zones=fp.prepared.plan.zones.filter(z=>z.kind==='bend'),read=(key,i)=>Number(document.querySelector('[data-cad-edit-'+key+'="'+i+'"]').value);
           const bends=zones.map((z,i)=>({radius:read('radius',i),angle:read('angle',i),dir:read('dir',i)})),k=zones.map((z,i)=>read('k',i));
-          const straights=fp.prepared.plan.zones.filter(z=>z.kind==='straight').map(z=>{const val=read('length',z.i),old=z.end-z.start;return val===Number(old.toFixed(2))?old:val;});
+          const dims=window.SlesarDrawingCadRuntime.sectionDimensions(fp.prepared,state.dimMode);
+          const setback=b=>b?(b.radius+(state.dimMode==='outer'?fp.prepared.plan.t:0))*Math.tan(b.angle*Math.PI/360):0;
+          const straights=dims.map(d=>{const val=read('length',d.i);return val===Number(d.value.toFixed(2))?d.value-d.extra:val-setback(bends[d.i-1])-setback(bends[d.i]);});
           if(updateDrawingParameters({bends,k,straights},true))showToast('Параметры детали пересчитаны');
         });
         document.getElementById('ai-undo-btn').addEventListener('click', function () {
@@ -5110,29 +5151,18 @@
         document.getElementById('close-projects-btn').addEventListener('click', function () {
           document.getElementById('projects-modal').hidden = true;
         });
-        document.getElementById('confirm-save-project-btn').addEventListener('click', function () {
-          const name = document.getElementById('project-name-input').value.trim() || ('Проект ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
-          state.projectName = name;
-          const list = loadProjects();
-          const entry = {
-            id: state.projectId || ('p_' + Date.now()),
-            name: name,
-            date: new Date().toLocaleDateString('ru-RU'),
-            state: JSON.parse(JSON.stringify(workspaceSnapshot(state)))
-          };
-          state.projectId = entry.id;entry.state.projectId=entry.id;
-          const idx = list.findIndex(function (x) { return x.id === entry.id; });
-          if (idx >= 0) list[idx] = entry; else list.unshift(entry);
-          if(!saveProjects(list))return;
-          persistWorkspace(true);
-          renderProjectsModal();
-          renderAll();
-          showToast('Проект «' + name + '» сохранён');
-        });
+        function saveCurrentFromDialog(copy){
+          const name=document.getElementById('project-name-input').value.trim();
+          if(!saveCurrentProject(name,copy))return;
+          renderProjectsModal();renderAll();document.getElementById('projects-modal').hidden=true;
+          showToast('Проект «'+state.projectName+'» сохранён');
+        }
+        document.getElementById('confirm-save-project-btn').addEventListener('click',()=>saveCurrentFromDialog(false));
+        document.getElementById('save-as-project-btn').addEventListener('click',()=>saveCurrentFromDialog(true));
         document.getElementById('projects-list').addEventListener('click', async function (e) {
           const lb = e.target.closest('[data-loadproj]');
           if (lb) {
-            persistWorkspace(true);
+            if(!canLeaveProject())return;
             const found = loadProjects().find(function (x) { return x.id === lb.getAttribute('data-loadproj'); });
             if (found) {
               const current=state,gen=++projectOpenGeneration;
@@ -5141,7 +5171,7 @@
               catch(err){showToast(err.message+' · проект не открыт');return;}
               if(current!==state||gen!==projectOpenGeneration)return;
               if(composer)composer.cancelVoice();
-              cancelAiRequest();state=next;state.projectId=found.id;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));
+              cancelAiRequest();stopMachinePlayback();++photoGeneration;trajectoryResult=null;machineResult=null;state=next;state.projectId=found.id;state.projectName=found.name;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));
               if(composer)composer.resetProject(state.aiDraft);
               syncInputsFromState();
               renderAll();
@@ -5178,6 +5208,7 @@
               if(loadProjects().length&&!window.confirm('Заменить сохранённые проекты импортированным списком? Сначала рекомендуется экспортировать текущие проекты.'))return;
               for(const entry of arr){if(entry.state.photoDataUrl){entry.state.photoRef=await window.TechnoDrawing.storeOriginal(window.indexedDB,entry.state.photoDataUrl);entry.state.photoDataUrl='';}}
               if(!saveProjects(arr))return;
+              state.projectId=null;persistWorkspace();
               renderProjectsModal();
               showToast('Загружено проектов: ' + arr.length);
             } catch (err) { showToast(err.message||'Неверный формат JSON'); }

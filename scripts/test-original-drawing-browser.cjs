@@ -11,7 +11,10 @@ const server=http.createServer((req,res)=>{
  const b=await chromium.launch();
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'drawing-original-'));
  try{
- const p=await b.newPage({viewport:{width:390,height:840},acceptDownloads:true});p.on('dialog',d=>d.accept());
+ const p=await b.newPage({viewport:{width:390,height:840},acceptDownloads:true});
+ // Reopening a saved project must discard the deliberately cleared working
+ // drawing, not save the clearing over the original project.
+ p.on('dialog',d=>d.message().startsWith('Есть несохранённые изменения.')?d.dismiss():d.accept());
  await p.goto('http://127.0.0.1:'+server.address().port+'/');await p.waitForFunction(()=>document.getElementById('projects-count').textContent==='0');
  // Create a large valid PNG test fixture; random pixels prevent lossless compression below the old storage limit.
  const png=await p.evaluate(()=>{let c=document.createElement('canvas');c.width=1800;c.height=1400;const x=c.getContext('2d'),i=x.createImageData(c.width,c.height);for(let n=0;n<i.data.length;n+=65536)crypto.getRandomValues(i.data.subarray(n,n+65536));for(let n=3;n<i.data.length;n+=4)i.data[n]=255;x.putImageData(i,0,0);return c.toDataURL('image/png').split(',')[1]});

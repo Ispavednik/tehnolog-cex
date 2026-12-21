@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
 let s=html.match(/<script>([\s\S]*?)<\/script>/)[1],pos=s.lastIndexOf('})();');
-s=s.slice(0,pos)+`globalThis.test={get state(){return state},sketchPointsToItems,sketchPrimitiveFromPoints,sketchConvertPrimitive,sketchPoint,sketchEditor,bindSketchEvents,selectSketchTool,selectSketchProfile,addSketchPoint,computeCurrentProject,renderSketchEditor,renderFlatSvg,renderFlatValues,flatMarkData,renderSection2D,restoreProject,createDefaultState,sketchSync,editCadDimension,cadNominalVertices,cadMoveVertex,guardedUiRender,deferUiWrites,updateSelectMarkup,replaceEditableMarkup,requestUiRefresh};syncInputsFromState=()=>{};renderAll=()=>{};showToast=()=>{};persistWorkspace=()=>true;`+s.slice(pos);
+s=s.slice(0,pos)+`globalThis.test={get state(){return state},sketchPointsToItems,sketchPrimitiveFromPoints,sketchConvertPrimitive,sketchPoint,sketchEditor,bindSketchEvents,selectSketchTool,selectSketchProfile,addSketchPoint,computeCurrentProject,renderSketchEditor,renderFlatSvg,renderFlatValues,flatMarkData,renderSection2D,restoreProject,createDefaultState,sketchSync,editCadDimension,setDimensionMode,cadNominalVertices,cadMoveVertex,guardedUiRender,deferUiWrites,updateSelectMarkup,replaceEditableMarkup,requestUiRefresh};syncInputsFromState=()=>{};renderAll=()=>{};showToast=()=>{};persistWorkspace=()=>true;`+s.slice(pos);
 const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,{id,handlers:{},addEventListener(n,f){this.handlers[n]=f;},classList:{toggle(){}},dataset:{},setAttribute(){},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:320,height:180};}});return elements.get(id);};
 const timers=[];const ctx={setTimeout(fn){timers.push(fn);return timers.length;},document:{readyState:'loading',addEventListener(){},getElementById:el,querySelector:el,querySelectorAll(){return[];}},window:{addEventListener(){},confirm:()=>true,TechnoDrawing:require('../www/project-drawing.js'),SlesarDrawingCadRuntime:require('../www/drawing-cad-runtime.js'),localStorage:{getItem(){return null;},setItem(){}}},console};
 vm.createContext(ctx);vm.runInContext(s,ctx);const a=ctx.test;
@@ -22,7 +22,7 @@ assert.equal(a.state.custom[0].len,100.5);
 assert.equal(a.computeCurrentProject().valid,true);
 let fp=a.computeCurrentProject(),svg=a.renderSection2D(fp);
 assert.equal((svg.match(/data-cad-dim="length"/g)||[]).length,fp.geom.straightPaths.length);
-assert.equal((svg.match(/data-cad-dim="angle"/g)||[]).length,fp.angles.length);
+assert.equal((svg.match(/data-cad-dim="angle"/g)||[]).length,0);
 assert(svg.includes('value="100,50"'));
 assert(svg.includes('data-node="1"'));
 const points=a.cadNominalVertices(fp);
@@ -62,9 +62,13 @@ const imported=RT.projectGeometry(doc);
 const section=a.renderSection2D(imported);
 assert.equal((section.match(/data-section-straight=/g)||[]).length,5);
 assert.equal((section.match(/data-section-bend=/g)||[]).length,4);
-assert.match(section,/data-cad-dim="length" data-index="0"[^>]*value="7,14"/);
-assert.match(section,/data-cad-dim="angle" data-index="0"[^>]*value="90,00"/);
-assert.match(section,/data-cad-dim="radius" data-index="0"[^>]*value="1,50"/);
+assert.match(section,/data-cad-dim="length" data-index="0"[^>]*value="10,14"/);
+assert.doesNotMatch(section,/data-cad-dim="angle"/);
+assert.doesNotMatch(section,/data-cad-dim="radius"/);
+const outer=RT.sectionDimensions(prepared,"outer"),inner=RT.sectionDimensions(prepared,"inner");
+assert.equal(outer[0].value.toFixed(2),"10.14");assert.equal(inner[0].value.toFixed(2),"8.64");
+assert(Math.abs(outer[2].value-inner[2].value-3)<1e-8);
+assert.match(RT.sectionSvg(prepared,"inner"),/8,64/);
 for(const edge of ['left','right'])for(const mode of ['edge','chain','both']){
  a.state.flatMarkEdge=edge;a.state.flatMarkMode=mode;
  const svg=a.renderFlatSvg(imported),table=a.renderFlatValues(imported);
@@ -82,11 +86,14 @@ for(const edge of ['left','right'])for(const mode of ['edge','chain','both']){
 }
 console.log('PASS: imported section dimensions and both flat marking modes from either edge; retains four cutouts');
 
-RT.syncProject(a.state,doc);a.sketchSync();
+RT.syncProject(a.state,doc);const beforeToggle=JSON.stringify(a.state.sheetCadDocument);
+a.setDimensionMode(a.state,'inner');assert.equal(JSON.stringify(a.state.sheetCadDocument),beforeToggle);
+assert.match(a.renderSection2D(a.computeCurrentProject()),/Внутренние размеры/);
+a.setDimensionMode(a.state,'outer');assert.equal(JSON.stringify(a.state.sheetCadDocument),beforeToggle);a.sketchSync();
 assert(a.editCadDimension('length',2,'45,00'));
 let changed=a.computeCurrentProject();
 assert.equal(changed.kind,'drawing');
-assert(Math.abs(changed.prepared.plan.zones.filter(z=>z.kind==='straight')[2].end-changed.prepared.plan.zones.filter(z=>z.kind==='straight')[2].start-45)<1e-8);
+assert(Math.abs(changed.prepared.plan.zones.filter(z=>z.kind==='straight')[2].end-changed.prepared.plan.zones.filter(z=>z.kind==='straight')[2].start-39)<1e-8);
 assert.equal(changed.prepared.blank.holes.length,4);
 const span=r=>Math.max(...r.map(p=>p.u))-Math.min(...r.map(p=>p.u));
 changed.prepared.blank.holes.forEach((h,i)=>assert(Math.abs(span(h)-span(prepared.blank.holes[i]))<1e-8));

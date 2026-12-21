@@ -116,7 +116,19 @@
     delete project.cadWorkspace;
     return true;
   }
-  function sectionSvg(prepared){
+  // Nominal dimensions to the virtual intersections of the selected faces.
+  // Canonical CAD straights remain tangent-to-tangent, regardless of display mode.
+  function sectionDimensions(prepared,mode='outer'){
+    const p=prepared.plan,bends=p.zones.filter(z=>z.kind==='bend');
+    const side=mode==='inner'?1:-1;
+    const setback=z=>z?(z.r+(mode==='inner'?0:p.t))*Math.tan(z.alpha/2):0;
+    return p.zones.filter(z=>z.kind==='straight').map(z=>{
+      const left=bends[z.i-1],right=bends[z.i],start=setback(left),end=setback(right);
+      return {i:z.i,start,end,extra:start+end,value:z.end-z.start+start+end,
+        leftSide:side*((left||right)?.dir||1),rightSide:side*((right||left)?.dir||1)};
+    });
+  }
+  function sectionSvg(prepared,mode='outer'){
     const p=prepared.plan,count=p.zones.filter(z=>z.kind==='bend').length,map=CAD.foldMap(p,Array(count).fill(1));
     const us=p.zones.flatMap(z=>Array.from({length:z.kind==='bend'?25:2},(_,i)=>z.start+(z.end-z.start)*i/(z.kind==='bend'?24:1)));
     const pts=us.map(u=>map(u,0,p.t/2)).concat(us.slice().reverse().map(u=>map(u,0,-p.t/2)));
@@ -143,26 +155,29 @@
       occupied.push({x:q[0],y:q[1],w:bw});
       parts.push('<foreignObject '+attr+' x="'+n(q[0]-bw/2)+'" y="'+n(q[1]-bh/2)+'" width="'+bw+'" height="'+bh+'"><div xmlns="http://www.w3.org/1999/xhtml" class="cad-imported-dims"><span>'+fields[0].prefix+'</span>'+fields.map(f=>'<input class="cad-dimension'+(f.kind==='length'?'':' cad-angle')+'" data-cad-dim="'+f.kind+'" data-index="'+f.index+'" type="text" inputmode="decimal" aria-label="'+f.title+'" value="'+n(f.val).replace('.',',')+'"/>').join(fields.length===2?'<span>° R</span>':'')+'</div></foreignObject>');
     }
+    const dims=sectionDimensions(prepared,mode);
     for(const z of p.zones.filter(z=>z.kind==='straight')){
       const a=at(z.start),b=at(z.end),m=mid(a,b),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
       const u=[(b[0]-a[0])/len,(b[1]-a[1])/len],v=[-u[1],u[0]];
-      const dot=(m[0]-260)*v[0]+(m[1]-159)*v[1];
-      if(dot<0){v[0]*=-1;v[1]*=-1;}
-      const offset=p.t*scale/2+15,aa=plus(a,v,offset),bb=plus(b,v,offset);
-      line(a,plus(aa,v,4));line(b,plus(bb,v,4));line(aa,bb);
+      const d=dims[z.i],r1=plus(plus(a,u,-d.start*scale),v,d.leftSide*p.t*scale/2),r2=plus(plus(b,u,d.end*scale),v,d.rightSide*p.t*scale/2);
+      const dot=(m[0]-260)*v[0]+(m[1]-159)*v[1],sign=mode==='inner'?d.leftSide:(dot<0?-1:1);
+      v[0]*=sign;v[1]*=sign;
+      const offset=p.t*scale/2+15,aa=plus(r1,v,offset),delta=(r2[0]-r1[0])*v[0]+(r2[1]-r1[1])*v[1],bb=plus(r2,v,offset-delta);
+      line(r1,plus(aa,v,4));line(r2,plus(bb,v,4));line(aa,bb);
       const tick=Math.min(5,len/3);
       line(aa,plus(plus(aa,u,tick),v,2.4));line(aa,plus(plus(aa,u,tick),v,-2.4));
       line(bb,plus(plus(bb,u,-tick),v,2.4));line(bb,plus(plus(bb,u,-tick),v,-2.4));
       const c=mid(aa,bb);
-      label(c,plus(c,v,19),'#e2e8f0','data-section-straight="'+z.i+'"',[{kind:'length',index:z.i,val:z.end-z.start,prefix:'АБВГДЕЖЗИКЛМН'[z.i],title:'Длина прямого участка '+(z.i+1)+' мм'}]);
+      label(c,plus(c,v,19),'#e2e8f0','data-section-straight="'+z.i+'"',[{kind:'length',index:z.i,val:d.value,prefix:'АБВГДЕЖЗИКЛМН'[z.i]||String(z.i+1),title:'Размер полки '+(z.i+1)+' мм'}]);
     }
     for(const z of p.zones.filter(z=>z.kind==='bend')){
       const a=at((z.start+z.end)/2),b=at(z.start),c=at(z.end),m=mid(b,c),d=[a[0]-m[0],a[1]-m[1]],l=Math.hypot(...d);
       const v=l>1e-8?d.map(x=>x/l):[0,-1];
       parts.push('<circle cx="'+n(a[0])+'" cy="'+n(a[1])+'" r="3" fill="#fbbf24"/>');
-      label(a,plus(a,v,38),'#fbbf24','data-section-bend="'+z.i+'"',[{kind:'angle',index:z.i,val:z.alpha*180/Math.PI,prefix:(z.i+1)+':',title:'Угол гиба '+(z.i+1)},{kind:'radius',index:z.i,val:z.r,title:'Радиус гиба '+(z.i+1)+' мм'}]);
+      const q=plus(a,v,10);
+      parts.push('<text data-section-bend="'+z.i+'" x="'+n(q[0])+'" y="'+n(q[1])+'" text-anchor="middle" fill="#fbbf24" font-size="12">'+(z.i+1)+'</text>');
     }
-    parts.push('<text x="260" y="338" text-anchor="middle" fill="#cbd5e1" font-size="13">Сечение '+n(w)+' × '+n(h)+' мм · t='+p.t+' мм</text><text x="260" y="353" text-anchor="middle" fill="#94a3b8" font-size="12">Прямые участки от касательной до касательной</text></svg>');
+    parts.push('<text x="260" y="338" text-anchor="middle" fill="#cbd5e1" font-size="13">Сечение '+n(w)+' × '+n(h)+' мм · t='+p.t+' мм</text><text x="260" y="353" text-anchor="middle" fill="#94a3b8" font-size="12">'+(mode==='inner'?'Внутренние':'Наружные')+' размеры полок</text></svg>');
     return parts.join('');
   }
   function flatSvg(prepared){
@@ -211,6 +226,6 @@
     }
     ctx.restore();return {triangles:mesh.triangles.length};
   }
-  return {createDraft,isFresh,applyDraft,reviseDocument,projectGeometry,syncProject,sectionSvg,flatSvg,drawFlat,buildFoldedMesh,drawFolded};
+  return {createDraft,isFresh,applyDraft,reviseDocument,projectGeometry,syncProject,sectionDimensions,sectionSvg,flatSvg,drawFlat,buildFoldedMesh,drawFolded};
 });
 

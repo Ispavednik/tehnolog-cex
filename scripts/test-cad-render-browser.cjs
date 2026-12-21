@@ -17,7 +17,7 @@ const server=http.createServer((req,res)=>{
  const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
   const page=await browser.newPage({viewport:{width:390,height:840},isMobile:true,hasTouch:true});
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept(d.type()==='prompt'?d.defaultValue():undefined));
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
   await page.waitForSelector('[data-prof="C"]',{state:'attached'});
   assert.equal(await page.evaluate(()=>typeof window.SlesarDrawingCadRuntime?.createDraft),'function','CAD runtime must load in the Android web bundle');
@@ -27,9 +27,9 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#drawing-bend-apply').count(),1);
   assert.equal(await page.locator('#drawing-bend-parameters').isHidden(),true);
   await page.evaluate(()=>{document.querySelector('[data-prof="C"]').click();document.querySelector('[data-cadmode="2d"]').click()});
-  const angle=page.locator('#section-preview [data-cad-dim="angle"]').first();
-  await angle.fill('80');await angle.press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#section-preview [data-cad-dim="angle"]').value.replace(',','.')==='80.0');
+  const length=page.locator('#section-preview [data-cad-dim="length"]').first();
+  await length.fill('20');await length.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#section-preview [data-cad-dim="length"]').value.replace(',','.')==='20.00');
   // Model a WebView firing change during the native innerHTML child-removal operation.
   // Old code synchronously re-entered the setter; this deliberately throws on such a write.
   const result=await page.evaluate(()=>{
@@ -38,13 +38,13 @@ const server=http.createServer((req,res)=>{
    Object.defineProperty(el,'innerHTML',{configurable:true,get(){return desc.get.call(this)},set(html){
     if(busy){nested=true;throw new DOMException('Nested child replacement','NotFoundError');}
     busy=true;
-    try{if(!triggered){triggered=true;const field=this.querySelector('[data-cad-dim="angle"]');field.value='75';field.dispatchEvent(new Event('change',{bubbles:true}));}desc.set.call(this,html);}finally{busy=false;}
+    try{if(!triggered){triggered=true;const field=this.querySelector('[data-cad-dim="length"]');field.value='19';field.dispatchEvent(new Event('change',{bubbles:true}));}desc.set.call(this,html);}finally{busy=false;}
    }});
-   document.querySelector('[data-dimmode="outer"]').click();
+   document.querySelector('[data-dimmode="inner"]').click();
    return {triggered,nested};
   });
   assert.deepEqual(result,{triggered:true,nested:false});
-  await page.waitForFunction(()=>document.querySelector('#section-preview [data-cad-dim="angle"]').value.replace(',','.')==='75.0');
+  await page.waitForFunction(()=>document.querySelector('#section-preview [data-cad-dim="length"]').value.replace(',','.')==='19.00');
   await page.evaluate(()=>{delete document.getElementById('section-preview').innerHTML;document.getElementById('open-simulation').click()});
   await page.waitForFunction(()=>!document.getElementById('view-simulation').hidden&&document.getElementById('machine-stage').options.length>1);
   await page.evaluate(()=>{const s=document.getElementById('machine-stage');window.testOption=s.options[0];s.focus();});
@@ -57,8 +57,31 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#machine-stage').inputValue(),'1');
   await page.evaluate(()=>document.getElementById('simulation-back').click());
   await page.waitForFunction(()=>!document.getElementById('view-bending').hidden);
-  assert.equal((await page.locator('#section-preview [data-cad-dim="angle"]').first().inputValue()).replace(',','.'),'75.0');
+  assert.equal((await page.locator('#section-preview [data-cad-dim="length"]').first().inputValue()).replace(',','.'),'19.00');
+  // Create, switch and copy projects without overwriting the first one.
+  await page.locator('#save-project-btn').click();
+  await page.locator('#project-name-input').fill('Первый');
+  await page.locator('#confirm-save-project-btn').click();
+  const projects=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tehnolog_ceh_projects_v2')));
+  const first=(await projects())[0];
+  await page.locator('#open-projects-btn').click();
+  await page.locator('#new-project-btn').click();
+  await page.waitForFunction(()=>document.getElementById('project-meta').textContent.startsWith('Новый проект'));
+  assert.equal(await page.locator('#section-preview [data-cad-dim]').count(),0);
+  await page.evaluate(()=>document.querySelector('[data-prof="L"]').click());
+  await page.locator('#save-project-btn').click();
+  await page.locator('#project-name-input').fill('Второй');
+  await page.locator('#confirm-save-project-btn').click();
+  assert.equal((await projects()).length,2);
+  assert.deepEqual((await projects()).find(p=>p.id===first.id).state.segments,first.state.segments);
+  await page.locator('#open-projects-btn').click();
+  await page.locator('[data-loadproj="'+first.id+'"]').click();
+  await page.waitForFunction(()=>document.getElementById('project-meta').textContent.startsWith('Первый'));
+  await page.locator('#save-project-btn').click();
+  await page.locator('#project-name-input').fill('Копия');
+  await page.locator('#save-as-project-btn').click();
+  assert.equal((await projects()).length,3);
   assert.deepEqual(errors,[]);assert(await page.locator('#boot-error').isHidden());
-  console.log('PASS: mobile Chromium inline angle commit, injected reentrant removal, stable select options, stage selection, progress and return to drawing');
+  console.log('PASS: mobile Chromium inline length commit, injected reentrant removal, stable select options, stage selection, progress and return to drawing');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
