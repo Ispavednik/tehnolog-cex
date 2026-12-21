@@ -38,8 +38,17 @@ function candidate(hash){
   const images=gem?data.contents.at(-1).parts.filter(x=>x.inline_data).map(x=>'data:'+x.inline_data.mime_type+';base64,'+x.inline_data.data):data.messages.at(-1).content.filter(x=>x.type==='image_url').map(x=>x.image_url.url);
   assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
   if(!gem)assert(data.messages.at(-1).content.filter(x=>x.type==='image_url').every(x=>x.image_url.detail==='high'));
-  const clarification=seen.length===2;
-  assert.equal(images.length,clarification?2:5);seen.push({gem,count:images.length});
+  const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):data.messages.at(-1).content.filter(x=>x.type==='text').map(x=>x.text).join(' ');
+  const repair=text.includes('АВТОПРОВЕРКА CAD (шаг 2 из 2)'),clarification=text.includes('Толщина 2 мм');
+  assert.equal(images.length,clarification?2:repair?(text.includes('generated CAD verification sheet')?2:1):5);
+  if(repair){
+   assert.match(text,/auto_corrected_bend_directions/);
+   if(images.length===2){assert.match(text,/generated CAD verification sheet/);
+    const png=Buffer.from(images[1].split(',')[1],'base64');assert.equal(png.readUInt32BE(16),1200);assert.equal(png.readUInt32BE(20),700);
+    seen.push({gem,count:images.length});return {mockHttpStatus:413};
+   }
+   assert.doesNotMatch(text,/generated CAD verification sheet/);
+  }seen.push({gem,count:images.length});
   if(clarification){
    const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):data.messages.at(-1).content.filter(x=>x.type==='text').map(x=>x.text).join(' ');
    assert.match(text,/Толщина 2 мм/);assert.match(text,/user-supplied detail/);
@@ -47,7 +56,7 @@ function candidate(hash){
    return {candidates:[{content:{parts:[{text:raw}]}}]};
   }
   if(gem){
-   const flat={schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,bendLines:[8.7,30.5,74.8,89.7],bends:[-1,1,-1,1].map(dir=>({radius:1.5,angle:90,dir})),holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),foldedSpans:[74,24.5],missing:[],unsupported:[]};
+   const flat={schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,bendLines:[8.7,30.5,74.8,89.7],bends:(repair?[-1,1,1,-1]:[-1,1,-1,1]).map(dir=>({radius:1.5,angle:90,dir})),holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),foldedSpans:[74,24.5],missing:[],unsupported:[]};
    return {candidates:[{content:{parts:[{text:JSON.stringify(flat)}]}}]};
   }
   const c=candidate(hash);
@@ -58,7 +67,7 @@ function candidate(hash){
  });
  await p.evaluate(()=>{const prior=window.fetch;window.fetch=async(url,options)=>{
   const u=String(url);
-  if(u.includes('chat/completions')||u.includes('generateContent'))return new Response(JSON.stringify(await window.mockDrawingProvider(u,options.body)),{status:200,headers:{'Content-Type':'application/json'}});
+  if(u.includes('chat/completions')||u.includes('generateContent')){const body=await window.mockDrawingProvider(u,options.body);return new Response(JSON.stringify(body),{status:body.mockHttpStatus||200,headers:{'Content-Type':'application/json'}});}
   if(u.endsWith('/models')){
    const h=new Headers(options.headers),gem=u.includes('generativelanguage.googleapis.com'),second=u.includes('second.invalid');
    if(gem?h.get('x-goog-api-key')!=='gem-key':h.get('Authorization')!=='Bearer '+(second?'second-key':'mock-key'))return new Response('',{status:401});
@@ -113,7 +122,7 @@ function candidate(hash){
  await configure('Gemini','https://generativelanguage.googleapis.com/v1beta','gem-key',true);
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
- msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.match(msg,/CAD локально исправил направления/);assert.equal(seen.length,2);
+ msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.doesNotMatch(msg,/CAD локально исправил направления/);assert.equal(seen.length,4);
  await p.locator('#ai-gallery-input').setInputFiles({name:'detail.png',mimeType:'image/png',buffer:bytes});
  await p.waitForFunction(()=>document.getElementById('ai-attachments').textContent.includes('detail.png'));
  await p.evaluate(()=>{document.getElementById('ai-vision-confirm').checked=true;});
@@ -123,7 +132,7 @@ function candidate(hash){
  assert.match(await p.locator('#ai-messages').textContent(),/Укажите длину второй полки/);
  assert.match(await p.locator('[data-build-retry]').last().textContent(),/Исправить/);
  assert.equal(await p.locator('[data-save-cad]').count(),2);
- assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5},{gem:true,count:2}]);
+ assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5},{gem:true,count:2},{gem:true,count:1},{gem:true,count:2}]);
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
  // Confirmation must replace the active engineering geometry in the normal constructor.
  await p.locator('[data-save-cad]').last().click();

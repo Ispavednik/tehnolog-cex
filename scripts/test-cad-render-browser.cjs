@@ -4,8 +4,8 @@ const appSource=fs.readFileSync(path.join(root,'index.html'),'utf8');
 assert.match(appSource,/addEventListener\('click',\s*async function \(e\)/,'CAD confirmation handler must await asynchronous actions');
 assert.match(appSource,/await window\.SlesarDrawingCadRuntime\.applyDraft\(/,'CAD save must await freshness validation before reading the document');
 assert.match(appSource,/D\.detailImages\(originalAttachment,C\)/,'CAD vision request must create high-resolution drawing detail crops');
-assert.match(appSource,/C\.openAiContent\(visionUser,visionAttachments,originalAttachment,true\)/,'OpenAI-compatible CAD request must include detail crops and preserve the original image');
-assert.match(appSource,/C\.geminiParts\(visionUser,visionAttachments,originalAttachment\)/,'Gemini CAD request must include detail crops and preserve the original image');
+assert.match(appSource,/C\.openAiContent\(visionUser,atts,originalAttachment,true\)/,'OpenAI-compatible CAD request must include detail crops and preserve the original image');
+assert.match(appSource,/C\.geminiParts\(visionUser,atts,originalAttachment\)/,'Gemini CAD request must include detail crops and preserve the original image');
 const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}

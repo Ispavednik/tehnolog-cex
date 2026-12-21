@@ -53,9 +53,9 @@ function evidenceSummary(e,photoSha256){
 function makePrompt(photoSha256,evidence){
   const e=evidenceSummary(evidence,photoSha256);
   return 'You are a sheet-metal CAD reconstruction engineer reading an ORIGINAL engineering drawing. Follow this 3-step engineering workflow BEFORE writing JSON:\n'+
-    'STEP 1 (Views & Notes): List every view/projection/section (front, top, side, section A-A, detail views, flat pattern if any). Read title block (material, sheet thickness t) and ALL numbered technical notes (general bend radius R, tolerances). Material is optional ("unknown" is valid); NEVER block geometry on missing material or demand a flat pattern.\n'+
-    'STEP 2 (Dimension Classification Table): Inspect the extension lines of EVERY dimension and classify each number strictly into one role: (a) overall folded envelope foldedSpans [along_leg0, perp_to_leg0], (b) transverse strip width (from the face/top view — NEVER swap with a flange length), (c) each straight leg length in free-end-to-free-end order with its exact basis ("outer", "inner", or "tangent"; or per-end {"value":V,"startBasis":"outer","endBasis":"inner"} for Z-steps/mixed faces — inspect which of the two sheet thickness lines each extension line touches!), (d) hole/slot diameters and coordinates (NEVER use a hole coordinate as a flange length!). A reference dimension (*) is usable as nominal evidence.\n'+
-    'STEP 3 (Self-Check): Verify foldedSpans against your legs + bends + thickness; verify no hole coordinate was put into lengths; verify width matches the projection containing hole x coordinates. All units mm, angles degrees, NO K-factor (local CAD owns K).\n'+
+    'STEP 1 (Views & Notes): Determine sheet orientation from the title block without asking the user to rotate the photo. Link projections by projection lines: which view shows the web and which shows each flange. List every view/projection/section (front, top, side, section A-A, detail views, flat pattern if any). Read title block (material, sheet thickness t) and ALL numbered technical notes (general bend radius R, tolerances). Material is optional ("unknown" is valid); NEVER block geometry on missing material or demand a flat pattern.\n'+
+    'STEP 2 (Dimension Classification Table): Inspect the extension lines of EVERY dimension and classify each number strictly into one role: (a) overall folded envelope foldedSpans [along_leg0, perp_to_leg0], (b) transverse strip width (from the face/top view — NEVER swap with a flange length), (c) each straight leg length in free-end-to-free-end order with its exact basis ("outer", "inner", or "tangent"; or per-end {"value":V,"startBasis":"outer","endBasis":"inner"} for Z-steps/mixed faces — inspect which of the two sheet thickness lines each extension line touches!), (d) hole/slot diameters and coordinates (NEVER use a hole coordinate as a flange length!). For each face in chain order (leg 0, web 1, leg 2, etc.), list its own overall dimensions and every hole/slot on that face. Never move a cutout from a flange to the web merely because it does not fit. A reference dimension (*) is usable as nominal evidence.\n'+
+    'STEP 3 (Self-Check): Verify foldedSpans against your legs + bends + thickness; verify no hole coordinate was put into lengths; compare visual section proportions (flange/web ratios): if the drawing looks near 1:1 but lengths are 1:5, recheck whether a hole coordinate replaced a flange length. Verify width matches the projection containing hole x coordinates; check that the largest diameter AND its surrounding mounting holes fit on their actual face with normal edge clearance. All units mm, angles degrees, NO K-factor (local CAD owns K).\n'+
     'Write your concise step-by-step analysis FIRST (in Russian), then output ONE fenced ```json ... ``` block matching ONE of the schemas below (an optional "analysis" string field inside JSON is also permitted):\n'+
     '1) PREFERRED FOR MULTI-VIEW FOLDED DRAWINGS (no full flat pattern, constant-width strip with circular holes/slots):\n'+
     '{"schema":"slesar.sheet-section/1","photoSha256":"'+photoSha256+'","material":"steel|stainless|aluminum|unknown","thickness":1,"width":30,"lengths":[{"value":25,"basis":"outer"},{"value":48,"basis":"inner"},{"value":35,"basis":"outer"}],"bends":[{"radius":1,"angle":90,"dir":1},{"radius":1,"angle":90,"dir":1}],"foldedSpans":[35,50],"holes":[{"leg":0,"x":10,"y":12,"basis":"outer","from":"start","diameter":4},{"leg":2,"x":15,"y":10,"basis":"outer","from":"end","diameter":4}],"missing":[],"unsupported":[]}\n'+
@@ -99,6 +99,15 @@ function compilePath(path,plan){
   }
   if(out.length>1&&Math.hypot(out[0].u-out.at(-1).u,out[0].v-out.at(-1).v)<1e-8)out.pop();
   return out;
+}
+const unaccountedFeature=/\d+\s*(?:мм|mm)|отверст|Ø|ø|hole|slot|паз/i;
+function verificationFlags(draft){
+  const flags=new Set(draft.qualityFlags||[]);
+  if(draft.conflicts.some(c=>c.kind==='self_intersection'))flags.add('self_intersection');
+  if([...draft.missing,...draft.unsupported].some(s=>unaccountedFeature.test(s)))flags.add('unaccounted_dimensions_or_cutouts');
+  draft.qualityFlags=[...flags];
+  draft.needsVerification=draft.status==='preview_conflict'||flags.size>0;
+  return draft;
 }
 function buildCandidate(candidate,context){
   if(!context||!validHash(context.photoSha256)||!(finite(context.k)&&context.k>=0&&context.k<=.8||Array.isArray(context.k)&&context.k.length<=12&&context.k.every(v=>finite(v)&&v>=0&&v<=.8))||!text(context.kSource))fail('Local K and original image digest required');
@@ -154,11 +163,11 @@ function buildCandidate(candidate,context){
   const prepared=CAD.prepare({outer,holes},spec);
   const selfHit=typeof CAD.selfIntersection==='function'?CAD.selfIntersection(prepared.plan):null;
   if(selfHit){warnings.push('Согнутый профиль самопересекается: проверьте длины полок и направления гибов.');if(!conflicts.length)conflicts.push({kind:'self_intersection',cellA:selfHit.cellA,cellB:selfHit.cellB});}
-  return {status:conflicts.length?'preview_conflict':'preview_unverified',photoSha256:context.photoSha256,
+  return verificationFlags({status:conflicts.length?'preview_conflict':'preview_unverified',photoSha256:context.photoSha256,
           prepared,material:candidate.material,kSource:context.kSource,provenance:[...prov.values()],
-          uncertainties,missing:candidate.missing.slice(),unsupported:candidate.unsupported.slice(),conflicts,warnings,
+          uncertainties,missing:candidate.missing.slice(),unsupported:candidate.unsupported.slice(),conflicts,warnings,qualityFlags:selfHit?['self_intersection']:[],
           summary:{flatLength:plan.length,flatWidth:prepared.blank.width,flatArea:prepared.flat.area,
-                   bendCount:spec.bends.length,cutoutCount:holes.length},canAutoApply:false,manufacturingVerified:false};
+                   bendCount:spec.bends.length,cutoutCount:holes.length},canAutoApply:false,manufacturingVerified:false});
 }
 function extractBalancedJson(s){
   const found=[];
@@ -330,6 +339,7 @@ function buildDimensionedFlat(flat,context){
       if(!repaired.conflicts.length){
         draft=repaired;
         conflicts=spanConflicts(flat.foldedSpans,foldedSectionSpans(draft.prepared.plan));
+        draft.qualityFlags.push('auto_corrected_bend_directions');
         draft.warnings.push('CAD локально исправил направления гибов '+bends.map(b=>b.dir).join(', ')+' → '+corrected.map(b=>b.dir).join(', ')+'. Единственный вариант по габаритам с точностью до зеркального отражения. Сверьте профиль с чертежом; зеркальность не подтверждена.');
       }
     }
@@ -339,7 +349,7 @@ function buildDimensionedFlat(flat,context){
   draft.warnings.push('Размерная развёртка сохранена: '+length+' × '+width+' мм; полки вычислены из линий гиба и локального K. Размеры прочитаны ИИ, требуется сверка.');
   if(flat.foldedSpans.some(v=>v===null))draft.warnings.push('Не все габариты согнутого профиля прочитаны.');
   for(const c of draft.conflicts.filter(c=>c.kind==='folded_span'))draft.warnings.push('Габарит сечения '+(c.axis+1)+': чертёж '+c.observed+' мм, CAD '+c.proposed.toFixed(2)+' мм. Сохранение запрещено до исправления.');
-  return draft;
+  return verificationFlags(draft);
 }
 // Convert nominal dimensions into tangent lengths locally, without an AI-computed K or flat path.
 function sectionCandidate(section,hash,defaults={}){
@@ -385,7 +395,7 @@ function sectionCandidate(section,hash,defaults={}){
   const uncertain=missing.length>0;
   straights.forEach((v,i)=>record('straight.'+i,uncertain?'estimated':'derived','Номинальный размер '+normLengths[i].value+' мм ('+(normLengths[i].startBasis===normLengths[i].endBasis?normLengths[i].startBasis:normLengths[i].startBasis+'/'+normLengths[i].endBasis)+'); вычтены локальные отступы гибов'));
   bends.forEach((b,i)=>['radius','angle','dir'].forEach(k=>record('bend.'+i+'.'+k,uncertain?'estimated':'drawing','Сечение по проекциям; сверить')));
-  const holes=[],holeSpecs=[];
+  const holes=[],holeSpecs=[],tightMargins=[];
   section.holes.forEach((h,i)=>{
     const isSlot=obj(h)&&h.kind==='slot';
     const validBase=obj(h)&&Number.isInteger(h.leg)&&h.leg>=0&&h.leg<straights.length&&[h.x,h.y,h.diameter].every(finite)&&h.diameter>0&&bases.includes(h.basis)&&(h.from===undefined||h.from==='start'||h.from==='end');
@@ -400,6 +410,8 @@ function sectionCandidate(section,hash,defaults={}){
     if(!valid||y-rU<0||y+rU>straights[h.leg]||h.x-rV<0||h.x+rV>section.width){
       missing.push('Отверстие '+(i+1)+' не перенесено: поверхность или координаты выходят за прямую зону.');return;
     }
+    const margin=Math.min(h.x-rV,section.width-h.x-rV),required=Math.max(1.5*t,2);
+    if(margin+1e-8<required)tightMargins.push({index:i,leg:h.leg,margin,required});
     record('blank.holes.'+holes.length,'derived','Из координат на полке '+(h.leg+1)+(from==='end'?' (от дальнего края)':''));
     if(isSlot&&h.length>h.diameter&&typeof CAD.slot==='function'){
       const half=(h.length-h.diameter)/2,r=h.diameter/2,uZone=h.leg*2;
@@ -418,9 +430,9 @@ function sectionCandidate(section,hash,defaults={}){
   return {schema:'slesar.sheet-candidate/1',photoSha256:hash,sectionId:null,material,thickness:t,straights,bends,
     blank:{outer:[{op:'M',u:0,v:0},{op:'L',u:end,v:0},{op:'L',u:end,v:section.width},{op:'L',u:0,v:section.width},{op:'Z'}],holes},
     provenance,missing:missing.slice(0,40),unsupported:section.unsupported,
-    _sectionMeta:{width:section.width,lengths:normLengths,holes:holeSpecs,foldedSpans,analysis:typeof section.analysis==='string'?section.analysis.slice(0,4000):null}};
+    _sectionMeta:{width:section.width,lengths:normLengths,holes:holeSpecs,foldedSpans,tightMargins,analysis:typeof section.analysis==='string'?section.analysis.slice(0,4000):null}};
 }
-async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,userText,projectDefaults}){
+async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,userText,projectDefaults,verificationText}){
   // The existing provider remains responsible for its URL, credentials and error
   // handling. The bridge never stores credentials and never retries a paid call.
   if(typeof complete!=='function'||typeof resolveK!=='function')fail('Provider and local K resolver required');
@@ -430,7 +442,8 @@ async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,
   const prompt=makePrompt(photoSha256,evidence);
   cancelled();
   const user=typeof userText==='string'&&userText.trim()?userText.trim().slice(0,4000):'Build the project from the original drawing.';
-  const raw=await complete({system:prompt,user,originalImage:photoDataUrl},{signal});
+  const fullUser=typeof verificationText==='string'&&verificationText.trim()?user+'\n\n'+verificationText.slice(0,24000):user;
+  const raw=await complete({system:prompt,user:fullUser,originalImage:photoDataUrl},{signal});
   cancelled();
   const parsed=parseObject(raw),fromFlat=parsed?.schema==='slesar.sheet-flat/1',fromSection=parsed?.schema==='slesar.sheet-section/1';
   let sectionMeta=null;
@@ -458,6 +471,7 @@ async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,
           if(!repaired.conflicts.length){
             draft=repaired;
             conflicts=spanConflicts(sectionMeta.foldedSpans,foldedSectionSpans(draft.prepared.plan));
+            draft.qualityFlags.push('auto_corrected_bend_directions');
             draft.warnings.push('CAD локально исправил направления гибов по габаритам сечения: '+candidate.bends.map(b=>b.dir).join(', ')+' → '+corrected.map(b=>b.dir).join(', ')+'. Сверьте профиль с чертежом.');
           }
         }
@@ -468,9 +482,13 @@ async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,
         for(const c of conflicts)draft.warnings.push('Габарит сечения '+(c.axis+1)+': чертёж '+c.observed+' мм, CAD '+c.proposed.toFixed(2)+' мм. Возможна путаница базы (наружный/внутренний) или координат отверстия с полкой.');
       }
     }
+    if(sectionMeta.tightMargins.length){
+      draft.qualityFlags.push('tight_cutout_margin');
+      for(const m of sectionMeta.tightMargins)draft.warnings.push('tight_cutout_margin: вырез '+(m.index+1)+' на грани '+(m.leg+1)+': запас до кромки '+m.margin.toFixed(2)+' мм, порог проверки '+m.required.toFixed(2)+' мм. Сверьте ширину и привязку.');
+    }
     draft.sectionSpec=sectionMeta;
   }
-  return draft;
+  return verificationFlags(draft);
 }
 return {evidenceSummary,makePrompt,buildCandidate,parseCandidate,equivalentTurns,hashOriginal,requestCandidate};
 });

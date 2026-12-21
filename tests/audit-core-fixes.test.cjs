@@ -212,3 +212,63 @@ test('www/index.html: Gemini thought filter, DXF for drawing/linear, trajectory 
   const offPos = Number(cyMatches[1][2]) - 390;
   assert.ok(Math.abs(offNeg - offPos) < 1e-6, `Asymmetric box hole offsets: ${offNeg} vs ${offPos}`);
 });
+
+test('tight cutout edge margin, slots, unsupported numeric sizes and runtime flag propagation', async () => {
+  const hash=await Bridge.hashOriginal(original);
+  const section={schema:'slesar.sheet-section/1',photoSha256:hash,material:'steel',thickness:2,width:37,
+    lengths:[{value:70,basis:'outer'},{value:100,basis:'outer'},{value:70,basis:'outer'}],
+    bends:[{radius:2,angle:90,dir:1},{radius:2,angle:90,dir:1}],
+    holes:[{leg:0,x:18.5,y:35,basis:'outer',diameter:33}],missing:[],unsupported:[]};
+  const call=async c=>Runtime.createDraft({state:{projectId:'margin',photoDataUrl:original,material:'steel',thickness:2},
+    complete:async()=>JSON.stringify(c),resolveK:async()=>({k:.4,kSource:'test'})});
+  let r=await call(section);
+  assert.equal(r.status,'preview_unverified');assert.equal(r.needsVerification,true);
+  assert.ok(r.qualityFlags.includes('tight_cutout_margin'));
+  assert.match(r.warnings.join(' '),/tight_cutout_margin.*2\.00.*3\.00/);
+  assert.equal(r.summary.cutoutCount,1);
+  r=await call({...section,thickness:1}); // exactly 2 mm is not below the minimum
+  assert.equal(r.needsVerification,false);
+  r=await call({...section,thickness:1,holes:[{kind:'slot',leg:0,x:18,y:35,basis:'outer',axis:'v',diameter:6,length:33}]});
+  assert.equal(r.needsVerification,true);assert.ok(r.qualityFlags.includes('tight_cutout_margin'));
+  r=await call({...section,holes:[],unsupported:['Не прочитан размер 136 мм']});
+  assert.equal(r.needsVerification,true);assert.ok(r.qualityFlags.includes('unaccounted_dimensions_or_cutouts'));
+  r=await call({...section,holes:[],missing:['Четыре отверстия Ø3.4']});
+  assert.equal(r.needsVerification,true);
+  r=await call({...section,holes:[],missing:['Материал не читается']});
+  assert.equal(r.needsVerification,false);
+});
+
+test('local automatic bend-direction correction triggers verification even without conflicts', async()=>{
+  const hash=await Bridge.hashOriginal(original);
+  const flat={schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,
+    bendLines:[8.7,30.5,74.8,89.7],bends:[-1,1,-1,1].map(dir=>({radius:1.5,angle:90,dir})),
+    holes:[],foldedSpans:[74,24.5],missing:[],unsupported:[]};
+  const r=await Runtime.createDraft({state:{projectId:'flip',photoDataUrl:original,material:'steel',thickness:1.5},
+    complete:async()=>JSON.stringify(flat),resolveK:async()=>({k:.3492,kSource:'test'})});
+  assert.equal(r.status,'preview_unverified');assert.equal(r.needsVerification,true);
+  assert.ok(r.qualityFlags.includes('auto_corrected_bend_directions'));
+  assert.deepEqual(r.prepared.plan.zones.filter(z=>z.kind==='bend').map(z=>z.dir),[-1,1,1,-1]);
+});
+
+test('actual render-and-compare canvas and conservative repair selection',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
+  assert.match(html,/function renderCadVerificationSheet\(cadDraft\)/);
+  assert.match(html,/cadDraft\.status==='preview_conflict'\|\|cadDraft\.needsVerification===true/);
+  assert.match(html,/verificationText:repairPrompt/);
+  let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],end=script.lastIndexOf('})();');
+  script=script.slice(0,end)+'globalThis.test={renderCadVerificationSheet,preferCadRepair};'+script.slice(end);
+  const labels=[],canvasContext={fillRect(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},stroke(){},fill(){},setLineDash(){},fillText(t){labels.push(t);},measureText(t){return {width:t.length*8};}};
+  let canvas={getContext:()=>canvasContext,toDataURL(mime){assert.equal(mime,'image/png');return 'data:image/png;base64,YQ==';}};
+  const context={console,document:{readyState:'loading',addEventListener(){},createElement(tag){assert.equal(tag,'canvas');return canvas;}},
+    window:{addEventListener(){},localStorage:{getItem:()=>null},SlesarSheetCore:CAD,SlesarDrawingCadRuntime:Runtime}};
+  vm.createContext(context);vm.runInContext(script,context);
+  const prepared=CAD.prepare({outer:[{u:0,v:0},{u:70,v:0},{u:70,v:37},{u:0,v:37}],holes:[CAD.circle(35,18.5,16.5)]},{thickness:2,k:.4,straights:[70],bends:[]});
+  assert.equal(context.test.renderCadVerificationSheet({prepared}),'data:image/png;base64,YQ==');
+  assert.equal(canvas.width,1200);assert.equal(canvas.height,700);
+  assert(labels.some(t=>t.includes('70.00 × 37.00')));assert(labels.some(t=>t.includes('Ø33.00')&&t.includes('грань A')));
+  const bad={conflicts:[],needsVerification:true,qualityFlags:['tight_cutout_margin'],missing:[],unsupported:[]};
+  const good={...bad,needsVerification:false,qualityFlags:[]};
+  assert.equal(context.test.preferCadRepair(bad,good),true);
+  assert.equal(context.test.preferCadRepair(good,bad),false);
+  assert.equal(context.test.preferCadRepair(bad,{...good,conflicts:[{kind:'folded_span'}]}),false);
+});

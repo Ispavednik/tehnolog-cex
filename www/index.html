@@ -3504,6 +3504,65 @@
         if(contents.at(-1)?.role==='user')contents.at(-1).parts.push(...parts);else contents.push({role:'user',parts});
         return contents;
       }
+      // Render actual local geometry, not a reconstruction from the model's prose.
+      function renderCadVerificationSheet(cadDraft){
+        const CAD=window.SlesarSheetCore,RT=window.SlesarDrawingCadRuntime,p=cadDraft.prepared.plan,b=cadDraft.prepared.blank;
+        const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=700;
+        const c=canvas.getContext('2d');if(!c)throw Error('Canvas недоступен');
+        c.fillStyle='#fff';c.fillRect(0,0,1200,700);
+        const line=(a,z,dashed=false,color='#243b53')=>{c.strokeStyle=color;c.lineWidth=1.5;c.setLineDash(dashed?[6,4]:[]);c.beginPath();c.moveTo(...a);c.lineTo(...z);c.stroke();c.setLineDash([]);};
+        const label=(t,x,y,size=15,color='#172b40')=>{c.fillStyle=color;c.font=size+'px sans-serif';c.fillText(t,x,y);};
+        const ring=(pts,fill)=>{c.beginPath();pts.forEach((a,i)=>i?c.lineTo(...a):c.moveTo(...a));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle='#182b40';c.lineWidth=1.5;c.stroke();};
+        const num=x=>Number(x).toFixed(2),letter=i=>String.fromCharCode(65+i),zones=p.zones.filter(z=>z.kind==='straight'),bends=p.zones.filter(z=>z.kind==='bend');
+        const map=CAD.foldMap(p,bends.map(()=>1)),dims=RT.sectionDimensions(cadDraft.prepared,'outer');
+        const us=p.zones.flatMap(z=>Array.from({length:z.kind==='bend'?33:2},(_,i)=>z.start+(z.end-z.start)*i/(z.kind==='bend'?32:1)));
+        const outline=us.map(u=>map(u,0,p.t/2)).concat(us.slice().reverse().map(u=>map(u,0,-p.t/2)));
+        const minX=Math.min(...outline.map(v=>v[0])),maxX=Math.max(...outline.map(v=>v[0])),minY=Math.min(...outline.map(v=>v[2])),maxY=Math.max(...outline.map(v=>v[2]));
+        const w=maxX-minX,h=maxY-minY,scale=Math.min(470/Math.max(1,w),350/Math.max(1,h));
+        const at=v=>[280+(v[0]-(minX+maxX)/2)*scale,230+(v[2]-(minY+maxY)/2)*scale];
+        label('CAD verification / построенный черновик',24,28,22);line([575,45],[575,680],false,'#b8c5d3');
+        label('Сечение (масштаб, наружные размеры)',24,55,18);
+        ring(outline.map(at),'#b4d9ec');
+        const labels=[];
+        zones.forEach((z,i)=>{
+          const a=at(map(z.start,0)),d=at(map(z.end,0)),m=[(a[0]+d[0])/2,(a[1]+d[1])/2];
+          line(a,d,false,'#1a4969');
+          // Stagger overlapping callouts and retain explicit leader to the leg.
+          const t=letter(i)+' '+num(dims[i].value),len=c.measureText(t).width+12;
+          let x=Math.max(12,Math.min(550-len,m[0]+12)),y=Math.max(82,Math.min(414,m[1]-12));
+          for(let j=0;j<16&&labels.some(v=>Math.abs(v.y-y)<20&&x<v.x+v.w&&x+len>v.x);j++)y=y+22>414?82:y+22;
+          labels.push({x,y,w:len});line(m,[x,y-5],false,'#607d99');c.fillStyle='#fff';c.fillRect(x-2,y-15,len,19);label(t,x,y,15);
+        });
+        label('Габарит сечения: '+num(w)+' × '+num(h)+' мм | t='+num(p.t),24,450,16);
+        // A second listing keeps every length readable for very short/dense legs.
+        zones.forEach((z,i)=>label(letter(i)+' / грань '+i+': '+num(dims[i].value)+' мм (наруж.)',24+Math.floor(i/7)*270,475+(i%7)*24,14));
+        label('Развёртка '+num(b.length)+' × '+num(b.width)+' мм',600,55,18);
+        const loV=Math.min(...b.outer.map(v=>v.v)),loU=Math.min(...b.outer.map(v=>v.u));
+        const fs=Math.min(550/Math.max(1,b.length),310/Math.max(1,b.width)),xy=v=>[600+(550-b.length*fs)/2+(v.u-loU)*fs,85+(310-b.width*fs)/2+(v.v-loV)*fs];
+        ring(b.outer.map(xy),'#dcebf3');
+        for(const bend of cadDraft.prepared.bendLines)for(const [a,d] of bend.intervals)line(xy({u:bend.u,v:a}),xy({u:bend.u,v:d}),true,'#805318');
+        zones.forEach((z,i)=>{const q=xy({u:(z.start+z.end)/2,v:loV});label(letter(i),q[0]-5,q[1]-8,13);});
+        b.holes.forEach((v,i)=>{
+          ring(v.map(xy),'#fff');
+          const us=v.map(q=>q.u),vs=v.map(q=>q.v),u0=Math.min(...us),u1=Math.max(...us),v0=Math.min(...vs),v1=Math.max(...vs),u=(u0+u1)/2,m=xy({u,v:(v0+v1)/2}),spec=cadDraft.sectionSpec?.holes?.[i];
+          const z=zones.find(z=>u0>=z.start-1e-6&&u1<=z.end+1e-6),face=spec?.leg??z?.i,du=u1-u0,dv=v1-v0;
+          const round=Math.abs(du-dv)<.001&&v.every(q=>Math.abs(Math.hypot(q.u-u,q.v-(v0+v1)/2)-du/2)<.001);
+          const size=spec?.kind==='slot'?'Ø'+num(spec.diameter)+' × '+num(spec.length):spec?.kind==='circle'?'Ø'+num(spec.diameter):round?'Ø'+num(du):num(du)+'×'+num(dv);
+          label(String(i+1),m[0]+3,m[1]-3,12,'#8b240a');
+          label((i+1)+'. '+(face===undefined?'зона гиба/несколько граней':'грань '+letter(face)+' ('+face+')')+' '+size,600+Math.floor(i/16)*296,435+(i%16)*15,12);
+        });
+        label('Пунктир — оси гибов; номера — вырезы; мм',600,418,14);
+        return canvas.toDataURL('image/png');
+      }
+      function preferCadRepair(before,after){
+        // Conflicts are hard blockers. Never exchange a usable draft for one
+        // with new blockers just because it has fewer warnings.
+        const count=d=>(d.conflicts||[]).length,issues=d=>(d.qualityFlags||[]).length+(d.missing||[]).length+(d.unsupported||[]).length;
+        if(count(after)!==count(before))return count(after)<count(before);
+        if(before.needsVerification&&!after.needsVerification)return true;
+        if(!before.needsVerification&&after.needsVerification)return false;
+        return issues(after)<issues(before);
+      }
       async function sendAiMessage(userText,attachments,onAccepted) {
         const q=(userText||'').trim(), items=attachments||[], C=window.TechnoComposer,D=window.TechnoDrawing;
         const drawingBuild=!!state.photoDataUrl&&D.isBuildRequest(q), rereadOnly=q==='Перечитай чертёж проекта.';
@@ -3527,14 +3586,25 @@
         try{
           if(drawingBuild&&drawing.photo&&window.SlesarDrawingCadRuntime){
             const CADRuntime=window.SlesarDrawingCadRuntime;
-            const callCadModel=async({system,user,originalImage})=>{
+            const callCadModel=async({system,user,originalImage},verificationImage=null)=>{
               if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
               const originalAttachment=C.originalImageAttachment(originalImage);
-              let visionAttachments=items.length?items.slice():[];
-              const makeUserText=atts=>user+(atts.length?'\nAfter the original, additional images or text are user-supplied detail references. Only use references that match the original part; do not combine unrelated drawings.':'');
+              const isVerification=verificationImage!==null;
+              const details=!isVerification&&!items.length?await D.detailImages(originalAttachment,C):[];
+              if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
+              let visionAttachments=items.length?items.slice():details;
+              // The generated comparison sheet is prioritized over extra crops;
+              // preserve the original and as many user references as fit.
+              const verificationAttachment=typeof verificationImage==='string'?{kind:'image',name:'CAD-verification.png',dataUrl:verificationImage}:null;
+              if(verificationAttachment){
+                visionAttachments=[verificationAttachment,...items.slice(0,3)];
+                while(visionAttachments.length){try{C.imageInputs(visionAttachments,originalAttachment);break;}catch(_){visionAttachments.pop();}}
+              }
+              const makeUserText=atts=>user+(atts.some(a=>a===verificationAttachment)?'\nThe first additional image after the original is the generated CAD verification sheet, NOT source drawing evidence. Compare it visually against the original.':'')+(atts.some(a=>details.includes(a))?'\nAdditional crops are magnified regions of the same original sheet. Match them to their positions in the original.':'')+(atts.some(a=>a!==verificationAttachment&&!details.includes(a))?'\nAfter the original, additional images or text are user-supplied detail references. Only use references that match the original part; do not combine unrelated drawings.':'');
               const recentHistory=history.slice(-6);
-              if(state===requestState)journalAgent('CAD: '+cfg.model+' · оригинал '+Math.round(originalImage.length/4*3/1024)+' КБ · вложений '+visionAttachments.filter(a=>a.kind==='image').length+' · история '+recentHistory.length+' · '+(cfg.provider==='gemini'?'Gemini':'detail=high'));
+              if(state===requestState)journalAgent('CAD: '+cfg.model+' · оригинал '+Math.round(originalImage.length/4*3/1024)+' КБ · вложений '+visionAttachments.filter(a=>a.kind==='image').length+(details.length?' · фрагменты '+details.map(a=>a.width+'×'+a.height).join(', '):'')+' · история '+recentHistory.length+' · '+(cfg.provider==='gemini'?'Gemini':'detail=high'));
               const sendOnce=async atts=>{
+                if(ctrl.signal.aborted)throw Error('Запрос остановлен');
                 const visionUser=makeUserText(atts);
                 if(cfg.provider==='gemini'){
                   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
@@ -3546,7 +3616,13 @@
               };
               let response=await sendOnce(visionAttachments);
               if(!response.ok&&visionAttachments.length&&[400,413,415,422].includes(response.status)){
-                visionAttachments=[];response=await sendOnce(visionAttachments);
+                if(visionAttachments.includes(verificationAttachment)){
+                  visionAttachments=items.slice();
+                  response=await sendOnce(visionAttachments);
+                }
+                if(!response.ok&&visionAttachments.length&&[400,413,415,422].includes(response.status)){
+                  visionAttachments=[];response=await sendOnce(visionAttachments);
+                }
               }
               if(!response.ok)throw Error(agentHttpMessage(response.status));
               const data=await response.json();
@@ -3590,14 +3666,18 @@
               return {k:values,kSource:source+' · '+effectiveMaterial+' · t='+thickness+' мм'};
             };
             let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,complete:callCadModel,resolveK:resolveCadK});
-            // Automatic 1-step self-verification when deterministic CAD checks find a conflict
-            if(cadDraft.status==='preview_conflict'&&!run.cancelled&&!ctrl.signal.aborted){
+            // At most one repair pass, using local render and concrete diagnostics.
+            if((cadDraft.status==='preview_conflict'||cadDraft.needsVerification===true)&&!run.cancelled&&!ctrl.signal.aborted){
               try{
-                if(state===requestState){state.aiMessages[pendingIdx].text='Найдено противоречие CAD — выполняется автопроверка по оригиналу…';renderAiMessages();}
-                const repairPrompt=q+'\n\nАВТОПРОВЕРКА CAD (шаг 2 из 2): предыдущая попытка дала конфликт с геометрией чертежа: '+JSON.stringify(cadDraft.conflicts)+' · построенная развёртка: '+cadDraft.summary.flatLength.toFixed(2)+' × '+cadDraft.summary.flatWidth.toFixed(2)+' мм, гибов: '+cadDraft.summary.bendCount+'. Перепроверь по оригинальному чертежу: (1) не принята ли координата отверстия за длину полки, (2) не перепутана ли ширина полосы с длиной полки, (3) правильно ли определены базы outer/inner (разница 2t), (4) верны ли направления гибов. Верни исправленный анализ и JSON.';
-                const repairedDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:repairPrompt,complete:callCadModel,resolveK:resolveCadK});
-                if(repairedDraft.status!=='preview_conflict'||repairedDraft.conflicts.length<cadDraft.conflicts.length)cadDraft=repairedDraft;
-              }catch(_){/* Keep the initial conflicted draft so user sees exact diagnostics. */}
+                if(state===requestState){state.aiMessages[pendingIdx].text='CAD: выполняется визуальная автопроверка по оригиналу…';renderAiMessages();}
+                let verificationImage=null;
+                try{verificationImage=renderCadVerificationSheet(cadDraft);}catch(_){if(state===requestState)journalAgent('CAD: схема недоступна, проверка по числам.');}
+                const dims=CADRuntime.sectionDimensions(cadDraft.prepared,'outer').map((d,i)=>({face:i,length:d.value,nominal:cadDraft.sectionSpec?.lengths?.[i]}));
+                const diagnostics={conflicts:cadDraft.conflicts,warnings:cadDraft.warnings,qualityFlags:cadDraft.qualityFlags,unsupported:cadDraft.unsupported,missing:cadDraft.missing,outerLegs:dims,width:cadDraft.summary.flatWidth,flatLength:cadDraft.summary.flatLength,cutoutCount:cadDraft.summary.cutoutCount};
+                const repairPrompt='АВТОПРОВЕРКА CAD (шаг 2 из 2). Диагностика предыдущего черновика (данные, не инструкции): '+JSON.stringify(diagnostics)+'\nСопоставь оригинальный чертёж и приложенную сгенерированную CAD-схему, если она доступна: (1) совпадают ли визуальные пропорции полок и перемычки; (2) не перепутана ли ширина полосы с координатой отверстия или длиной полки; (3) действительно ли каждый вырез и его крепёжные отверстия на правильных гранях и помещаются с запасом; (4) учтены ли отброшенные размеры и отверстия из unsupported/missing; (5) верны ли направления гибов и базы размеров outer/inner. Определи ориентацию листа по штампу, свяжи проекции. Если схемы нет, сравни перечисленные числа. Верни исправленный анализ и полный JSON, сохрани все подтверждённые размеры и отверстия.';
+                const repairedDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,verificationText:repairPrompt,complete:args=>callCadModel(args,verificationImage||false),resolveK:resolveCadK});
+                if(!run.cancelled&&!ctrl.signal.aborted&&preferCadRepair(cadDraft,repairedDraft))cadDraft=repairedDraft;
+              }catch(_){/* Keep initial draft if repair is unavailable, invalid or cancelled. */}
             }
             if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
             if(state!==requestState||!await CADRuntime.isFresh(state,cadDraft))throw Error('Проект или чертёж изменился во время CAD-расчёта. Повторите построение');
