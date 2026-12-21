@@ -85,5 +85,5 @@
    }
    return {state};
  }
- return {MAX_COUNT,MAX_FILE,MAX_IMAGE,MAX_TEXT,MAX_TOTAL,classify,check,imageMime,readOriginal,originalImageAttachment,textFor,openAiContent,geminiParts,voiceJoin,voiceReducer};
+ return {MAX_COUNT,MAX_FILE,MAX_IMAGE,MAX_TEXT,MAX_TOTAL,classify,check,imageMime,readOriginal,originalImageAttachment,textFor,imageInputs,openAiContent,geminiParts,voiceJoin,voiceReducer};
 });
