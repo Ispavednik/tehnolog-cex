@@ -18,7 +18,7 @@
       status:draft.status,prepared:draft.prepared,summary:draft.summary,material:draft.material,
       kSource:draft.kSource,provenance:draft.provenance,uncertainties:draft.uncertainties,
       missing:draft.missing,unsupported:draft.unsupported,conflicts:draft.conflicts,warnings:draft.warnings,
-      canAutoApply:false,manufacturingVerified:false});
+      ...(draft.sectionSpec?{sectionSpec:draft.sectionSpec}:{}),canAutoApply:false,manufacturingVerified:false});
   }
   async function isFresh(state,draft){
     if(!validState(state)||!draft||draft.schema!=='slesar.sheet-draft/1'||(state.projectId??null)!==draft.projectId||revisionOf(state)!==draft.revision)return false;
@@ -31,12 +31,12 @@
     const document={schema:'slesar.sheet-cad-document/1',photoSha256:draft.photoSha256,
       material:draft.material,prepared:draft.prepared,summary:draft.summary,kSource:draft.kSource,
       provenance:draft.provenance,uncertainties:draft.uncertainties,missing:draft.missing,
-      unsupported:draft.unsupported,conflicts:draft.conflicts,warnings:draft.warnings,manufacturingVerified:false};
+      unsupported:draft.unsupported,conflicts:draft.conflicts,warnings:draft.warnings,...(draft.sectionSpec?{sectionSpec:draft.sectionSpec}:{}),manufacturingVerified:false};
     const next={...state};if(!syncProject(next,document))fail('Не удалось загрузить геометрию в проект');return next;
   }
   function reviseDocument({document,edits}){
     if(!document||document.schema!=='slesar.sheet-cad-document/1'||!document.prepared||!edits||typeof edits!=='object'||Array.isArray(edits))fail('Нет сохранённой CAD-модели или параметров уточнения');
-    const allowed=['material','thickness','k','bends','straights'];
+    const allowed=['material','thickness','k','bends','straights','width','holes'];
     if(Object.keys(edits).some(k=>!allowed.includes(k)))fail('Недопустимое поле ручного уточнения');
     const old=document.prepared,oldZones=old.plan?.zones;
     if(!Array.isArray(oldZones)||!old.blank||!Array.isArray(old.blank.outer)||!Array.isArray(old.blank.holes))fail('CAD-модель не поддерживает параметрическое уточнение');
@@ -87,8 +87,34 @@
       const t=span>1e-9?Math.max(0,Math.min(1,(u-a.start)/span)):0;
       return b.start+(b.end-b.start)*t;
     };
-    const remap=ring=>ring.map(p=>({u:mapU(p.u),v:p.v}));
-    const blank={outer:remap(old.blank.outer),holes:old.blank.holes.map(remap)};
+    const width=edits.width!==undefined?edits.width:old.blank.width;
+    if(!Number.isFinite(width)||width<=0||width>100000)fail('Проверьте ширину детали');
+    const isRectOuter=old.blank.outer.length===4&&old.blank.outer.every(p=>(Math.abs(p.u)<1e-6||Math.abs(p.u-old.blank.length)<1e-6)&&(Math.abs(p.v)<1e-6||Math.abs(p.v-old.blank.width)<1e-6));
+    if(edits.width!==undefined&&!isRectOuter)fail('Изменение ширины поддерживается для прямоугольной полосы');
+    const nextSectionSpec=document.sectionSpec?{...document.sectionSpec,width,holes:(edits.holes!==undefined?edits.holes:document.sectionSpec.holes||[]).map(h=>({...h}))}:null;
+    const setbackAt=(i,basis)=>i<0||i>=bends.length||basis==='tangent'?0:(bends[i].radius+(basis==='outer'?thickness:0))*Math.tan(bends[i].angle*Math.PI/360);
+    let blank;
+    if(isRectOuter&&(nextSectionSpec||edits.holes!==undefined)){
+      const holeList=edits.holes!==undefined?edits.holes:(nextSectionSpec?.holes||[]);
+      if(!Array.isArray(holeList)||holeList.length>32)fail('Некорректный список отверстий');
+      const compiledHoles=holeList.map((h,idx)=>{
+        const bases=['outer','inner','tangent'],isSlot=h&&h.kind==='slot';
+        if(!h||!Number.isInteger(h.leg)||h.leg<0||h.leg>=straights.length||![h.x,h.y,h.diameter].every(Number.isFinite)||h.diameter<=0||!bases.includes(h.basis))
+          fail('Некорректные параметры отверстия '+(idx+1));
+        const from=h.from==='end'?'end':'start';
+        const y=from==='end'?straights[h.leg]-(h.y-setbackAt(h.leg,h.basis)):h.y-setbackAt(h.leg-1,h.basis);
+        const rU=isSlot&&h.axis==='u'?h.length/2:h.diameter/2,rV=isSlot&&h.axis==='v'?h.length/2:h.diameter/2;
+        if(y-rU<=0||y+rU>=straights[h.leg]||h.x-rV<=0||h.x+rV>=width)fail('Отверстие '+(idx+1)+' выходит за пределы прямой зоны полки');
+        const zone=nextPlan.zones[h.leg*2];
+        if(isSlot&&Number.isFinite(h.length)&&h.length>h.diameter&&typeof CAD.slot==='function')return CAD.slot(zone.start+y,h.x,h.diameter,h.length,h.axis==='v'?'v':'u',24);
+        return CAD.circle(zone.start+y,h.x,h.diameter/2);
+      });
+      blank={outer:[{u:0,v:0},{u:nextPlan.length,v:0},{u:nextPlan.length,v:width},{u:0,v:width}],holes:compiledHoles};
+    }else{
+      const remap=ring=>ring.map(p=>({u:mapU(p.u),v:isRectOuter&&Math.abs(p.v-old.blank.width)<1e-6?width:p.v}));
+      const holes=old.blank.holes.map(ring=>ring.map(p=>({u:mapU(p.u),v:p.v})));
+      blank={outer:remap(old.blank.outer),holes};
+    }
     const prepared=CAD.prepare(blank,{thickness,k,straights,bends});
     const changed=[];
     if(edits.material!==undefined&&material!==document.material)changed.push('material');
@@ -96,8 +122,10 @@
     if(edits.k!==undefined)changed.push('k');
     if(edits.bends!==undefined)changed.push('bends');
     if(edits.straights!==undefined)changed.push('straights');
+    if(edits.width!==undefined&&width!==old.blank.width)changed.push('width');
+    if(edits.holes!==undefined)changed.push('holes');
     const manualEdits=[...(document.manualEdits||[]),...changed.map(field=>({field,kind:'manual',source:'Пользовательское уточнение',at:new Date().toISOString()}))];
-    return {...document,material,prepared,summary:{flatLength:prepared.blank.length,flatWidth:prepared.blank.width,
+    return {...document,material,prepared,...(nextSectionSpec?{sectionSpec:nextSectionSpec}:{}),summary:{flatLength:prepared.blank.length,flatWidth:prepared.blank.width,
       flatArea:prepared.blank.netArea,bendCount:bends.length,cutoutCount:prepared.blank.holes.length},
       kSource:edits.k!==undefined?'ручной K пользователя':document.kSource,
       manualEdits,manufacturingVerified:false};
@@ -105,8 +133,9 @@
   // The confirmed document is the authoritative geometry of the current project.
   function projectGeometry(document){
     const p=document?.prepared;if(document?.schema!=='slesar.sheet-cad-document/1'||!p?.blank||!Array.isArray(p.plan?.zones)||!Array.isArray(p.bendLines)||!Array.isArray(p.blank.holes)||!Number.isFinite(p.blank.length)||!Number.isFinite(p.blank.width)||!Number.isFinite(p.plan.t))return null;
-    const bends=p.plan.zones.filter(z=>z.kind==='bend');
-    return {kind:'drawing',valid:true,prepared:p,document,flatLength:p.blank.length,flatY:p.blank.width,bendCount:bends.length,bendLines:p.bendLines.map(z=>z.u),angles:bends.map(z=>z.alpha*180/Math.PI),dirs:bends.map(z=>z.dir),netArea:p.blank.netArea,breakdown:'Развёртка '+p.blank.length.toFixed(2)+' × '+p.blank.width.toFixed(2)+' мм · гибов '+bends.length+' · вырезов '+p.blank.holes.length,tool:{ok:false,name:'Проверка',reason:'Предварительная деталь: оснастка и столкновения не проверены.'}};
+    const bends=p.plan.zones.filter(z=>z.kind==='bend'),straights=p.plan.zones.filter(z=>z.kind==='straight');
+    const selfHit=typeof CAD.selfIntersection==='function'?CAD.selfIntersection(p.plan):null;
+    return {kind:'drawing',valid:true,prepared:p,document,flatLength:p.blank.length,flatY:p.blank.width,bendCount:bends.length,bendLines:p.bendLines.map(z=>z.u),tangents:straights.map(z=>z.end-z.start),baList:bends.map(z=>z.ba),radii:bends.map(z=>z.r),ks:bends.map(z=>z.k),angles:bends.map(z=>z.alpha*180/Math.PI),dirs:bends.map(z=>z.dir),netArea:p.blank.netArea,selfCollision:selfHit,breakdown:'Развёртка '+p.blank.length.toFixed(2)+' × '+p.blank.width.toFixed(2)+' мм · гибов '+bends.length+' · вырезов '+p.blank.holes.length,tool:{ok:false,name:'Проверка',reason:selfHit?'Обнаружено самопересечение профиля':'Предварительная деталь: оснастка и столкновения не проверены.'}};
   }
   function syncProject(project,document){
     if(!projectGeometry(document))return false;

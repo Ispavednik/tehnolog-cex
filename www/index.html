@@ -1122,8 +1122,8 @@
         const ba=blank-A-B+2*sb;
         return (ba/rad-R)/t;
       }
-      function calibrationMatches(c,p) {
-        return c&&c.material===p.material&&Math.abs(c.t-Number(p.thickness))<1e-6&&Math.abs(c.R-Number(p.radius))<1e-6;
+      function calibrationMatches(c,p,angle) {
+        return c&&c.material===p.material&&Math.abs(c.t-Number(p.thickness))<1e-6&&Math.abs(c.R-Number(p.radius))<1e-6&&(!Number.isFinite(angle)||!Number.isFinite(c.angle)||Math.abs(c.angle-angle)<1e-6);
       }
       function calibrationProfiles() {
         try{const data=JSON.parse(StorageSafe.get('ceh_k_profiles')||'[]');return Array.isArray(data)?data:[];}catch(e){return [];}
@@ -1456,8 +1456,20 @@
       function collisionSignature(fp) {
         return JSON.stringify([state.profile,state.thickness,state.radius,effectiveK(state),fp.tangents,fp.angles,fp.dirs,bendOrderFor(fp),fp.kind==='box'?state.box:fp.kind==='panel'?state.plate:null,state.faceFeatures]);
       }
-      function trajectoryCapable(fp){return !!fp&&fp.valid!==false&&['linear','box','panel'].includes(fp.kind)&&bendOrderFor(fp).length>0;}
+      function trajectoryCapable(fp){return !!fp&&fp.valid!==false&&['linear','box','panel','drawing'].includes(fp.kind)&&bendOrderFor(fp).length>0;}
       function scanTrajectory(fp,t) {
+        if(fp.kind==='drawing'&&window.SlesarSheetCore?.selfIntersection){
+          const order=bendOrderFor(fp),n=fp.bendCount;
+          let steps=0;
+          for(let stage=0;stage<order.length;stage++){
+            const idx=order[stage];
+            for(let k=1;k<=12;k++){
+              const fr=Array(n).fill(0);order.slice(0,stage).forEach(i=>{fr[i]=1;});fr[idx]=k/12;steps++;
+              if(window.SlesarSheetCore.selfIntersection(fp.prepared.plan,fr))return {hit:true,pct:(stage+k/12)/order.length*100,steps};
+            }
+          }
+          return {hit:false,steps};
+        }
         if(fp.kind==='box'||fp.kind==='panel')return scanSpatialTrajectory(fp,t,effectiveK(state));
         const active=bendOrderFor(fp);
         let steps=0;
@@ -1988,6 +2000,47 @@
       // App coordinates: X right, Y down. CAD: X right, Y up from lower left.
       function plateDxf(fp){
         if(fp.kind==='box'&&fp.panelExport?.valid===true&&fp.valid===true)return plateDxf(fp.panelExport);
+        if(fp.kind==='drawing'&&fp.valid===true&&fp.prepared?.blank){
+          const b=fp.prepared.blank,minV=Math.min(...b.outer.map(p=>p.v)),H=b.width,rows=[];
+          const put=(...values)=>rows.push(...values.map(v=>typeof v==='number'?String(Object.is(v,-0)?0:v):String(v)));
+          let handle=32;const entity=(type,layer)=>put(0,type,5,(handle++).toString(16).toUpperCase(),100,'AcDbEntity',8,layer);
+          const poly=(pts,layer)=>{entity('LWPOLYLINE',layer);put(100,'AcDbPolyline',90,pts.length,70,1);for(const p of pts)put(10,p.u,20,H-(p.v-minV));};
+          put(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,9,'$MEASUREMENT',70,1,0,'ENDSEC');
+          put(0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',5,'10',100,'AcDbSymbolTable',70,5);
+          for(const [name,c,h] of [['0',7,'11'],['OUTLINE',7,'12'],['CUTOUT',3,'13'],['BEND_UP',2,'14'],['BEND_DOWN',4,'15']])put(0,'LAYER',5,h,330,'10',100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,c,6,'CONTINUOUS');
+          put(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
+          poly(b.outer,'OUTLINE');
+          for(const hole of b.holes)poly(hole,'CUTOUT');
+          for(const z of fp.prepared.bendLines||[]){
+            const layer=(fp.dirs?.[z.index]??1)>=0?'BEND_UP':'BEND_DOWN';
+            for(const [v0,v1] of z.intervals){entity('LINE',layer);put(100,'AcDbLine',10,z.u,20,H-(v0-minV),30,0,11,z.u,21,H-(v1-minV),31,0);}
+          }
+          put(0,'ENDSEC',0,'EOF');return rows.join('\n')+'\n';
+        }
+        if(fp.kind==='linear'&&fp.valid===true&&Number.isFinite(fp.flatLength)){
+          const L=fp.flatLength,H=fp.flatY||Number(state.partWidth)||100,features=flatFeatureMarks(fp),rows=[];
+          const put=(...values)=>rows.push(...values.map(v=>typeof v==='number'?String(Object.is(v,-0)?0:v):String(v)));
+          let handle=32;const entity=(type,layer)=>put(0,type,5,(handle++).toString(16).toUpperCase(),100,'AcDbEntity',8,layer);
+          const circle=(x,y,r,layer)=>{entity('CIRCLE',layer);put(100,'AcDbCircle',10,x,20,y,30,0,40,r);};
+          const poly=(pts,layer)=>{entity('LWPOLYLINE',layer);put(100,'AcDbPolyline',90,pts.length,70,1);for(const p of pts){put(10,p.x,20,p.y);if(p.bulge)put(42,p.bulge);}};
+          put(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,9,'$MEASUREMENT',70,1,0,'ENDSEC');
+          put(0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',5,'10',100,'AcDbSymbolTable',70,5);
+          for(const [name,c,h] of [['0',7,'11'],['OUTLINE',7,'12'],['CUTOUT',3,'13'],['BEND_UP',2,'14'],['BEND_DOWN',4,'15']])put(0,'LAYER',5,h,330,'10',100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',2,name,70,0,62,c,6,'CONTINUOUS');
+          put(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
+          poly([{x:0,y:0},{x:L,y:0},{x:L,y:H},{x:0,y:H}],'OUTLINE');
+          for(let i=0;i<(fp.bendLines||[]).length;i++){
+            if(!(fp.angles?.[i]>0))continue;
+            entity('LINE',(fp.dirs?.[i]??1)>=0?'BEND_UP':'BEND_DOWN');
+            put(100,'AcDbLine',10,fp.bendLines[i],20,0,30,0,11,fp.bendLines[i],21,H,31,0);
+          }
+          for(const f of features){
+            const x=f.x,y=H-f.y,r=f.d/2;
+            if(f.kind==='hole'||f.length===f.d){circle(x,y,r,'CUTOUT');continue;}
+            const a=(f.length-f.d)/2,ang=f.axis==='x'?0:Math.PI/2,c=Math.cos(ang),sn=Math.sin(ang);
+            poly([{u:-a,v:-r},{u:a,v:-r,bulge:1},{u:a,v:r},{u:-a,v:r,bulge:1}].map(p=>({x:x+p.u*c-p.v*sn,y:y+p.u*sn+p.v*c,bulge:p.bulge})),'CUTOUT');
+          }
+          put(0,'ENDSEC',0,'EOF');return rows.join('\n')+'\n';
+        }
         if(!['plate','panel'].includes(fp.kind)||fp.valid!==true||!fp.face?.outline)throw Error('Экспорт доступен для проверенного плоского контура или развёртки полок');
         const panel=fp.kind==='panel',{L,W,outline:g}=fp.face,features=panel?flatFeatureMarks(fp):fp.face.features,rows=[],height=panel?fp.flatY:W;
         const put=(...values)=>rows.push(...values.map(v=>typeof v==='number'?String(Object.is(v,-0)?0:v):String(v)));
@@ -2211,7 +2264,7 @@
         BOX_VIEW_ORDER.forEach((i,j)=>{
           const name=BOX_FACES[i],f=fp.faces[name],cx=130+(j%2)*260,cy=280+Math.floor(j/2)*110,span=i<2?fp.dimL:fp.dimW,H=fp.heights[i],scale=Math.min(168/span,64/H),xx=cx-28-span*scale/2,yy=cy;
           const inset=(span-f.L)*scale/2;
-          out+='<g data-box-face="'+name+'">'+label(cx,cy-12,'Вид '+BOX_LETTERS[i])+rect(xx,yy,span*scale,H*scale)+faceSvgContours(f,xx+inset,yy+(i===0||i===2?0:(H-f.W)*scale),scale)+tick(xx+span*scale+8,yy,xx+span*scale+8,yy+H*scale)+dim(cx+82,yy+H*scale/2,'box-side',i,H,'Высота борта '+BOX_LETTERS[i])+'</g>';
+          const viewFace=f.features?{...f,features:f.features.map(ft=>({...ft,y:f.W-ft.y}))}:f;out+='<g data-box-face="'+name+'">'+label(cx,cy-12,'Вид '+BOX_LETTERS[i])+rect(xx,yy,span*scale,H*scale)+faceSvgContours(viewFace,xx+inset,yy,scale)+tick(xx+span*scale+8,yy,xx+span*scale+8,yy+H*scale)+dim(cx+82,yy+H*scale/2,'box-side',i,H,'Высота борта '+BOX_LETTERS[i])+'</g>';
         });
         return out+'</svg>';
       }
@@ -3390,7 +3443,7 @@
           if(cfg.provider==='gemini'){
             const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
             resp=await fetch(url,{method:'POST',signal:run.ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts:[{text:input}]}]})});
-            const data=await resp.json();if(!resp.ok)throw Error('HTTP '+resp.status);replyText=data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\n');
+            const data=await resp.json();if(!resp.ok)throw Error('HTTP '+resp.status);replyText=geminiReplyText(data);
           }else{
             resp=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:run.ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:prompt},{role:'user',content:input}]})});
             const data=await resp.json();if(!resp.ok)throw Error('HTTP '+resp.status);replyText=data.choices?.[0]?.message?.content;
@@ -3439,6 +3492,12 @@
         const registry=Object.entries(AGENT_ACTIONS).map(([name,s])=>name+'('+Object.keys(s.rules).join(', ')+')'+(s.read?' [read-only]':'')).join('; ');
         return base+'\n'+DEFAULT_AGENT_SKILL+custom+'\nAVAILABLE ACTIONS (only when needed): '+registry+'\n'+agentContract()+'\nEdit mode: '+cfg.applyMode+'. analysis permits read-only actions. For an ordinary question do not include actions. For requested project operations return exactly one JSON object {"actions":[{"tool":"...","args":{}}]}. Bend indices start at 1. Changes precede checks. set_dimensions accepts only one active profile field: box, plate, cyl, cone or segments; omit other fields including null. set_custom_bends final angle is 0. kMode manual/auto; material steel/stainless/aluminum; marking edge/chain/both, left/right; percent 0..100. For a drawing build read all evidence first, then construct the recognizable contour with confirmed and explicitly provisional dimensions; report unresolved values and unsupported features after construction. For supported simulations use set_machine_pose. For BOX/PLATE with flanges scan_trajectory checks discretely sampled spatial sheet envelopes, ignoring cutouts and press; modeled press checks also have limits. compare_bend_orders compares alternatives; find_bend_order changes order only when requested. Do not operate real machinery.\nCURRENT PROJECT (JSON data):\n'+JSON.stringify(getProjectSnapshotForAi())+window.TechnoDrawing.instructions(drawing);
       }
+      function geminiReplyText(data){
+        const parts=data?.candidates?.[0]?.content?.parts;
+        if(!Array.isArray(parts))return '';
+        const visible=parts.filter(p=>p&&!p.thought&&typeof p.text==='string').map(p=>p.text);
+        return (visible.length?visible:parts.map(p=>p?.text||'')).join('\n');
+      }
       function geminiHistory(history,parts){
         const contents=[];
         for(const m of history){const role=m.role==='assistant'?'model':'user';if(!contents.length&&role==='model')continue;const part={text:m.content};if(contents.at(-1)?.role===role)contents.at(-1).parts.push(part);else contents.push({role,parts:[part]});}
@@ -3468,66 +3527,78 @@
         try{
           if(drawingBuild&&drawing.photo&&window.SlesarDrawingCadRuntime){
             const CADRuntime=window.SlesarDrawingCadRuntime;
-            const cadDraft=await CADRuntime.createDraft({
-              state:requestState,evidence:null,signal:ctrl.signal,userText:q,
-              complete:async({system,user,originalImage})=>{
-                if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
-                const originalAttachment=C.originalImageAttachment(originalImage);
-                const visionAttachments=items.length?items:await D.detailImages(originalAttachment,C);
-                const visionUser=user+(items.length?'\nAfter the original, additional images or text are user-supplied detail references. Only use references that match the original part; do not combine unrelated drawings.':visionAttachments.length?'\nAfter the full original, inspect these overlapping zoomed crops in order: '+visionAttachments.map(a=>a.name).join(', ')+'. Each crop belongs to the same original; use the full drawing to follow the entire section.':'');
-                if(state===requestState)journalAgent('CAD: '+cfg.model+' · оригинал '+Math.round(originalImage.length/4*3/1024)+' КБ · дополнительных изображений '+visionAttachments.filter(a=>a.kind==='image').length+' · '+(items.length?'вложения пользователя':visionAttachments.map(a=>a.width+'×'+a.height).join(', ')||'фрагменты недоступны')+' · '+(cfg.provider==='gemini'?'Gemini':'detail=high'));
-
-                let response;
+            const callCadModel=async({system,user,originalImage})=>{
+              if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
+              const originalAttachment=C.originalImageAttachment(originalImage);
+              let visionAttachments=items.length?items.slice():[];
+              const makeUserText=atts=>user+(atts.length?'\nAfter the original, additional images or text are user-supplied detail references. Only use references that match the original part; do not combine unrelated drawings.':'');
+              const recentHistory=history.slice(-6);
+              if(state===requestState)journalAgent('CAD: '+cfg.model+' · оригинал '+Math.round(originalImage.length/4*3/1024)+' КБ · вложений '+visionAttachments.filter(a=>a.kind==='image').length+' · история '+recentHistory.length+' · '+(cfg.provider==='gemini'?'Gemini':'detail=high'));
+              const sendOnce=async atts=>{
+                const visionUser=makeUserText(atts);
                 if(cfg.provider==='gemini'){
                   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
-                  response=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
-                    body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:C.geminiParts(visionUser,visionAttachments,originalAttachment)}]})});
-                }else{
-                  response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
-                    body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(visionUser,visionAttachments,originalAttachment,true)}]})});
+                  return fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
+                    body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:geminiHistory(recentHistory,C.geminiParts(visionUser,atts,originalAttachment))})});
                 }
-                if(!response.ok)throw Error(agentHttpMessage(response.status));
-                const data=await response.json();
-                const raw=cfg.provider==='gemini'?data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\\n'):data.choices?.[0]?.message?.content;
-                if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула CAD-кандидат');
-                cadResponseReceived=true;
-                if(state===requestState)journalAgent('CAD: ответ модели получен, символов: '+raw.length);
-                // If the drawing does not identify the material, use the project's selected
-                // material only as an explicitly estimated fallback, never as drawing evidence.
-                try{
-                  const body=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');
-                  const candidate=JSON.parse(body);
-                  if(candidate?.schema==='slesar.sheet-candidate/1'&&candidate.material==='unknown'&&MATERIALS[state.material]){
-                    candidate.material=state.material;
-                    candidate.provenance=(Array.isArray(candidate.provenance)?candidate.provenance.filter(p=>p?.field!=='material'):[]);
-                    candidate.provenance.push({field:'material',kind:'estimated',source:'Материал не распознан на чертеже; использованы настройки проекта: '+MATERIALS[state.material].name});
-                    return JSON.stringify(candidate);
-                  }
-                }catch(_){/* The strict CAD bridge reports malformed JSON below. */}
-                return raw;
-              },
-              resolveK:async({material,thickness,radii,angles})=>{
-                const effectiveMaterial=material==='unknown'?state.material:material;
-                if(!MATERIALS[effectiveMaterial])throw Error('Материал не распознан: выберите материал в проекте и повторите построение');
-                if(!Array.isArray(angles)||angles.length!==radii.length)throw Error('Не удалось связать K с углами гибки');
-                const profiles=calibrationProfiles();
-                let calibratedCount=0,manualCount=0;
-                const values=radii.map((radius,i)=>{
-                  const manualMatches=state.kMode==='manual'&&state.kUserSet===true&&state.material===effectiveMaterial&&
-                    Math.abs(Number(state.thickness)-thickness)<1e-6&&Math.abs(Number(state.radius)-radius)<1e-6;
-                  if(manualMatches){manualCount++;return effectiveK(state);}
-                  const saved=profiles.find(c=>c.material===effectiveMaterial&&Math.abs(c.t-thickness)<1e-6&&Math.abs(c.R-radius)<1e-6&&Math.abs(c.angle-angles[i])<1e-6);
-                  if(saved){calibratedCount++;return Math.max(.05,Math.min(.8,Number(saved.k)));}
-                  return suggestedK(effectiveMaterial,thickness,radius).k;
-                });
-                if(values.some(v=>!Number.isFinite(v)||v<0||v>.8))throw Error('Локальный расчёт K не дал допустимого результата');
-                const estimatedCount=radii.length-calibratedCount-manualCount;
-                const source=!radii.length?'не требуется — гибов нет':manualCount===radii.length?'ручной K из текущих настроек проекта':calibratedCount===radii.length?'локальная калибровка под точный угол':
-                  manualCount||calibratedCount?'смешанный локальный расчёт: ручной K '+manualCount+', калибровка '+calibratedCount+', оценка '+estimatedCount:
-                  'локальная оценка K; справочные таблицы не являются калибровкой';
-                return {k:values,kSource:source+' · '+effectiveMaterial+' · t='+thickness+' мм'};
+                return fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
+                  body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system}].concat(recentHistory,[{role:'user',content:C.openAiContent(visionUser,atts,originalAttachment,true)}])})});
+              };
+              let response=await sendOnce(visionAttachments);
+              if(!response.ok&&visionAttachments.length&&[400,413,415,422].includes(response.status)){
+                visionAttachments=[];response=await sendOnce(visionAttachments);
               }
-            });
+              if(!response.ok)throw Error(agentHttpMessage(response.status));
+              const data=await response.json();
+              const raw=cfg.provider==='gemini'?geminiReplyText(data):data.choices?.[0]?.message?.content;
+              if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула CAD-кандидат');
+              cadResponseReceived=true;
+              if(state===requestState)journalAgent('CAD: ответ модели получен, символов: '+raw.length);
+              // If the drawing does not identify the material, use the project's selected
+              // material only as an explicitly estimated fallback, never as drawing evidence.
+              try{
+                const body=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');
+                const candidate=JSON.parse(body);
+                if(candidate?.schema==='slesar.sheet-candidate/1'&&candidate.material==='unknown'&&MATERIALS[state.material]){
+                  candidate.material=state.material;
+                  candidate.provenance=(Array.isArray(candidate.provenance)?candidate.provenance.filter(p=>p?.field!=='material'):[]);
+                  candidate.provenance.push({field:'material',kind:'estimated',source:'Материал не распознан на чертеже; использованы настройки проекта: '+MATERIALS[state.material].name});
+                  return JSON.stringify(candidate);
+                }
+              }catch(_){/* Strict CAD bridge handles CoT extraction or reports malformed JSON below. */}
+              return raw;
+            };
+            const resolveCadK=async({material,thickness,radii,angles})=>{
+              const effectiveMaterial=material==='unknown'?state.material:material;
+              if(!MATERIALS[effectiveMaterial])throw Error('Материал не распознан: выберите материал в проекте и повторите построение');
+              if(!Array.isArray(angles)||angles.length!==radii.length)throw Error('Не удалось связать K с углами гибки');
+              const profiles=calibrationProfiles();
+              let calibratedCount=0,manualCount=0;
+              const values=radii.map((radius,i)=>{
+                const manualMatches=state.kMode==='manual'&&state.kUserSet===true&&state.material===effectiveMaterial&&
+                  Math.abs(Number(state.thickness)-thickness)<1e-6&&Math.abs(Number(state.radius)-radius)<1e-6;
+                if(manualMatches){manualCount++;return effectiveK(state);}
+                const saved=profiles.find(c=>c.material===effectiveMaterial&&Math.abs(c.t-thickness)<1e-6&&Math.abs(c.R-radius)<1e-6&&Math.abs(c.angle-angles[i])<1e-6);
+                if(saved){calibratedCount++;return Math.max(.05,Math.min(.8,Number(saved.k)));}
+                return suggestedK(effectiveMaterial,thickness,radius).k;
+              });
+              if(values.some(v=>!Number.isFinite(v)||v<0||v>.8))throw Error('Локальный расчёт K не дал допустимого результата');
+              const estimatedCount=radii.length-calibratedCount-manualCount;
+              const source=!radii.length?'не требуется — гибов нет':manualCount===radii.length?'ручной K из текущих настроек проекта':calibratedCount===radii.length?'локальная калибровка под точный угол':
+                manualCount||calibratedCount?'смешанный локальный расчёт: ручной K '+manualCount+', калибровка '+calibratedCount+', оценка '+estimatedCount:
+                'локальная оценка K; справочные таблицы не являются калибровкой';
+              return {k:values,kSource:source+' · '+effectiveMaterial+' · t='+thickness+' мм'};
+            };
+            let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,complete:callCadModel,resolveK:resolveCadK});
+            // Automatic 1-step self-verification when deterministic CAD checks find a conflict
+            if(cadDraft.status==='preview_conflict'&&!run.cancelled&&!ctrl.signal.aborted){
+              try{
+                if(state===requestState){state.aiMessages[pendingIdx].text='Найдено противоречие CAD — выполняется автопроверка по оригиналу…';renderAiMessages();}
+                const repairPrompt=q+'\n\nАВТОПРОВЕРКА CAD (шаг 2 из 2): предыдущая попытка дала конфликт с геометрией чертежа: '+JSON.stringify(cadDraft.conflicts)+' · построенная развёртка: '+cadDraft.summary.flatLength.toFixed(2)+' × '+cadDraft.summary.flatWidth.toFixed(2)+' мм, гибов: '+cadDraft.summary.bendCount+'. Перепроверь по оригинальному чертежу: (1) не принята ли координата отверстия за длину полки, (2) не перепутана ли ширина полосы с длиной полки, (3) правильно ли определены базы outer/inner (разница 2t), (4) верны ли направления гибов. Верни исправленный анализ и JSON.';
+                const repairedDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:repairPrompt,complete:callCadModel,resolveK:resolveCadK});
+                if(repairedDraft.status!=='preview_conflict'||repairedDraft.conflicts.length<cadDraft.conflicts.length)cadDraft=repairedDraft;
+              }catch(_){/* Keep the initial conflicted draft so user sees exact diagnostics. */}
+            }
             if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
             if(state!==requestState||!await CADRuntime.isFresh(state,cadDraft))throw Error('Проект или чертёж изменился во время CAD-расчёта. Повторите построение');
             state.aiMessages[pendingIdx]={role:'assistant',
@@ -3555,7 +3626,7 @@
           }
           if(!resp.ok)throw Error(agentHttpMessage(resp.status));
           const data=await resp.json();
-          replyText=cfg.provider==='gemini'?data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('\n'):data.choices?.[0]?.message?.content;
+          replyText=cfg.provider==='gemini'?geminiReplyText(data):data.choices?.[0]?.message?.content;
           if(run.cancelled)throw Error('Запрос остановлен');if(run.ctrl.signal.aborted)throw Error('Истекло время ожидания');
           if(typeof replyText!=='string'||!replyText.trim())throw Error('Пустой ответ модели');
           if(state!==requestState)return false;

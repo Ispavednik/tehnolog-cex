@@ -48,6 +48,17 @@ function circle(u,v,r,n=64){
   if(![u,v,r].every(isNum)||r<=0||!Number.isInteger(n)||n<12||n>128)fail('Invalid circle');
   return Array.from({length:n},(_,i)=>({u:u+r*Math.cos(2*Math.PI*i/n),v:v+r*Math.sin(2*Math.PI*i/n)}));
 }
+function slot(u,v,width,length,axis='u',n=32){
+  if(![u,v,width,length].every(isNum)||width<=0||length<width||!['u','v'].includes(axis)||!Number.isInteger(n)||n<12||n>128)fail('Invalid slot');
+  if(Math.abs(length-width)<=EPS)return circle(u,v,width/2,n);
+  const r=width/2,h=(length-width)/2,half=Math.max(6,Math.floor(n/2)),out=[];
+  const a0=axis==='u'?0:Math.PI/2,ux=Math.cos(a0),uy=Math.sin(a0);
+  for(const side of [1,-1])for(let i=0;i<=half;i++){
+    const a=a0+(side===1?-Math.PI/2:Math.PI/2)+Math.PI*i/half;
+    out.push({u:u+side*h*ux+r*Math.cos(a),v:v+side*h*uy+r*Math.sin(a)});
+  }
+  return out;
+}
 function validateBlank(blank){
   if(!blank||!Array.isArray(blank.holes??[])||(blank.holes??[]).length>32)fail('Invalid blank');
   const outer=orient(validateRing(blank.outer),true),holes=[];
@@ -173,8 +184,38 @@ function buildMesh(prepared,fractions){
       quad([map(p.u,p.v,-half),map(q.u,q.v,-half),map(q.u,q.v,half),map(p.u,p.v,half)],'wall');
     }
   }
-  return {triangles,flatArea:flat.area,verticesAreApproximate:true,collisionChecked:false};
+  const collision=selfIntersection(plan,fractions);
+  return {triangles,flatArea:flat.area,verticesAreApproximate:true,collisionChecked:false,selfCollision:collision};
 }
-return {arc,circle,validateBlank,schedule,prepare,buildMesh,foldMap,area};
+function polyOverlap2D(a,b,eps=1e-6){
+  const bnd=v=>({x0:Math.min(...v.map(p=>p[0])),x1:Math.max(...v.map(p=>p[0])),y0:Math.min(...v.map(p=>p[1])),y1:Math.max(...v.map(p=>p[1]))});
+  const ba=bnd(a),bb=bnd(b);
+  if(ba.x1<=bb.x0+eps||bb.x1<=ba.x0+eps||ba.y1<=bb.y0+eps||bb.y1<=ba.y0+eps)return false;
+  for(const v of [a,b])for(let i=0;i<v.length;i++){
+    const p=v[i],q=v[(i+1)%v.length],dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);
+    if(len<eps)continue;
+    const nx=-dy/len,ny=dx/len,ap=a.map(r=>r[0]*nx+r[1]*ny),bp=b.map(r=>r[0]*nx+r[1]*ny);
+    if(Math.min(Math.max(...ap),Math.max(...bp))-Math.max(Math.min(...ap),Math.min(...bp))<=eps)return false;
+  }
+  return true;
+}
+function selfIntersection(plan,fractions){
+  const bends=plan.zones.filter(z=>z.kind==='bend');
+  const fr=fractions??bends.map(()=>1);
+  const map=foldMap(plan,fr),half=plan.t/2,cells=[];
+  for(const z of plan.zones){
+    const n=z.kind==='bend'?Math.max(2,Math.ceil(z.alpha*180/Math.PI/10)):1;
+    for(let i=0;i<n;i++){
+      const u0=z.start+(z.end-z.start)*i/n,u1=z.start+(z.end-z.start)*(i+1)/n;
+      const p0=map(u0,0,half),p1=map(u1,0,half),q1=map(u1,0,-half),q0=map(u0,0,-half);
+      cells.push([[p0[0],p0[2]],[p1[0],p1[2]],[q1[0],q1[2]],[q0[0],q0[2]]]);
+    }
+  }
+  for(let i=0;i<cells.length;i++)for(let j=i+2;j<cells.length;j++){
+    if(polyOverlap2D(cells[i],cells[j]))return {cellA:i,cellB:j};
+  }
+  return null;
+}
+return {arc,circle,slot,validateBlank,schedule,prepare,buildMesh,foldMap,area,selfIntersection};
 });
 
