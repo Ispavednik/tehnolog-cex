@@ -36,11 +36,13 @@
   }
   function reviseDocument({document,edits}){
     if(!document||document.schema!=='slesar.sheet-cad-document/1'||!document.prepared||!edits||typeof edits!=='object'||Array.isArray(edits))fail('Нет сохранённой CAD-модели или параметров уточнения');
-    const allowed=['material','thickness','k','bends'];
+    const allowed=['material','thickness','k','bends','straights'];
     if(Object.keys(edits).some(k=>!allowed.includes(k)))fail('Недопустимое поле ручного уточнения');
     const old=document.prepared,oldZones=old.plan?.zones;
     if(!Array.isArray(oldZones)||!old.blank||!Array.isArray(old.blank.outer)||!Array.isArray(old.blank.holes))fail('CAD-модель не поддерживает параметрическое уточнение');
-    const straights=oldZones.filter(z=>z.kind==='straight').map(z=>z.end-z.start);
+    const originalStraights=oldZones.filter(z=>z.kind==='straight').map(z=>z.end-z.start);
+    const straights=edits.straights??originalStraights;
+    if(!Array.isArray(straights)||straights.length!==originalStraights.length||!straights.every(v=>Number.isFinite(v)&&v>0&&v<=100000))fail('Проверьте длины прямых участков');
     const bends=oldZones.filter(z=>z.kind==='bend').map(z=>({radius:z.r,angle:z.alpha*180/Math.PI,dir:z.dir}));
     if(!bends.length||straights.length!==bends.length+1)fail('Неполная последовательность гибов');
     if(edits.bends!==undefined){
@@ -56,10 +58,32 @@
     if(!['steel','stainless','aluminum','unknown'].includes(material))fail('Неизвестный материал');
     const nextPlan=CAD.schedule({thickness,k,straights,bends});
     if(oldZones.length!==nextPlan.zones.length)fail('Структура гибов изменилась');
+    // Resize a feature-free strip with constant cross-section; translate
+    // existing holes and notches rigidly instead of stretching them.
+    const holeSpans=old.blank.holes.map(r=>[Math.min(...r.map(p=>p.u)),Math.max(...r.map(p=>p.u))]);
+    const outer=old.blank.outer,edges=outer.map((p,i)=>[p,outer[(i+1)%outer.length]]);
+    const seams=oldZones.map((a,i)=>{
+      const b=nextPlan.zones[i],delta=(b.end-b.start)-(a.end-a.start);
+      if(Math.abs(delta)<1e-8)return null;
+      if(a.kind==='bend'){
+        if(holeSpans.some(([lo,hi])=>lo<a.end-1e-8&&hi>a.start+1e-8))fail('Вырез пересекает изменяемую зону гиба');
+        return null;
+      }
+      const points=[a.start,a.end,...outer.map(p=>p.u),...holeSpans.flat()].filter(u=>u>=a.start&&u<=a.end).sort((x,y)=>x-y);
+      const gaps=points.slice(1).map((hi,j)=>[points[j],hi]).filter(([lo,hi])=>{
+        if(hi-lo<=Math.max(1e-7,-delta+1e-7))return false;
+        const u=(lo+hi)/2;
+        if(holeSpans.some(([l,h])=>u>l&&u<h))return false;
+        return edges.filter(([p,q])=>u>Math.min(p.u,q.u)&&u<Math.max(p.u,q.u)).every(([p,q])=>Math.abs(p.v-q.v)<1e-8);
+      }).sort((x,y)=>(y[1]-y[0])-(x[1]-x[0]));
+      if(!gaps.length)fail('Участок '+(a.i+1)+': нет свободного места для изменения длины без деформации вырезов или контура');
+      return (gaps[0][0]+gaps[0][1])/2;
+    });
     const mapU=u=>{
       const index=oldZones.findIndex((z,i)=>u<=z.end+1e-7&&(u>=z.start-1e-7||i===0));
       if(index<0)fail('Координата контура вне исходной развёртки');
-      const a=oldZones[index],b=nextPlan.zones[index],span=a.end-a.start;
+      const a=oldZones[index],b=nextPlan.zones[index],span=a.end-a.start,delta=(b.end-b.start)-span;
+      if(a.kind==='straight')return b.start+(u-a.start)+(seams[index]!==null&&u>seams[index]?delta:0);
       const t=span>1e-9?Math.max(0,Math.min(1,(u-a.start)/span)):0;
       return b.start+(b.end-b.start)*t;
     };
@@ -71,6 +95,7 @@
     if(edits.thickness!==undefined&&thickness!==old.plan.t)changed.push('thickness');
     if(edits.k!==undefined)changed.push('k');
     if(edits.bends!==undefined)changed.push('bends');
+    if(edits.straights!==undefined)changed.push('straights');
     const manualEdits=[...(document.manualEdits||[]),...changed.map(field=>({field,kind:'manual',source:'Пользовательское уточнение',at:new Date().toISOString()}))];
     return {...document,material,prepared,summary:{flatLength:prepared.blank.length,flatWidth:prepared.blank.width,
       flatArea:prepared.blank.netArea,bendCount:bends.length,cutoutCount:prepared.blank.holes.length},
@@ -103,11 +128,11 @@
     const line=(a,b,color='#94a3b8',dash=false)=>parts.push('<line x1="'+n(a[0])+'" y1="'+n(a[1])+'" x2="'+n(b[0])+'" y2="'+n(b[1])+'" stroke="'+color+'" stroke-width="1"'+(dash?' stroke-dasharray="3 3"':'')+'/>');
     const plus=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k],mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const occupied=[],body=pts.map(screen).concat(p.zones.filter(z=>z.kind==='straight').flatMap(z=>Array.from({length:25},(_,i)=>at(z.start+(z.end-z.start)*i/24))));
-    function label(value,anchor,preferred,color,attr){
-      const bw=Math.max(52,value.length*7.7+8),bh=18;
-      const clamp=q=>[Math.max(bw/2+3,Math.min(517-bw/2,q[0])),Math.max(14,Math.min(316,q[1]))];
+    function label(anchor,preferred,color,attr,fields){
+      const bw=fields.length===2?166:96,bh=34;
+      const clamp=q=>[Math.max(bw/2+3,Math.min(517-bw/2,q[0])),Math.max(bh/2+2,Math.min(318-bh/2,q[1]))];
       const candidates=[clamp(preferred)];
-      for(let y=14;y<=316;y+=21)for(let x=bw/2+4;x<=516-bw/2;x+=19)candidates.push([x,y]);
+      for(let y=bh/2+2;y<=318-bh/2;y+=22)for(let x=bw/2+4;x<=516-bw/2;x+=19)candidates.push([x,y]);
       const distance=q=>Math.hypot(q[0]-preferred[0],q[1]-preferred[1]);
       candidates.sort((a,b)=>distance(a)-distance(b));
       const free=q=>!occupied.some(r=>Math.abs(r.x-q[0])<(r.w+bw)/2+4&&Math.abs(r.y-q[1])<bh+3);
@@ -116,7 +141,7 @@
       if(!q)return;
       if(Math.hypot(q[0]-anchor[0],q[1]-anchor[1])>20)line(anchor,q,color,true);
       occupied.push({x:q[0],y:q[1],w:bw});
-      parts.push('<text '+attr+' x="'+n(q[0])+'" y="'+n(q[1])+'" text-anchor="middle" dominant-baseline="middle" font-size="14" fill="'+color+'" stroke="#0f172a" stroke-width="3" paint-order="stroke">'+value+'</text>');
+      parts.push('<foreignObject '+attr+' x="'+n(q[0]-bw/2)+'" y="'+n(q[1]-bh/2)+'" width="'+bw+'" height="'+bh+'"><div xmlns="http://www.w3.org/1999/xhtml" class="cad-imported-dims"><span>'+fields[0].prefix+'</span>'+fields.map(f=>'<input class="cad-dimension'+(f.kind==='length'?'':' cad-angle')+'" data-cad-dim="'+f.kind+'" data-index="'+f.index+'" type="text" inputmode="decimal" aria-label="'+f.title+'" value="'+n(f.val).replace('.',',')+'"/>').join(fields.length===2?'<span>° R</span>':'')+'</div></foreignObject>');
     }
     for(const z of p.zones.filter(z=>z.kind==='straight')){
       const a=at(z.start),b=at(z.end),m=mid(a,b),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -129,13 +154,13 @@
       line(aa,plus(plus(aa,u,tick),v,2.4));line(aa,plus(plus(aa,u,tick),v,-2.4));
       line(bb,plus(plus(bb,u,-tick),v,2.4));line(bb,plus(plus(bb,u,-tick),v,-2.4));
       const c=mid(aa,bb);
-      label(('АБВГДЕЖЗИКЛМН'[z.i]||String(z.i+1))+' '+n(z.end-z.start),c,plus(c,v,13),'#e2e8f0','data-section-straight="'+z.i+'"');
+      label(c,plus(c,v,19),'#e2e8f0','data-section-straight="'+z.i+'"',[{kind:'length',index:z.i,val:z.end-z.start,prefix:'АБВГДЕЖЗИКЛМН'[z.i],title:'Длина прямого участка '+(z.i+1)+' мм'}]);
     }
     for(const z of p.zones.filter(z=>z.kind==='bend')){
       const a=at((z.start+z.end)/2),b=at(z.start),c=at(z.end),m=mid(b,c),d=[a[0]-m[0],a[1]-m[1]],l=Math.hypot(...d);
       const v=l>1e-8?d.map(x=>x/l):[0,-1];
       parts.push('<circle cx="'+n(a[0])+'" cy="'+n(a[1])+'" r="3" fill="#fbbf24"/>');
-      label((z.i+1)+': '+n(z.alpha*180/Math.PI).replace(/\.00$/,'')+'° R'+n(z.r),a,plus(a,v,34),'#fbbf24','data-section-bend="'+z.i+'"');
+      label(a,plus(a,v,38),'#fbbf24','data-section-bend="'+z.i+'"',[{kind:'angle',index:z.i,val:z.alpha*180/Math.PI,prefix:(z.i+1)+':',title:'Угол гиба '+(z.i+1)},{kind:'radius',index:z.i,val:z.r,title:'Радиус гиба '+(z.i+1)+' мм'}]);
     }
     parts.push('<text x="260" y="338" text-anchor="middle" fill="#cbd5e1" font-size="13">Сечение '+n(w)+' × '+n(h)+' мм · t='+p.t+' мм</text><text x="260" y="353" text-anchor="middle" fill="#94a3b8" font-size="12">Прямые участки от касательной до касательной</text></svg>');
     return parts.join('');

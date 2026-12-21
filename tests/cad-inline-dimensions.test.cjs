@@ -62,8 +62,9 @@ const imported=RT.projectGeometry(doc);
 const section=a.renderSection2D(imported);
 assert.equal((section.match(/data-section-straight=/g)||[]).length,5);
 assert.equal((section.match(/data-section-bend=/g)||[]).length,4);
-assert.match(section,/А 7.14/);
-assert.match(section,/1: 90° R1.50/);
+assert.match(section,/data-cad-dim="length" data-index="0"[^>]*value="7,14"/);
+assert.match(section,/data-cad-dim="angle" data-index="0"[^>]*value="90,00"/);
+assert.match(section,/data-cad-dim="radius" data-index="0"[^>]*value="1,50"/);
 for(const edge of ['left','right'])for(const mode of ['edge','chain','both']){
  a.state.flatMarkEdge=edge;a.state.flatMarkMode=mode;
  const svg=a.renderFlatSvg(imported),table=a.renderFlatValues(imported);
@@ -80,3 +81,24 @@ for(const edge of ['left','right'])for(const mode of ['edge','chain','both']){
  assert.match(svg,edge==='left'?/8.70/:/18.60/);
 }
 console.log('PASS: imported section dimensions and both flat marking modes from either edge; retains four cutouts');
+
+RT.syncProject(a.state,doc);a.sketchSync();
+assert(a.editCadDimension('length',2,'45,00'));
+let changed=a.computeCurrentProject();
+assert.equal(changed.kind,'drawing');
+assert(Math.abs(changed.prepared.plan.zones.filter(z=>z.kind==='straight')[2].end-changed.prepared.plan.zones.filter(z=>z.kind==='straight')[2].start-45)<1e-8);
+assert.equal(changed.prepared.blank.holes.length,4);
+const span=r=>Math.max(...r.map(p=>p.u))-Math.min(...r.map(p=>p.u));
+changed.prepared.blank.holes.forEach((h,i)=>assert(Math.abs(span(h)-span(prepared.blank.holes[i]))<1e-8));
+assert(a.editCadDimension('angle',1,'95'));
+assert(a.editCadDimension('radius',1,'2,1'));
+changed=a.computeCurrentProject();
+assert.equal(changed.prepared.plan.zones.filter(z=>z.kind==='bend')[1].r,2.1);
+assert.equal(changed.prepared.blank.holes.length,4);
+assert.equal(a.sketchEditor.history.length,3);
+const snapshot=JSON.stringify(a.state.sheetCadDocument);
+assert(!a.editCadDimension('length',0,'0,1'));
+assert.equal(JSON.stringify(a.state.sheetCadDocument),snapshot);
+assert(!a.editCadDimension('angle',0,'180'));
+assert.equal(JSON.stringify(a.state.sheetCadDocument),snapshot);
+console.log('PASS: imported lengths, angles, radii, undo snapshots and protected cutouts');

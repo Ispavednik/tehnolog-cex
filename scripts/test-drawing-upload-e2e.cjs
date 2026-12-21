@@ -154,6 +154,25 @@ function candidate(hash){
  assert.match(await p.locator('#flat-preview').textContent(),/Цепь/);
  assert.equal(await p.locator('#flat-preview path[fill-rule="evenodd"]').count(),1);
 
+ // Actual editable fields on the imported section, not just text labels.
+ const dim=(kind,i)=>p.locator('#section-preview [data-cad-dim="'+kind+'"][data-index="'+i+'"]');
+ const savedGeometry=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared,wk);
+ const beforeEdit=await savedGeometry();
+ await dim('length',2).fill('45,00');await dim('length',2).press('Enter');
+ await p.waitForFunction(k=>{const z=JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.plan.zones.filter(z=>z.kind==='straight')[2];return Math.abs(z.end-z.start-45)<1e-8;},wk);
+ let edited=await savedGeometry();
+ assert(edited.blank.length>beforeEdit.blank.length);assert.equal(edited.blank.holes.length,4);
+ const span=r=>Math.max(...r.map(q=>q.u))-Math.min(...r.map(q=>q.u));
+ edited.blank.holes.forEach((h,i)=>assert(Math.abs(span(h)-span(beforeEdit.blank.holes[i]))<1e-8));
+ await dim('angle',1).fill('95');await dim('angle',1).press('Enter');
+ await p.waitForFunction(k=>Math.abs(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.plan.zones.filter(z=>z.kind==='bend')[1].alpha*180/Math.PI-95)<1e-8,wk);
+ await dim('radius',1).fill('2,1');await dim('radius',1).press('Enter');
+ await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.plan.zones.filter(z=>z.kind==='bend')[1].r===2.1,wk);
+ await p.locator('#sketch-undo').click();
+ await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.plan.zones.filter(z=>z.kind==='bend')[1].r===1.5,wk);
+ assert.equal((await savedGeometry()).blank.holes.length,4);
+ await p.locator('#sketch-undo').click();await p.locator('#sketch-undo').click();
+ await p.waitForFunction(k=>Math.abs(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.blank.length-108.3)<1e-8,wk);
  await p.evaluate(()=>{const s=document.getElementById('acc-sheet');s.hidden=false;});
  await p.locator('#thickness').fill('1.6');await p.locator('#thickness').press('Tab');
  await p.waitForFunction(()=>document.getElementById('cad-params-meta').textContent.includes('t=1.60'));

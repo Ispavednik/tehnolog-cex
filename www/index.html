@@ -425,6 +425,7 @@
     .controls-3d .hint-3d{grid-column:1/-1}
     .cad-dimension{width:100%;height:100%;box-sizing:border-box;border:1px solid #4b9cb6;border-radius:5px;background:#202b39;color:#f1f6ff;font:600 14px var(--mono);text-align:center;padding:0 2px;outline:none}
     .cad-dimension:focus{border-color:#67e8f9;box-shadow:inset 0 0 0 1px #67e8f9}
+    .cad-imported-dims{display:flex;align-items:center;gap:3px;height:100%;font:600 13px var(--mono);color:#e2e8f0}.cad-imported-dims input{flex:1;min-width:0;height:100%}.cad-imported-dims span{flex:none}
     .cad-angle{color:#fcd34d;border-color:#8d713d;font-size:12px}
     #cad-dim-mode{display:flex;justify-content:center;padding:5px;gap:4px}
     #flat-preview{max-width:100%;min-width:0;overflow:hidden}
@@ -674,7 +675,7 @@
               <div id="segments-container" class="form-grid"></div>
               <div id="drawing-bend-parameters" hidden>
                 <div id="drawing-bend-rows" class="form-grid"></div>
-                <button type="button" class="btn btn-primary" id="drawing-bend-apply" style="margin-top:8px;width:100%">Применить размеры гибов</button>
+                <button type="button" class="btn btn-primary" id="drawing-bend-apply" style="margin-top:8px;width:100%">Применить размеры детали</button>
               </div><div id="sketch-convert" hidden style="display:grid;gap:6px;margin-top:6px"></div>
 
               <details id="face-features" hidden style="margin-top:8px">
@@ -3644,6 +3645,19 @@
       }
       function editCadDimension(kind,index,raw){
         const fp=computeCurrentProject(),str=String(raw).trim().replace(',','.'),value=Number(str);
+        if(fp.kind==='drawing'&&fp.valid){
+          if(!str||!Number.isInteger(index)||index<0||!Number.isFinite(value)||value<=0||value>100000){showToast('Введите положительный размер');return false;}
+          const zones=fp.prepared.plan.zones,straight=zones.filter(z=>z.kind==='straight'),bends=zones.filter(z=>z.kind==='bend');
+          if(kind==='length'&&index<straight.length){
+            const lengths=straight.map(z=>z.end-z.start);
+            if(value===Number(lengths[index].toFixed(2)))return true;
+            lengths[index]=value;return updateDrawingParameters({straights:lengths},true);
+          }
+          if(!['angle','radius'].includes(kind)||index>=bends.length||kind==='angle'&&value>=180){showToast('Проверьте угол или радиус');return false;}
+          const old=kind==='angle'?bends[index].alpha*180/Math.PI:bends[index].r;
+          if(value===Number(old.toFixed(2)))return true;
+          return updateDrawingParameters({bends:bends.map((z,i)=>i===index?{[kind]:value}:null)},true);
+        }
         if(fp.kind!=='linear'||!fp.valid||!str||!Number.isInteger(index)||index<0||!Number.isFinite(value))return false;
         if(kind==='length'&&(index>=fp.geom.straightPaths.length||value<=0||value>100000))return false;
         if(kind==='angle'&&(index>=fp.angles.length||value<0||value>=180))return false;
@@ -3727,7 +3741,7 @@
         document.querySelectorAll('[data-sketch-tool]').forEach(b=>{const active=b.dataset.sketchTool===ed.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
         document.getElementById('sketch-undo').disabled=!ed.history.length;
         document.getElementById('sketch-close').hidden=!(ed.tool==='line'&&ed.points.length>=3);
-        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':fp.kind==='linear'?(state.profile==='CUSTOM'?'Размеры и углы · перетащите точки формы':'Нажмите на размер или угол для изменения'):fp.kind==='drawing'?'Размеры прямых участков по касательным · параметры ниже':'Размеры и элементы — в параметрах ниже';
+        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':fp.kind==='linear'?(state.profile==='CUSTOM'?'Размеры и углы · перетащите точки формы':'Нажмите на размер или угол для изменения'):fp.kind==='drawing'?'Нажмите на длину, угол или R · длины по касательным':'Размеры и элементы — в параметрах ниже';
       }
 
       let faceEditIndex=-1,faceEditorOwner=null,faceEditorProfile=null,faceEditorItems=null;
@@ -3815,7 +3829,7 @@
         document.getElementById('sketch-undo').addEventListener('click',()=>{
           sketchSync();const ed=sketchEditor,prev=ed.history.pop();if(!prev)return;
           Object.assign(state,JSON.parse(prev.snapshot));if(state.sheetCadDocument)window.SlesarDrawingCadRuntime?.syncProject(state,state.sheetCadDocument);Object.assign(ed,{tool:prev.tool,points:prev.points,anchor:prev.anchor,hover:null,started:prev.started,key:sketchGeometryKey()});
-          stopMachinePlayback();trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));syncInputsFromState();renderAll();
+          stopMachinePlayback();trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));syncInputsFromState();renderAll();persistWorkspace(true);
         });
         document.getElementById('sketch-clear').addEventListener('click',()=>{
           sketchSync();if(!window.confirm('Очистить геометрию? Материал, K-фактор и фото чертежа останутся.'))return;
@@ -3862,7 +3876,7 @@
           addSketchPoint(to);
         });
         wrap.addEventListener('pointercancel',()=>{drag=null;sketchEditor.hover=null;renderAll();});
-        wrap.addEventListener('change',e=>{const kind=e.target.dataset?.cadDim;if(!kind)return;const index=Number(e.target.dataset.index),value=e.target.value;deferUiWrites(()=>{if(!editCadDimension(kind,index,value)){showToast('Проверьте размер или угол');renderAll();}});});
+        wrap.addEventListener('change',e=>{const kind=e.target.dataset?.cadDim;if(!kind)return;const index=Number(e.target.dataset.index),value=e.target.value;deferUiWrites(()=>{if(!editCadDimension(kind,index,value)){if(!currentDrawingGeometry())showToast('Проверьте размер или угол');renderAll();}});});
         wrap.addEventListener('keydown',e=>{if(e.target.dataset?.cadDim&&e.key==='Enter'){e.preventDefault();e.target.blur();}});
         wrap.addEventListener('click',e=>{if(sketchEditor.tool!=='select'||e.target.dataset?.cadDim)return;const mark=e.target.closest('[data-bend-index]');if(mark){state.activeBend=Number(mark.dataset.bendIndex);renderAll();}});
         const convert=document.getElementById('sketch-convert');
@@ -3899,7 +3913,7 @@
         if(drawing){
           segWrap.hidden=true;customWrap.hidden=true;dimWrap.hidden=true;convert.hidden=true;
           const zones=drawing.prepared.plan.zones.filter(z=>z.kind==='bend');
-          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Прямые участки (по касательным): '+drawing.prepared.plan.zones.filter(z=>z.kind==='straight').map(z=>fmt(z.end-z.start)).join(' · ')+' мм</div>'+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('');
+          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Прямые участки (по касательным), мм</div>'+drawing.prepared.plan.zones.filter(z=>z.kind==='straight').map(z=>'<label>'+('АБВГДЕЖЗИКЛМН'[z.i]||z.i+1)+'<input class="input-plain" type="number" min=".01" step=".01" data-cad-edit-length="'+z.i+'" value="'+fmt(z.end-z.start)+'"></label>').join('')+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('');
           return;
         }
         convert.hidden=!state.sketchPrimitive;
@@ -4411,15 +4425,18 @@
         syncInputsFromState();renderAll();persistWorkspace();
         requestAnimationFrame(()=>document.querySelector('.cad-primary').scrollIntoView({block:'start',behavior:'auto'}));
       }
-      function updateDrawingParameters(edits){
+      function updateDrawingParameters(edits,recordUndo=false){
         const original=state.sheetCadDocument,previous={...state};
+        let history=null;
         try{
           const revised=window.SlesarDrawingCadRuntime.reviseDocument({document:original,edits});
+          if(recordUndo){sketchSync();history=sketchEditor.history.slice();rememberSketch();}
           window.SlesarDrawingCadRuntime.syncProject(state,revised);
-          trajectoryResult=null;machineResult=null;
+          if(recordUndo)sketchEditor.key=sketchGeometryKey();
+          trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;
           if(!persistWorkspace(true))throw Error('Не удалось сохранить изменения');
           syncInputsFromState();renderAll();return true;
-        }catch(err){Object.assign(state,previous);syncInputsFromState();renderAll();showToast(err.message||'Не удалось изменить деталь');return false;}
+        }catch(err){Object.assign(state,previous);if(history){sketchEditor.history=history;sketchEditor.key=sketchGeometryKey();}syncInputsFromState();renderAll();showToast(err.message||'Не удалось изменить деталь');return false;}
       }
 
       /* ================= 12. EVENTS & SAFE INIT ================= */
@@ -5062,7 +5079,8 @@
           const fp=currentDrawingGeometry();if(!fp)return;
           const zones=fp.prepared.plan.zones.filter(z=>z.kind==='bend'),read=(key,i)=>Number(document.querySelector('[data-cad-edit-'+key+'="'+i+'"]').value);
           const bends=zones.map((z,i)=>({radius:read('radius',i),angle:read('angle',i),dir:read('dir',i)})),k=zones.map((z,i)=>read('k',i));
-          if(updateDrawingParameters({bends,k}))showToast('Параметры детали пересчитаны');
+          const straights=fp.prepared.plan.zones.filter(z=>z.kind==='straight').map(z=>{const val=read('length',z.i),old=z.end-z.start;return val===Number(old.toFixed(2))?old:val;});
+          if(updateDrawingParameters({bends,k,straights},true))showToast('Параметры детали пересчитаны');
         });
         document.getElementById('ai-undo-btn').addEventListener('click', function () {
           if (!state.undoSnapshot) return;
