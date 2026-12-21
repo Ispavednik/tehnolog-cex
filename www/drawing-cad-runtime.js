@@ -96,9 +96,49 @@
     const us=p.zones.flatMap(z=>Array.from({length:z.kind==='bend'?25:2},(_,i)=>z.start+(z.end-z.start)*i/(z.kind==='bend'?24:1)));
     const pts=us.map(u=>map(u,0,p.t/2)).concat(us.slice().reverse().map(u=>map(u,0,-p.t/2)));
     const xs=pts.map(v=>v[0]),ys=pts.map(v=>v[2]),loX=Math.min(...xs),loY=Math.min(...ys),w=Math.max(...xs)-loX,h=Math.max(...ys)-loY;
-    const scale=Math.min(420/Math.max(1,w),235/Math.max(1,h)),ox=(520-w*scale)/2,oy=(290-h*scale)/2;
-    const path=pts.map(v=>(ox+(v[0]-loX)*scale).toFixed(3)+','+(oy+(v[2]-loY)*scale).toFixed(3)).join(' ');
-    return '<svg viewBox="0 0 520 320" xmlns="http://www.w3.org/2000/svg"><polygon points="'+path+'" fill="#274353" stroke="#38bdf8" stroke-width="1.5"/><text x="260" y="307" text-anchor="middle" fill="#cbd5e1" font-size="12">Сечение '+w.toFixed(2)+' × '+h.toFixed(2)+' мм · t='+p.t+' мм</text></svg>';
+    const scale=Math.min(390/Math.max(1,w),200/Math.max(1,h)),ox=(520-w*scale)/2,oy=(318-h*scale)/2;
+    const screen=v=>[ox+(v[0]-loX)*scale,oy+(v[2]-loY)*scale],at=u=>screen(map(u,0));
+    const n=v=>v.toFixed(2),path=pts.map(v=>screen(v).map(n).join(',')).join(' ');
+    const parts=['<svg viewBox="0 0 520 360" xmlns="http://www.w3.org/2000/svg"><polygon points="'+path+'" fill="#274353" stroke="#38bdf8" stroke-width="1.5"/>'];
+    const line=(a,b,color='#94a3b8',dash=false)=>parts.push('<line x1="'+n(a[0])+'" y1="'+n(a[1])+'" x2="'+n(b[0])+'" y2="'+n(b[1])+'" stroke="'+color+'" stroke-width="1"'+(dash?' stroke-dasharray="3 3"':'')+'/>');
+    const plus=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k],mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const occupied=[],body=pts.map(screen).concat(p.zones.filter(z=>z.kind==='straight').flatMap(z=>Array.from({length:25},(_,i)=>at(z.start+(z.end-z.start)*i/24))));
+    function label(value,anchor,preferred,color,attr){
+      const bw=Math.max(52,value.length*7.7+8),bh=18;
+      const clamp=q=>[Math.max(bw/2+3,Math.min(517-bw/2,q[0])),Math.max(14,Math.min(316,q[1]))];
+      const candidates=[clamp(preferred)];
+      for(let y=14;y<=316;y+=21)for(let x=bw/2+4;x<=516-bw/2;x+=19)candidates.push([x,y]);
+      const distance=q=>Math.hypot(q[0]-preferred[0],q[1]-preferred[1]);
+      candidates.sort((a,b)=>distance(a)-distance(b));
+      const free=q=>!occupied.some(r=>Math.abs(r.x-q[0])<(r.w+bw)/2+4&&Math.abs(r.y-q[1])<bh+3);
+      const clear=q=>!body.some(b=>Math.abs(b[0]-q[0])<bw/2+3&&Math.abs(b[1]-q[1])<bh/2+3);
+      const q=candidates.find(v=>free(v)&&clear(v))||candidates.find(free);
+      if(!q)return;
+      if(Math.hypot(q[0]-anchor[0],q[1]-anchor[1])>20)line(anchor,q,color,true);
+      occupied.push({x:q[0],y:q[1],w:bw});
+      parts.push('<text '+attr+' x="'+n(q[0])+'" y="'+n(q[1])+'" text-anchor="middle" dominant-baseline="middle" font-size="14" fill="'+color+'" stroke="#0f172a" stroke-width="3" paint-order="stroke">'+value+'</text>');
+    }
+    for(const z of p.zones.filter(z=>z.kind==='straight')){
+      const a=at(z.start),b=at(z.end),m=mid(a,b),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const u=[(b[0]-a[0])/len,(b[1]-a[1])/len],v=[-u[1],u[0]];
+      const dot=(m[0]-260)*v[0]+(m[1]-159)*v[1];
+      if(dot<0){v[0]*=-1;v[1]*=-1;}
+      const offset=p.t*scale/2+15,aa=plus(a,v,offset),bb=plus(b,v,offset);
+      line(a,plus(aa,v,4));line(b,plus(bb,v,4));line(aa,bb);
+      const tick=Math.min(5,len/3);
+      line(aa,plus(plus(aa,u,tick),v,2.4));line(aa,plus(plus(aa,u,tick),v,-2.4));
+      line(bb,plus(plus(bb,u,-tick),v,2.4));line(bb,plus(plus(bb,u,-tick),v,-2.4));
+      const c=mid(aa,bb);
+      label(('АБВГДЕЖЗИКЛМН'[z.i]||String(z.i+1))+' '+n(z.end-z.start),c,plus(c,v,13),'#e2e8f0','data-section-straight="'+z.i+'"');
+    }
+    for(const z of p.zones.filter(z=>z.kind==='bend')){
+      const a=at((z.start+z.end)/2),b=at(z.start),c=at(z.end),m=mid(b,c),d=[a[0]-m[0],a[1]-m[1]],l=Math.hypot(...d);
+      const v=l>1e-8?d.map(x=>x/l):[0,-1];
+      parts.push('<circle cx="'+n(a[0])+'" cy="'+n(a[1])+'" r="3" fill="#fbbf24"/>');
+      label((z.i+1)+': '+n(z.alpha*180/Math.PI).replace(/\.00$/,'')+'° R'+n(z.r),a,plus(a,v,34),'#fbbf24','data-section-bend="'+z.i+'"');
+    }
+    parts.push('<text x="260" y="338" text-anchor="middle" fill="#cbd5e1" font-size="13">Сечение '+n(w)+' × '+n(h)+' мм · t='+p.t+' мм</text><text x="260" y="353" text-anchor="middle" fill="#94a3b8" font-size="12">Прямые участки от касательной до касательной</text></svg>');
+    return parts.join('');
   }
   function flatSvg(prepared){
     const b=prepared.blank,minV=Math.min(...b.outer.map(p=>p.v)),s=Math.min(440/Math.max(1,b.length),145/Math.max(1,b.width)),ox=(520-b.length*s)/2,oy=(210-b.width*s)/2;

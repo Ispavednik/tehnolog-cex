@@ -2411,11 +2411,6 @@
         return flatFeatureMarks(fp).map((f,i)=>(i+1)+'. '+(f.kind==='hole'?'Ø'+fmt(f.d):'Паз '+fmt(f.length)+'×'+fmt(f.d)+' '+(Number.isFinite(f.rotation)?fmt(f.rotation,1)+'°':f.axis.toUpperCase()))+' · X '+fmt(f.x)+' Y '+fmt(f.y)).join('; ');
       }
       function renderFlatValues(fp) {
-        if(fp.kind==='drawing'){
-          const reverse=state.flatMarkEdge==='right',lines=reverse?fp.bendLines.slice().reverse():fp.bendLines;
-          let prev=0;const markers=lines.map((u,i)=>{const d=reverse?fp.flatLength-u:u,delta=d-prev;prev=d;return '<div>Гиб '+(reverse?lines.length-i:i+1)+' · '+(state.flatMarkMode!=='chain'?'от края '+fmt(d)+' мм ':'')+(state.flatMarkMode!=='edge'?'· цепочка '+fmt(delta)+' мм':'')+'</div>';});
-          return '<div class="muted">Вырезов: '+fp.prepared.blank.holes.length+' · площадь '+fmt(fp.netArea)+' мм²</div>'+markers.join('');
-        }
         if(fp.kind==='panel'&&fp.valid){
           const edge=state.flatMarkMode!=='chain',chain=state.flatMarkMode!=='edge';
           return '<div class="muted">Площадь '+fmt(fp.netArea)+' мм²'+(edge?' · оси гибов от рамки X/Y: '+fp.axes.map((a,i)=>(i+1)+' (ребро '+fp.flanges[i].edge+'): '+a.map(p=>fmt(p.x)+' / '+fmt(p.y)).join(' → ')).join('; '):'')+(chain?' · Цепочка по каждой полке от свободного края до оси и касательной основания: '+fp.flanges.map(f=>'ребро '+f.edge+': '+fmt(f.straight+f.ba/2)+' + '+fmt(f.ba/2)+' мм').join('; '):'')+(flatFeatureMarks(fp).length?' · Вырезы X/Y: '+escapeHtml(flatFeatureText(fp)):'')+'</div>';
@@ -2423,11 +2418,11 @@
         if(fp.kind==='plate'&&fp.valid!==false)return '<div class="muted">Без гибов · чистая площадь '+fmt(fp.face.netArea)+' мм² · отверстий/пазов '+fp.face.features.length+(fp.face.features.length?' · Координаты от края листа: '+escapeHtml(flatFeatureText(fp)):'')+' · периметр '+fmt(fp.face.outline.perimeter)+' мм'+(fp.face.outline.kind==='polygon'?' · Вершины от рамки: '+escapeHtml(plateVertexText(fp.face.outline)):'')+'</div>';
         if(fp.kind==='box'&&fp.valid!==false){const [n,p,l,r]=fp.cuts,X=fp.flatLength,Y=fp.flatY;return '<div class="muted" style="font-size:12px;padding:6px;">Разметка от края: X '+fmt(l)+' / '+fmt(X-r)+'; Y '+fmt(n)+' / '+fmt(Y-p)+' мм. Цепочка X: '+fmt(l)+' + '+fmt(X-l-r)+' + '+fmt(r)+'; Y: '+fmt(n)+' + '+fmt(Y-n-p)+' + '+fmt(p)+' мм.'+(flatFeatureMarks(fp).length?' · Вырезы от края листа: '+escapeHtml(flatFeatureText(fp)):'')+'</div>';}
 
-        if (fp.kind!=='linear' || fp.valid===false) return '';
+        if (!['linear','drawing'].includes(fp.kind) || fp.valid===false) return '';
         const marks=flatMarkData(fp,state.flatMarkEdge), mode=state.flatMarkMode;
         const edge=mode!=='chain', chain=mode!=='edge';
         const cell=(v)=>'<td style="padding:4px 6px;text-align:right;">'+v+'</td>';
-        return '<div class="muted" style="font-size:12px;margin-bottom:4px;">Размеры в мм · база '+(state.flatMarkEdge==='right'?'справа':'слева')+' · ось гиба = середина зоны гиба</div>'+(flatFeatureMarks(fp).length?'<div class="muted">Вырезы от левого края X/Y: '+escapeHtml(flatFeatureText(fp))+'</div>':'')+
+        return '<div class="muted" style="font-size:12px;margin-bottom:4px;">Размеры в мм · база '+(state.flatMarkEdge==='right'?'справа':'слева')+' · ось гиба = середина зоны гиба</div>'+(fp.kind==='drawing'?'<div class="muted">Вырезов: '+fp.prepared.blank.holes.length+' · площадь '+fmt(fp.netArea)+' мм²</div>':'')+(flatFeatureMarks(fp).length?'<div class="muted">Вырезы от левого края X/Y: '+escapeHtml(flatFeatureText(fp))+'</div>':'')+
           '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:4px 6px;">Точка</th>'+(edge?'<th style="text-align:right;">От края</th>':'')+(chain?'<th style="text-align:right;">Цепочка</th>':'')+'</tr></thead><tbody>'+
           marks.map(v=>'<tr style="border-top:1px solid #334155;"><td style="padding:4px 6px;">'+(v.number?'Гиб '+v.number+' '+(v.dir>=0?'↻':'↺')+' '+fmt(v.angle,0)+'°':'Конец заготовки')+'</td>'+(edge?cell(fmt(v.distance)):'')+(chain?cell(fmt(v.chain)):'')+'</tr>').join('')+'</tbody></table>';
       }
@@ -2464,7 +2459,6 @@
 
       }
       function renderFlatSvg(fp) {
-        if(fp.kind==='drawing')return window.SlesarDrawingCadRuntime.flatSvg(fp.prepared);
         if(fp.kind==='empty')return '<svg viewBox="0 0 320 42" xmlns="http://www.w3.org/2000/svg"><rect x="12" y="7" width="296" height="28" fill="#17313e" stroke="#507686" stroke-dasharray="4 4"/></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         if(fp.kind==='box')return renderBoxFlat(fp);
@@ -2472,20 +2466,22 @@
         if(fp.kind==='plate')return renderPlanarBlueprint(fp);
         if(fp.kind==='cone')return renderConeFlat(fp);
         if(fp.kind==='cyl')return renderCylinderFlat(fp);
-        if (fp.kind !== 'linear') {
+        if (!['linear','drawing'].includes(fp.kind)) {
           return '<svg viewBox="0 0 560 76" xmlns="http://www.w3.org/2000/svg"><rect x="24" y="18" width="512" height="34" rx="5" fill="rgba(56,189,248,.14)" stroke="#38bdf8" stroke-width="1.6"/><text x="280" y="40" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12.5" fill="#e2e8f0">' + escapeHtml(fp.breakdown) + '</text></svg>';
         }
         const mode=state.flatMarkMode, reverse=state.flatMarkEdge==='right';
         const marks=flatMarkData(fp,state.flatMarkEdge);
-        const vbW=640, x0=62, w=vbW-128, total=fp.flatLength, yBar=42;
-        const hBar=Math.max(30,Math.min(100,w*state.partWidth/total));
+        const drawing=fp.kind==='drawing',vbW=640,total=fp.flatLength,yBar=42;
+        const width=drawing?fp.flatY:state.partWidth;
+        const w=drawing?Math.min(vbW-128,145*total/width):vbW-128,x0=(vbW-w)/2;
+        const hBar=drawing?w*width/total:Math.max(30,Math.min(100,w*width/total));
         const bottom=yBar+hBar, chain=mode!=='edge', edge=mode!=='chain';
         const yChain=bottom+28, yEdge=bottom+(chain?94:26), yTotal=(edge?yEdge+(marks.length-1)*25:bottom+(chain?99:26))+28;
         const parts=['<svg viewBox="0 0 '+vbW+' '+(yTotal+18)+'" xmlns="http://www.w3.org/2000/svg">'];
         const sx=v=>x0+w*v/total;
         const n=v=>Number(v).toFixed(2);
         const line=(x,y,x2,y2,color='#94a3b8',dash='')=>parts.push('<line x1="'+n(x)+'" y1="'+n(y)+'" x2="'+n(x2)+'" y2="'+n(y2)+'" stroke="'+color+'" stroke-width="1" '+(dash?'stroke-dasharray="'+dash+'"':'')+'/>');
-        const label=(x,y,txt,color='#e2e8f0')=>parts.push('<text x="'+n(x)+'" y="'+n(y)+'" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11.5" fill="'+color+'" stroke="#0f172a" stroke-width="3" paint-order="stroke">'+escapeHtml(txt)+'</text>');
+        const label=(x,y,txt,color='#e2e8f0')=>parts.push('<text x="'+n(x)+'" y="'+n(y)+'" text-anchor="middle" font-family="ui-monospace,monospace" font-size="'+(drawing?15:11.5)+'" fill="'+color+'" stroke="#0f172a" stroke-width="3" paint-order="stroke">'+escapeHtml(txt)+'</text>');
         const dimension=(x1,x2,y,val,color='#cbd5e1',labelY=y-5)=>{
           const l=Math.min(x1,x2),r=Math.max(x1,x2),h=Math.min(5,(r-l)/3);
           line(x1,bottom+2,x1,y+4,color);line(x2,bottom+2,x2,y+4,color);line(l,y,r,y,color);
@@ -2493,6 +2489,17 @@
           line(r,y,r-h,y-2.5,color);line(r,y,r-h,y+2.5,color);
           label((l+r)/2,labelY,fmt(val),color);
         };
+        if(drawing){
+          const blank=fp.prepared.blank,minV=Math.min(...blank.outer.map(p=>p.v));
+          const sy=v=>yBar+(v-minV)*w/total;
+          const ring=ps=>ps.map((p,i)=>(i?'L':'M')+n(sx(p.u))+' '+n(sy(p.v))).join(' ')+'Z';
+          parts.push('<path d="'+[blank.outer,...blank.holes].map(ring).join(' ')+'" fill-rule="evenodd" fill="#274353" stroke="#38bdf8" stroke-width="1.5"/>');
+          for(const z of fp.prepared.bendLines){
+            const x=sx(z.u),i=z.index,color=i===state.activeBend?'#f59e0b':'#38bdf8';
+            for(const [a,b] of z.intervals)line(x,sy(a),x,sy(b),color,'4 3');
+            label(x,19+(i%2)*12,(i+1)+(fp.dirs[i]>=0?'↻':'↺'),color);
+          }
+        }else{
         parts.push('<rect x="'+x0+'" y="'+yBar+'" width="'+w+'" height="'+hBar+'" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/>');
         let acc=0;
         for(let i=0;i<fp.tangents.length;i++){
@@ -2511,6 +2518,7 @@
         for(const f of flatFeatureMarks(fp)){
           const contour=featureContour(f).map(p=>n(sx(p.x))+','+n(yBar+p.y*hBar/state.partWidth)).join(' ');
           parts.push('<polygon data-flat-cutout="true" points="'+contour+'" fill="#101822" stroke="#7dd3fc" stroke-width="1"/>');
+        }
         }
         const base=sx(reverse?total:0);
         label(base,yBar-7,'БАЗА','#f59e0b');
@@ -2536,7 +2544,7 @@
         line(x0+w,yBar,xWidth+5,yBar);line(x0+w,bottom,xWidth+5,bottom);line(xWidth,yBar,xWidth,bottom);
         line(xWidth,yBar,xWidth-3,yBar+5);line(xWidth,yBar,xWidth+3,yBar+5);
         line(xWidth,bottom,xWidth-3,bottom-5);line(xWidth,bottom,xWidth+3,bottom-5);
-        parts.push('<text x="'+n(xWidth+12)+'" y="'+n((yBar+bottom)/2)+'" text-anchor="middle" font-size="11.5" fill="#cbd5e1" transform="rotate(-90 '+n(xWidth+12)+' '+n((yBar+bottom)/2)+')">B '+fmt(state.partWidth)+'</text>');
+        parts.push('<text x="'+n(xWidth+12)+'" y="'+n((yBar+bottom)/2)+'" text-anchor="middle" font-size="'+(drawing?15:11.5)+'" fill="#cbd5e1" transform="rotate(-90 '+n(xWidth+12)+' '+n((yBar+bottom)/2)+')">B '+fmt(width)+'</text>');
         parts.push('</svg>');
         return parts.join('');
       }
@@ -3108,7 +3116,7 @@
         prepare_export:{rules:{},empty:true,run:(_a,context)=>{context.projectDialog='export';return 'Подготовка окна проектов. Экспорт сохранённых проектов JSON запускается пользователем.';}},
         get_operation_card:{rules:{},empty:true,read:true,run:(_a,context)=>{const fp=agentMachine(),ops=context.machine?.operations||[];return bendOrderFor(fp).map((i,k)=>{const r=ops[k];return (k+1)+'. Гиб '+(i+1)+': '+fmt(machineAngle(fp,i))+'°, '+(machineDirection(fp,i)>=0?'↑':'↓')+', линия от края '+fmt(machineMark(fp,i))+' мм; '+(!r?'не проверено':r.hit?r.reason:r.unknown?'проверка неполная':'без перекрытий в отсчётах');}).join('\n')+(fp.kind==='box'?'\nКороб: гибы 1–2 по Y, 3–4 по X. Пространственная оболочка проверяется отдельно; реальная оснастка не подтверждена.':'');}},
         inspect_project:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();return (state.drawingUncertainty?'Предварительная геометрия. ':'')+'Развёртка: '+fmt(fp.flatLength)+' мм; K='+fmt(effectiveK(state),4)+' ('+(state.kMode==='auto'?'расчётный справочник':state.kCalibration?'калибровка':'ручной')+'); '+fp.tool.name+'; '+(fp.kind==='linear'?'Участки '+fp.geom.straightPaths.map(s=>fmt(s.length)).join(' / ')+' мм; гибы '+fp.angles.map((a,i)=>fmt(a,1)+'° '+(fp.dirs[i]>0?'↻':'↺')).join(', ')+'; ширина '+fmt(state.partWidth)+' мм; ':'')+(fp.breakdown||'')+(fp.flatY?' · вторая сторона '+fmt(fp.flatY)+' мм':'')+(flatFeatureMarks(fp).length?' · Вырезы от края заготовки: '+flatFeatureText(fp):'');}},
-        get_marking:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();if(fp.kind==='box'&&fp.valid!==false)return 'Короб: X '+fmt(fp.cuts[2])+' / '+fmt(fp.flatLength-fp.cuts[3])+' мм; Y '+fmt(fp.cuts[0])+' / '+fmt(fp.flatY-fp.cuts[1])+' мм. Угловые вырезы уточнить. '+flatFeatureText(fp);if(fp.kind==='panel'&&fp.valid)return 'Оси гиба X/Y от рамки: '+JSON.stringify(fp.axes)+'; вырезы: '+flatFeatureText(fp);if(fp.kind==='plate'&&fp.valid!==false)return 'Без гибов. Контур: '+plateVertexText(fp.face.outline)+'; вырезы от рамки габарита: '+flatFeatureText(fp);agentLinear();return flatMarkData(fp,state.flatMarkEdge).map(v=>(v.number?'Гиб '+v.number:'Конец')+': от края '+fmt(v.distance)+' мм, цепочка '+fmt(v.chain)+' мм').join('; ');}},
+        get_marking:{rules:{},empty:true,read:true,run:()=>{const fp=computeCurrentProject();if(fp.kind==='box'&&fp.valid!==false)return 'Короб: X '+fmt(fp.cuts[2])+' / '+fmt(fp.flatLength-fp.cuts[3])+' мм; Y '+fmt(fp.cuts[0])+' / '+fmt(fp.flatY-fp.cuts[1])+' мм. Угловые вырезы уточнить. '+flatFeatureText(fp);if(fp.kind==='panel'&&fp.valid)return 'Оси гиба X/Y от рамки: '+JSON.stringify(fp.axes)+'; вырезы: '+flatFeatureText(fp);if(fp.kind==='plate'&&fp.valid!==false)return 'Без гибов. Контур: '+plateVertexText(fp.face.outline)+'; вырезы от рамки габарита: '+flatFeatureText(fp);if(fp.kind!=='drawing')agentLinear();return flatMarkData(fp,state.flatMarkEdge).map(v=>(v.number?'Гиб '+v.number:'Конец')+': от края '+fmt(v.distance)+' мм, цепочка '+fmt(v.chain)+' мм').join('; ');}},
         scan_trajectory:{rules:{},empty:true,read:true,scan:true,run:(_a,context)=>{const fp=computeCurrentProject();agentRequire(trajectoryCapable(fp),'Требуется допустимая деталь с гибами');const r=scanTrajectory(fp,state.thickness);context.trajectory={...r,signature:collisionSignature(fp)};return trajectoryText(r);}},
         scan_machine:{rules:{},empty:true,read:true,scan:true,run:(_a,context)=>{const fp=agentMachine(),err=machineConfigError(state.machine);agentRequire(!err,err);const r=scanMachineOrder(fp,state.thickness,state.machine,bendOrderFor(fp),state.partWidth,state.machineFlips);const text=r.hit?'Операция '+(r.stage+1)+', гиб '+(r.idx+1)+': '+r.reason+' на '+Math.round(r.f*100)+'%.':r.unknown?'Проверка неполная: опора или пространственные препятствия не подтверждены.':'Перекрытия в расчётных отсчётах не найдены.';context.machine={signature:machineSignature(fp),operations:r.operations,text:text+' Проверено положений: '+r.steps+'. Не проверены усилие, ход, перенос и препятствия вне модели.'+(flatFeatureMarks(fp).length?' Влияние вырезов не проверено.':'')};return context.machine.text;}}
       };
@@ -3719,7 +3727,7 @@
         document.querySelectorAll('[data-sketch-tool]').forEach(b=>{const active=b.dataset.sketchTool===ed.tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
         document.getElementById('sketch-undo').disabled=!ed.history.length;
         document.getElementById('sketch-close').hidden=!(ed.tool==='line'&&ed.points.length>=3);
-        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':fp.kind==='linear'?(state.profile==='CUSTOM'?'Размеры и углы · перетащите точки формы':'Нажмите на размер или угол для изменения'):'Размеры и элементы — в параметрах ниже';
+        document.getElementById('sketch-status').textContent=ed.tool==='line'?'Точки ломаной · ↖ завершить · сетка 5 мм':ed.tool==='rect'?'Два противоположных угла':ed.tool==='circle'?'Центр и точка окружности':state.sketchPrimitive?'Эскиз: задайте размеры и высоту ниже':fp.kind==='empty'?'Линия или готовая форма':fp.kind==='linear'?(state.profile==='CUSTOM'?'Размеры и углы · перетащите точки формы':'Нажмите на размер или угол для изменения'):fp.kind==='drawing'?'Размеры прямых участков по касательным · параметры ниже':'Размеры и элементы — в параметрах ниже';
       }
 
       let faceEditIndex=-1,faceEditorOwner=null,faceEditorProfile=null,faceEditorItems=null;
@@ -4121,7 +4129,7 @@
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
           ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
           : fp.breakdown;
-        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : drawingMode?fp.bendLines.map(v=>fmt(v)).join(' · '):fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? (fp.panelExport?.valid?'Оси на схеме · угловые отступы учтены':'Схема короба требует проверки угловых вырезов') : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
+        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : drawingMode?flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).map(v=>fmt(state.flatMarkMode==='chain'?v.chain:v.distance)).join(' · '):fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? (fp.panelExport?.valid?'Оси на схеме · угловые отступы учтены':'Схема короба требует проверки угловых вырезов') : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
 
         const tEl = document.getElementById('tool-status');
         tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · по R/полке') : fp.tool.name;

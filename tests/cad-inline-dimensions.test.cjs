@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
 let s=html.match(/<script>([\s\S]*?)<\/script>/)[1],pos=s.lastIndexOf('})();');
-s=s.slice(0,pos)+`globalThis.test={get state(){return state},sketchPointsToItems,sketchPrimitiveFromPoints,sketchConvertPrimitive,sketchPoint,sketchEditor,bindSketchEvents,selectSketchTool,selectSketchProfile,addSketchPoint,computeCurrentProject,renderSketchEditor,renderFlatSvg,renderSection2D,restoreProject,createDefaultState,sketchSync,editCadDimension,cadNominalVertices,cadMoveVertex,guardedUiRender,deferUiWrites,updateSelectMarkup,replaceEditableMarkup,requestUiRefresh};syncInputsFromState=()=>{};renderAll=()=>{};showToast=()=>{};persistWorkspace=()=>true;`+s.slice(pos);
+s=s.slice(0,pos)+`globalThis.test={get state(){return state},sketchPointsToItems,sketchPrimitiveFromPoints,sketchConvertPrimitive,sketchPoint,sketchEditor,bindSketchEvents,selectSketchTool,selectSketchProfile,addSketchPoint,computeCurrentProject,renderSketchEditor,renderFlatSvg,renderFlatValues,flatMarkData,renderSection2D,restoreProject,createDefaultState,sketchSync,editCadDimension,cadNominalVertices,cadMoveVertex,guardedUiRender,deferUiWrites,updateSelectMarkup,replaceEditableMarkup,requestUiRefresh};syncInputsFromState=()=>{};renderAll=()=>{};showToast=()=>{};persistWorkspace=()=>true;`+s.slice(pos);
 const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,{id,handlers:{},addEventListener(n,f){this.handlers[n]=f;},classList:{toggle(){}},dataset:{},setAttribute(){},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:320,height:180};}});return elements.get(id);};
-const timers=[];const ctx={setTimeout(fn){timers.push(fn);return timers.length;},document:{readyState:'loading',addEventListener(){},getElementById:el,querySelector:el,querySelectorAll(){return[];}},window:{addEventListener(){},confirm:()=>true,TechnoDrawing:require('../www/project-drawing.js'),localStorage:{getItem(){return null;},setItem(){}}},console};
+const timers=[];const ctx={setTimeout(fn){timers.push(fn);return timers.length;},document:{readyState:'loading',addEventListener(){},getElementById:el,querySelector:el,querySelectorAll(){return[];}},window:{addEventListener(){},confirm:()=>true,TechnoDrawing:require('../www/project-drawing.js'),SlesarDrawingCadRuntime:require('../www/drawing-cad-runtime.js'),localStorage:{getItem(){return null;},setItem(){}}},console};
 vm.createContext(ctx);vm.runInContext(s,ctx);const a=ctx.test;
 const clone=x=>JSON.parse(JSON.stringify(x));
 
@@ -50,3 +50,33 @@ ctx.document.activeElement=field;
 a.replaceEditableMarkup({contains:x=>x===field,set innerHTML(value){assert(wasBlurred);}},'new');
 assert.equal(timers.length,1);timers.shift()();
 console.log('PASS: inline lengths and angles, comma decimals, manual vertex editing, validation, flat fit and UI order');
+
+// Exact dimensioned drawing, not a reconstruction of its contour from manual legs.
+const CAD=require('../cad/sheet-core.js'),RT=require('../www/drawing-cad-runtime.js');
+const centers=[8.7,30.5,74.8,89.7],total=108.3,k=.325,t=1.5,r=1.5,ba=Math.PI/2*(r+k*t);
+const straights=[centers[0]-ba/2,...centers.slice(1).map((u,i)=>u-centers[i]-ba),total-centers.at(-1)-ba/2];
+const rect=(x,y,w,h)=>[{u:x,v:y},{u:x+w,v:y},{u:x+w,v:y+h},{u:x,v:y+h}];
+const prepared=CAD.prepare({outer:rect(0,0,total,26),holes:[5,21].flatMap(v=>[4,101.3].map(u=>rect(u-1,v-1,2,2)))},{thickness:t,k,straights,bends:[-1,1,1,-1].map(dir=>({radius:r,angle:90,dir}))});
+const doc={schema:'slesar.sheet-cad-document/1',prepared,material:'steel'};
+const imported=RT.projectGeometry(doc);
+const section=a.renderSection2D(imported);
+assert.equal((section.match(/data-section-straight=/g)||[]).length,5);
+assert.equal((section.match(/data-section-bend=/g)||[]).length,4);
+assert.match(section,/А 7.14/);
+assert.match(section,/1: 90° R1.50/);
+for(const edge of ['left','right'])for(const mode of ['edge','chain','both']){
+ a.state.flatMarkEdge=edge;a.state.flatMarkMode=mode;
+ const svg=a.renderFlatSvg(imported),table=a.renderFlatValues(imported);
+ assert.match(svg,/fill-rule="evenodd"/);
+ assert.equal((svg.match(/<path d="[^"]*"/)||[])[0].split('M').length-1,5);
+ assert.match(svg,/108.30/);assert.match(table,/Конец заготовки/);
+ assert.equal(svg.includes('Цепь'),mode!=='edge');
+ assert.equal(table.includes('От края'),mode!=='chain');
+ assert.equal(table.includes('Цепочка'),mode!=='edge');
+ const marks=a.flatMarkData(imported,edge);
+ assert.equal(marks[0].number,edge==='left'?1:4);
+ assert.equal(marks[0].distance.toFixed(2),edge==='left'?'8.70':'18.60');
+ assert.equal(marks.at(-1).distance.toFixed(2),'108.30');
+ assert.match(svg,edge==='left'?/8.70/:/18.60/);
+}
+console.log('PASS: imported section dimensions and both flat marking modes from either edge; retains four cutouts');

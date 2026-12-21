@@ -140,6 +140,20 @@ function candidate(hash){
  await p.locator('[data-cadmode="2d"]').click();
  assert.match(await p.locator('#section-preview').textContent(),/Сечение/);
  assert.equal(await p.locator('#flat-preview path[fill-rule="evenodd"]').count(),1);
+ assert.equal(await p.locator('#section-preview [data-section-straight]').count(),5);
+ assert.equal(await p.locator('#section-preview [data-section-bend]').count(),4);
+ await p.locator('#flat-mark-mode').selectOption('both');
+ await p.locator('#flat-mark-edge').selectOption('left');
+ assert.match(await p.locator('#flat-preview').textContent(),/8.70/);
+ assert.match(await p.locator('#flat-mark-values').textContent(),/Конец заготовки/);
+ await p.locator('#flat-mark-edge').selectOption('right');
+ assert.match(await p.locator('#flat-preview').textContent(),/18.60/);
+ await p.locator('#flat-mark-mode').selectOption('edge');
+ assert.doesNotMatch(await p.locator('#flat-preview').textContent(),/Цепь/);
+ await p.locator('#flat-mark-mode').selectOption('chain');
+ assert.match(await p.locator('#flat-preview').textContent(),/Цепь/);
+ assert.equal(await p.locator('#flat-preview path[fill-rule="evenodd"]').count(),1);
+
  await p.evaluate(()=>{const s=document.getElementById('acc-sheet');s.hidden=false;});
  await p.locator('#thickness').fill('1.6');await p.locator('#thickness').press('Tab');
  await p.waitForFunction(()=>document.getElementById('cad-params-meta').textContent.includes('t=1.60'));
