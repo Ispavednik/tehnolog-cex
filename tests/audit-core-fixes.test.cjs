@@ -277,3 +277,54 @@ test('actual render-and-compare canvas and conservative repair selection',async(
   assert.equal(context.test.preferCadRepair(good,bad),false);
   assert.equal(context.test.preferCadRepair(bad,{...good,conflicts:[{kind:'folded_span'}]}),false);
 });
+
+test('overlap reports both 1-based IDs, 0-based indices and approximate centres and sizes',()=>{
+  const outer=[{u:0,v:0},{u:80,v:0},{u:80,v:30},{u:0,v:30}];
+  for(const u of [20,24,26])assert.throws(()=>CAD.validateBlank({outer,holes:[CAD.circle(20,15,3),CAD.circle(u,15,3)]}),e=>{
+    assert.match(e.message,/Holes overlap or touch: #2 \(index=1, u=/);
+    assert.match(e.message,/#1 \(index=0, u=20\.0, v=15\.0, size≈6\.0×6\.0 mm\)/);
+    return true;
+  });
+});
+
+test('section diagnostics name invalid fields; optional lists default safely and 40–64 holes survive the full CAD pipeline',async()=>{
+  const hash=await Bridge.hashOriginal(original);
+  const section={schema:'slesar.sheet-section/1',photoSha256:hash,material:'steel',thickness:1,width:40,
+    lengths:[{value:330,basis:'tangent'}],bends:[],holes:[]};
+  const call=async data=>Runtime.createDraft({state:{projectId:'many-holes',photoDataUrl:original,material:'steel',thickness:1},complete:async()=>JSON.stringify(data),resolveK:async()=>({k:.35,kSource:'test'})});
+  const {width,...missingWidth}=section;
+  await assert.rejects(call({...missingWidth,surprise:42}),/отсутствуют ключи: width.*лишние ключи: surprise/);
+  await assert.rejects(call({...section,material:'bad',width:0,bends:[{}]}),/material:.*width:.*lengths.length=1; требуется 2/);
+  await assert.rejects(call({...section,bends:Array(13).fill({})}),/bends.length=13/);
+  await assert.rejects(call({...section,holes:Array(65).fill({})}),/holes.length=65/);
+  await assert.rejects(call({...section,missing:null}),/missing: ожидается массив/);
+  for(const count of [40,64]){
+    const holes=Array.from({length:count},(_,i)=>({leg:0,x:10+20*(i%2),y:5+10*Math.floor(i/2),basis:'tangent',diameter:4}));
+    const draft=await call({...section,holes});
+    assert.equal(draft.summary.cutoutCount,count);
+    assert.equal(draft.prepared.blank.holes.length,count);
+    assert.deepEqual(draft.missing,[]);assert.deepEqual(draft.unsupported,[]);
+  }
+});
+
+test('short CAD continuation is tied to latest failed drawing and retry prefixes do not grow',()=>{
+  const D=require('../www/project-drawing.js');
+  const prev={role:'assistant',retryPhotoKey:D.key(original),retryPrompt:'Построй проект по чертежу. Исходная задача: Построй проект по чертежу. Исходная задача: Скоба 2 мм',retryError:'Holes overlap or touch: #2 vs #1'};
+  const state={photoDataUrl:original,aiMessages:[prev],drawingMemory:{photoKey:D.key(original),text:'cached'}};
+  for(const q of ['Продолжи','повтори!','исправь','перестрой','попробуй ещё раз.']){
+    assert.equal(D.continuationFor(state,q),prev);assert.equal(D.isBuildRequest(q,state),true);
+    assert.equal(D.requestContext(q,'chat',state),'project');assert.equal(D.plan(state,q).photo.dataUrl,original);
+  }
+  const once=D.retryBuildPrompt(prev);
+  assert.equal((once.match(/Исходная задача:/g)||[]).length,1);
+  assert.match(once,/Скоба 2 мм/);assert.match(once,/Holes overlap or touch/);
+  assert.equal(D.retryBuildPrompt({...prev,retryPrompt:once}),once);
+  assert.equal(D.continuationFor({...state,photoDataUrl:'data:image/png;base64,YQ=='},'продолжи'),null);
+  assert.equal(D.continuationFor({...state,aiMessages:[prev,{role:'assistant',text:'Другая задача'}]},'продолжи'),null);
+  assert.equal(D.continuationFor(state,'расскажи как продолжить'),null);
+  const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
+  assert.match(html,/D\.continuationFor\(state,entered\)/);
+  assert.match(html,/retryPrompt:D\.retryTask\(q\)/);
+  assert.match(html,/composer\.runPrompt\(window\.TechnoDrawing\.retryBuildPrompt\(m\)\)/);
+  assert.match(html,/Исходная задача:/);
+});

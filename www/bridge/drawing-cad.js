@@ -59,7 +59,7 @@ function makePrompt(photoSha256,evidence){
     'Write your concise step-by-step analysis FIRST (in Russian), then output ONE fenced ```json ... ``` block matching ONE of the schemas below (an optional "analysis" string field inside JSON is also permitted):\n'+
     '1) PREFERRED FOR MULTI-VIEW FOLDED DRAWINGS (no full flat pattern, constant-width strip with circular holes/slots):\n'+
     '{"schema":"slesar.sheet-section/1","photoSha256":"'+photoSha256+'","material":"steel|stainless|aluminum|unknown","thickness":1,"width":30,"lengths":[{"value":25,"basis":"outer"},{"value":48,"basis":"inner"},{"value":35,"basis":"outer"}],"bends":[{"radius":1,"angle":90,"dir":1},{"radius":1,"angle":90,"dir":1}],"foldedSpans":[35,50],"holes":[{"leg":0,"x":10,"y":12,"basis":"outer","from":"start","diameter":4},{"leg":2,"x":15,"y":10,"basis":"outer","from":"end","diameter":4}],"missing":[],"unsupported":[]}\n'+
-    'Numbers above are illustrative, NOT defaults. Trace legs from one free end to the other. Each length has {"value":N,"basis":"outer|inner|tangent"} OR {"value":N,"startBasis":"outer|inner|tangent","endBasis":"outer|inner|tangent"}. Local CAD computes setbacks — never ask user for tangent lengths. foldedSpans = [overall_along_leg0, overall_perp_to_leg0] read directly from folded drawing (number or null). For holes: leg is 0-based along chain, x across width from one consistent side edge, y along leg from its start ("from":"start", default) OR from its far/free end ("from":"end") in the specified basis; for slots add "kind":"slot","length":L,"axis":"u|v". Omit holes with ambiguous face and note in missing. Use any user-confirmed dimensions from conversation. thickness null only if truly unreadable.\n'+
+    'Numbers above are illustrative, NOT defaults. Trace legs from one free end to the other. Each length has {"value":N,"basis":"outer|inner|tangent"} OR {"value":N,"startBasis":"outer|inner|tangent","endBasis":"outer|inner|tangent"}. Local CAD computes setbacks — never ask user for tangent lengths. foldedSpans = [overall_along_leg0, overall_perp_to_leg0] read directly from folded drawing (number or null). For holes: leg is 0-based along chain, x across width from one consistent side edge, y along leg from its start ("from":"start", default) OR from its far/free end ("from":"end") in the specified basis; for slots add "kind":"slot","length":L,"axis":"u|v". Include up to 64 individual holes/slots, expanding mounting patterns into individual coordinates. Omit holes with ambiguous face and note in missing. Use any user-confirmed dimensions from conversation. thickness null only if truly unreadable.\n'+
     '2) PREFERRED ONLY IF A FULL DIMENSIONED RECTANGULAR FLAT PATTERN IS DRAWN (overall length, width, all bend-line centre coordinates u, all circular holes):\n'+
     '{"schema":"slesar.sheet-flat/1","photoSha256":"'+photoSha256+'","material":"steel|stainless|aluminum|unknown","thickness":1.5,"length":100,"width":30,"bendLines":[20,70],"bends":[{"radius":2,"angle":90,"dir":1},{"radius":2,"angle":90,"dir":-1}],"holes":[{"u":5,"v":8,"diameter":4}],"foldedSpans":[null,null],"missing":[],"unsupported":[]}\n'+
     'Use same free end as origin for u, bends and holes. bendLines.length MUST equal bends.length. Never treat a side view (even labelled A) or partial/broken-out view as a full flat pattern.\n'+
@@ -115,7 +115,7 @@ function buildCandidate(candidate,context){
      candidate.schema!=='slesar.sheet-candidate/1'||candidate.photoSha256!==context.photoSha256)fail('Candidate schema or image mismatch');
   if(!['steel','stainless','aluminum','unknown'].includes(candidate.material)||!(candidate.sectionId===null||text(candidate.sectionId,80))||
      !strings(candidate.missing)||!strings(candidate.unsupported)||!exact(candidate.blank,['outer','holes'])||
-     !Array.isArray(candidate.blank.holes)||candidate.blank.holes.length>32||
+     !Array.isArray(candidate.blank.holes)||candidate.blank.holes.length>64||
      !Array.isArray(candidate.bends)||!candidate.bends.every(b=>exact(b,['radius','angle','dir'])))fail('Invalid candidate fields');
   const spec={thickness:candidate.thickness,k:context.k,straights:candidate.straights,bends:candidate.bends};
   const plan=CAD.schedule(spec);
@@ -127,7 +127,7 @@ function buildCandidate(candidate,context){
   const fields=['material','thickness',...spec.straights.map((_,i)=>'straight.'+i),
                 ...spec.bends.flatMap((_,i)=>['radius','angle','dir'].map(k=>'bend.'+i+'.'+k)),
                 'blank.outer',...holes.map((_,i)=>'blank.holes.'+i)];
-  if(!Array.isArray(candidate.provenance)||candidate.provenance.length>100)fail('Invalid source records');
+  if(!Array.isArray(candidate.provenance)||candidate.provenance.length>160)fail('Invalid source records');
   // Source records are explanatory metadata, not geometry. An imperfect model
   // response must not discard validated geometry or falsely certify a dimension.
   const prov=new Map(),ambiguous=new Set();
@@ -267,7 +267,7 @@ function validateFlat(flat,hash){
     inputError('Координаты линий гиба должны возрастать от одного края развёртки.');
   if(!flat.bends.every(b=>exact(b,['radius','angle','dir'])&&finite(b.radius)&&b.radius>0&&finite(b.angle)&&b.angle>0&&b.angle<180&&[1,-1].includes(b.dir)))
     inputError('Проверьте радиусы, углы и направления гибов по сечению.');
-  if(!Array.isArray(flat.holes)||flat.holes.length>32||!flat.holes.every(h=>exact(h,['u','v','diameter'])&&[h.u,h.v,h.diameter].every(finite)&&h.diameter>0))
+  if(!Array.isArray(flat.holes)||flat.holes.length>64||!flat.holes.every(h=>exact(h,['u','v','diameter'])&&[h.u,h.v,h.diameter].every(finite)&&h.diameter>0))
     inputError('Некорректные координаты отверстий на развёртке.');
   if(!Array.isArray(flat.foldedSpans)||flat.foldedSpans.length!==2||!flat.foldedSpans.every(v=>v===null||finite(v)&&v>0))
     inputError('Некорректные габариты согнутого профиля.');
@@ -353,13 +353,27 @@ function buildDimensionedFlat(flat,context){
 }
 // Convert nominal dimensions into tangent lengths locally, without an AI-computed K or flat path.
 function sectionCandidate(section,hash,defaults={}){
-  if(!exactOpt(section,['schema','photoSha256','material','thickness','width','lengths','bends','holes','missing','unsupported'],['foldedSpans','analysis'])||
-     section.schema!=='slesar.sheet-section/1'||section.photoSha256!==hash||
-     !['steel','stainless','aluminum','unknown'].includes(section.material)||
-     !strings(section.missing)||!strings(section.unsupported)||!finite(section.width)||section.width<=0||
-     !Array.isArray(section.bends)||section.bends.length>12||!Array.isArray(section.lengths)||
-     section.lengths.length!==section.bends.length+1||!Array.isArray(section.holes)||section.holes.length>32)
-    inputError('Некорректные размеры или структура сечения.');
+  const required=['schema','photoSha256','material','thickness','width','lengths','bends','holes'];
+  const optional=['missing','unsupported','foldedSpans','analysis'];
+  if(!obj(section))inputError('section: ожидается JSON-объект.');
+  const absent=required.filter(k=>!Object.hasOwn(section,k));
+  const extra=Object.keys(section).filter(k=>!required.includes(k)&&!optional.includes(k));
+  if(absent.length||extra.length)inputError('Структура section: '+(absent.length?'отсутствуют ключи: '+absent.join(', ')+'. ':'')+(extra.length?'лишние ключи: '+extra.map(k=>k.slice(0,80)).slice(0,20).join(', ')+'.':''));
+  section={...section,missing:Object.hasOwn(section,'missing')?section.missing:[],unsupported:Object.hasOwn(section,'unsupported')?section.unsupported:[]};
+  const problems=[];
+  if(section.schema!=='slesar.sheet-section/1')problems.push('schema: ожидается slesar.sheet-section/1');
+  if(section.photoSha256!==hash)problems.push('photoSha256: не соответствует оригиналу');
+  if(!['steel','stainless','aluminum','unknown'].includes(section.material))problems.push('material: допустимы steel, stainless, aluminum, unknown');
+  if(!strings(section.missing))problems.push('missing: ожидается массив строк (до 40)');
+  if(!strings(section.unsupported))problems.push('unsupported: ожидается массив строк (до 40)');
+  if(!finite(section.width)||section.width<=0)problems.push('width: нужна положительная ширина полосы в мм');
+  if(!Array.isArray(section.bends))problems.push('bends: ожидается массив');
+  else if(section.bends.length>12)problems.push('bends.length='+section.bends.length+'; допустимо до 12');
+  if(!Array.isArray(section.lengths))problems.push('lengths: ожидается массив размеров полок');
+  else if(Array.isArray(section.bends)&&section.lengths.length!==section.bends.length+1)problems.push('lengths.length='+section.lengths.length+'; требуется '+(section.bends.length+1)+' (bends.length + 1)');
+  if(!Array.isArray(section.holes))problems.push('holes: ожидается массив');
+  else if(section.holes.length>64)problems.push('holes.length='+section.holes.length+'; допустимо до 64');
+  if(problems.length)inputError('Сечение: '+problems.join('; ')+'.');
   let foldedSpans=null;
   if(section.foldedSpans!==undefined){
     if(!Array.isArray(section.foldedSpans)||section.foldedSpans.length!==2||!section.foldedSpans.every(v=>v===null||finite(v)&&v>0))
@@ -367,10 +381,15 @@ function sectionCandidate(section,hash,defaults={}){
     foldedSpans=section.foldedSpans.slice();
   }
   const t=section.thickness===null?defaults.thickness:section.thickness;
-  if(!finite(t)||t<=0)inputError('Уточните толщину листа.');
+  if(!finite(t)||t<=0)inputError('thickness: уточните положительную толщину листа (мм).');
   const bends=section.bends;
-  if(!bends.every(b=>exact(b,['radius','angle','dir'])&&finite(b.radius)&&b.radius>0&&finite(b.angle)&&b.angle>0&&b.angle<180&&[1,-1].includes(b.dir)))
-    inputError('Уточните радиус, угол или направление гиба.');
+  bends.forEach((b,i)=>{
+    const prefix='bends['+i+']';
+    if(!exact(b,['radius','angle','dir']))inputError(prefix+': нужны radius, angle, dir без лишних ключей.');
+    if(!finite(b.radius)||b.radius<=0)inputError(prefix+'.radius: нужен положительный радиус в мм.');
+    if(!finite(b.angle)||b.angle<=0||b.angle>=180)inputError(prefix+'.angle: нужен угол от 0 до 180 градусов (не включая границы).');
+    if(![1,-1].includes(b.dir))inputError(prefix+'.dir: требуется 1 или -1.');
+  });
   const setback=(i,basis)=>i<0||i>=bends.length||basis==='tangent'?0:
     (bends[i].radius+(basis==='outer'?t:0))*Math.tan(bends[i].angle*Math.PI/360);
   const bases=['outer','inner','tangent'];

@@ -96,7 +96,7 @@
     let blank;
     if(isRectOuter&&(nextSectionSpec||edits.holes!==undefined)){
       const holeList=edits.holes!==undefined?edits.holes:(nextSectionSpec?.holes||[]);
-      if(!Array.isArray(holeList)||holeList.length>32)fail('Некорректный список отверстий');
+      if(!Array.isArray(holeList)||holeList.length>64)fail('Некорректный список отверстий');
       const compiledHoles=holeList.map((h,idx)=>{
         const bases=['outer','inner','tangent'],isSlot=h&&h.kind==='slot';
         if(!h||!Number.isInteger(h.leg)||h.leg<0||h.leg>=straights.length||![h.x,h.y,h.diameter].every(Number.isFinite)||h.diameter<=0||!bases.includes(h.basis))

@@ -39,8 +39,13 @@ function candidate(hash){
   assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
   if(!gem)assert(data.messages.at(-1).content.filter(x=>x.type==='image_url').every(x=>x.image_url.detail==='high'));
   const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):data.messages.at(-1).content.filter(x=>x.type==='text').map(x=>x.text).join(' ');
-  const repair=text.includes('АВТОПРОВЕРКА CAD (шаг 2 из 2)'),clarification=text.includes('Толщина 2 мм');
-  assert.equal(images.length,clarification?2:repair?(text.includes('generated CAD verification sheet')?2:1):5);
+  const repair=text.includes('АВТОПРОВЕРКА CAD (шаг 2 из 2)'),clarification=text.includes('Толщина 2 мм'),continuation=text.includes('Предыдущая ошибка локальной CAD-проверки');
+  if(continuation){
+   const system=gem?data.systemInstruction.parts.map(x=>x.text).join(' '):data.messages[0].content;
+   assert.match(system,/slesar\.sheet-section\/1/);assert.match(text,/Укажите длину второй полки/);
+   assert.equal((text.match(/Исходная задача:/g)||[]).length,1);
+   assert([2,5].includes(images.length),'retry must retain original plus user reference or automatic crops');
+  }else assert.equal(images.length,clarification?2:repair?(text.includes('generated CAD verification sheet')?2:1):5);
   if(repair){
    assert.match(text,/auto_corrected_bend_directions/);
    if(images.length===2){assert.match(text,/generated CAD verification sheet/);
@@ -51,7 +56,7 @@ function candidate(hash){
   }seen.push({gem,count:images.length});
   if(clarification){
    const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):data.messages.at(-1).content.filter(x=>x.type==='text').map(x=>x.text).join(' ');
-   assert.match(text,/Толщина 2 мм/);assert.match(text,/user-supplied detail/);
+   assert.match(text,/Толщина 2 мм/);if(!continuation)assert.match(text,/user-supplied detail/);
    const raw=JSON.stringify({schema:'slesar.sheet-needs-input/1',photoSha256:hash,questions:['Укажите длину второй полки']});
    return {candidates:[{content:{parts:[{text:raw}]}}]};
   }
@@ -133,6 +138,17 @@ function candidate(hash){
  assert.match(await p.locator('[data-build-retry]').last().textContent(),/Исправить/);
  assert.equal(await p.locator('[data-save-cad]').count(),2);
  assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5},{gem:true,count:2},{gem:true,count:1},{gem:true,count:2}]);
+ // Both a short continuation and the retry button must invoke the CAD Bridge
+ // on the same original, without repeatedly nesting the original task.
+ await p.locator('#ai-input').fill('Продолжи');
+ await p.locator('#ai-send-btn').click();
+ await p.waitForFunction(()=>document.querySelectorAll('[data-build-retry]').length>=2,{},{timeout:45000});
+ assert.equal(seen.length,6);
+ await p.locator('[data-build-retry]').last().click();
+ await p.waitForFunction(()=>document.querySelectorAll('[data-build-retry]').length>=3,{},{timeout:45000});
+ assert.equal(seen.length,7);
+ assert.equal(await p.locator('[data-save-cad]').count(),2);
+
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
  // Confirmation must replace the active engineering geometry in the normal constructor.
  await p.locator('[data-save-cad]').last().click();

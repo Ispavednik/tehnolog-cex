@@ -59,16 +59,31 @@ function slot(u,v,width,length,axis='u',n=32){
   }
   return out;
 }
+// Bounding-box centres and spans are diagnostic approximations, not exact circle fits.
+function contourBounds(ring){
+  const us=ring.map(p=>p.u),vs=ring.map(p=>p.v);
+  return {u0:Math.min(...us),u1:Math.max(...us),v0:Math.min(...vs),v1:Math.max(...vs)};
+}
+function holeLabel(i,b){
+  const n=x=>x.toFixed(1);
+  return '#'+(i+1)+' (index='+i+', u='+n((b.u0+b.u1)/2)+', v='+n((b.v0+b.v1)/2)+', size≈'+n(b.u1-b.u0)+'×'+n(b.v1-b.v0)+' mm)';
+}
 function validateBlank(blank){
-  if(!blank||!Array.isArray(blank.holes??[])||(blank.holes??[]).length>32)fail('Invalid blank');
-  const outer=orient(validateRing(blank.outer),true),holes=[];
+  if(!blank||!Array.isArray(blank.holes??[])||(blank.holes??[]).length>64)fail('Invalid blank: maximum 64 holes');
+  const outer=orient(validateRing(blank.outer),true),holes=[],bounds=[];
+  // 64 standard 64-vertex circles plus a 256-vertex outer contour.
+  let vertices=outer.length;
   for(const raw of blank.holes??[]){
-    const h=orient(validateRing(raw),false);
-    if(!inside(h[0],outer)||touches(h,outer))fail('Hole must be strictly inside outer contour; open slots belong in outer contour');
-    for(const prev of holes)if(touches(h,prev)||inside(h[0],prev)||inside(prev[0],h))fail('Holes overlap or touch');
-    holes.push(h);
+    const h=orient(validateRing(raw),false),idx=holes.length,box=contourBounds(h);
+    vertices+=h.length;if(vertices>4352)fail('Contour complexity limit');
+    if(!inside(h[0],outer)||touches(h,outer))fail('Hole must be strictly inside outer contour; open slots belong in outer contour: '+holeLabel(idx,box));
+    for(let pidx=0;pidx<holes.length;pidx++){
+      const prev=holes[pidx],pbox=bounds[pidx];
+      if(box.u1<pbox.u0-EPS||pbox.u1<box.u0-EPS||box.v1<pbox.v0-EPS||pbox.v1<box.v0-EPS)continue;
+      if(touches(h,prev)||inside(h[0],prev)||inside(prev[0],h))fail('Holes overlap or touch: '+holeLabel(idx,box)+' vs '+holeLabel(pidx,pbox));
+    }
+    holes.push(h);bounds.push(box);
   }
-  if(outer.length+holes.reduce((s,h)=>s+h.length,0)>1200)fail('Contour complexity limit');
   const length=Math.max(...outer.map(p=>p.u));
   if(Math.abs(Math.min(...outer.map(p=>p.u)))>EPS||length<=EPS)fail('Flat contour must begin at u=0');
   const minV=Math.min(...outer.map(p=>p.v)),maxV=Math.max(...outer.map(p=>p.v));
@@ -126,7 +141,7 @@ function flatCells(blank,plan,maxAngleStep=8){
     if(!intervals.length)fail('Blank has no material across a strip');
     for(const [lo,hi] of intervals){
       const p=[{u:a,v:lo.vAt(a)},{u:b,v:lo.vAt(b)},{u:b,v:hi.vAt(b)},{u:a,v:hi.vAt(a)}];
-      const ar=area(p);if(ar>EPS){cells.push(p);sum+=ar;}
+      const ar=area(p);if(ar>EPS){cells.push(p);if(cells.length>20000)fail('Mesh complexity limit');sum+=ar;}
     }
   }
   if(cells.length>20000)fail('Mesh complexity limit');

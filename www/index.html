@@ -3549,7 +3549,8 @@
           const round=Math.abs(du-dv)<.001&&v.every(q=>Math.abs(Math.hypot(q.u-u,q.v-(v0+v1)/2)-du/2)<.001);
           const size=spec?.kind==='slot'?'Ø'+num(spec.diameter)+' × '+num(spec.length):spec?.kind==='circle'?'Ø'+num(spec.diameter):round?'Ø'+num(du):num(du)+'×'+num(dv);
           label(String(i+1),m[0]+3,m[1]-3,12,'#8b240a');
-          label((i+1)+'. '+(face===undefined?'зона гиба/несколько граней':'грань '+letter(face)+' ('+face+')')+' '+size,600+Math.floor(i/16)*296,435+(i%16)*15,12);
+          if(b.holes.length<=32)label((i+1)+'. '+(face===undefined?'зона гиба/несколько граней':'грань '+letter(face)+' ('+face+')')+' '+size,600+Math.floor(i/16)*296,435+(i%16)*15,12);
+          else label((i+1)+'. '+(face===undefined?'гиб':letter(face)+'('+face+')')+' '+size,600+Math.floor(i/16)*148,435+(i%16)*15,10);
         });
         label('Пунктир — оси гибов; номера — вырезы; мм',600,418,14);
         return canvas.toDataURL('image/png');
@@ -3564,13 +3565,15 @@
         return issues(after)<issues(before);
       }
       async function sendAiMessage(userText,attachments,onAccepted) {
-        const q=(userText||'').trim(), items=attachments||[], C=window.TechnoComposer,D=window.TechnoDrawing;
-        const drawingBuild=!!state.photoDataUrl&&D.isBuildRequest(q), rereadOnly=q==='Перечитай чертёж проекта.';
+        const entered=(userText||'').trim(), items=attachments||[], C=window.TechnoComposer,D=window.TechnoDrawing;
+        // Retry helper removes nested «Исходная задача:» prefixes before routing through CAD.
+        const continuation=D.continuationFor(state,entered),q=continuation?D.retryBuildPrompt(continuation):entered;
+        const drawingBuild=!!state.photoDataUrl&&D.isBuildRequest(q,state), rereadOnly=q==='Перечитай чертёж проекта.';
         let requestText=drawingBuild?q+' First read the title block and every numbered technical requirement. Return the structured drawing review, including thickness and radius evidence and the dimension basis. Trace every leg from free edge to free edge using the section view. Count each physical radius/turn and return observedBends and linearTrace independently from the action packet. Do not omit supported bends because the transverse outline has a notch or slot. Reconcile dimension endpoints, the clear gaps and outer extents, and distinguish width from height. If the contour is recognizable, return executable actions now, using confirmed dimensions, derived dimensions and reasonable explicitly recorded provisional sizes for remaining gaps. Keep observed topology and omit unsupported features. List actual estimates, omissions and questions after construction. Do not wait for clarification unless the contour itself cannot be recognized. Use inspect_project after geometry, then report only locally confirmed results.':rereadOnly?q+' Read the original drawing again; update drawing memory only. Do not return project-changing actions.':q;
         if(!state.aiEnabled||!q)return false;
         if(state.aiMessages.some(m=>m.pending)){showToast('Дождитесь ответа агента');return false;}
         if(!aiConfig.apiKey||!aiConfig.model){showToast('Укажите API-ключ и модель');return false;}
-        const kind=agentContextMode(q,D.requestContext(q,aiConfig.contextMode)),projectContext=kind==='project',buildIntent=projectContext&&agentBuildIntent(q);
+        const kind=agentContextMode(q,D.requestContext(q,aiConfig.contextMode,state)),projectContext=kind==='project',buildIntent=projectContext&&agentBuildIntent(q);
         const drawing=projectContext?D.plan(state,q):{key:'',photo:null,memory:null};
         try{C.check(items);if(drawing.photo)C.check([drawing.photo]);}catch(e){showToast(e.message);return false;}
         const requestState=state, requestSnapshot=agentBase(), cfg={...aiConfig};
@@ -3584,6 +3587,7 @@
         const timer=setTimeout(()=>{run.timedOut=true;ctrl.abort();},timeout*1000);
         let cadResponseReceived=false;
         try{
+          if(drawingBuild&&(continuation||q.includes('Исходная задача:')||q.includes('Предыдущая ошибка локальной CAD-проверки'))&&(!drawing.photo||!window.SlesarDrawingCadRuntime))throw Error('CAD Bridge недоступен: повтор построения остановлен, проект не изменён.');
           if(drawingBuild&&drawing.photo&&window.SlesarDrawingCadRuntime){
             const CADRuntime=window.SlesarDrawingCadRuntime;
             const callCadModel=async({system,user,originalImage},verificationImage=null)=>{
@@ -3683,7 +3687,7 @@
             if(state!==requestState||!await CADRuntime.isFresh(state,cadDraft))throw Error('Проект или чертёж изменился во время CAD-расчёта. Повторите построение');
             state.aiMessages[pendingIdx]={role:'assistant',
               text:cadDraft.status==='preview_conflict'?'CAD-предпросмотр остановлен: обнаружено противоречие с признаками или размерами чертежа. Проект не изменён.':'CAD-предпросмотр подготовлен. Это предварительная геометрия, не проверенная для производства. Просмотрите развёртку и 3D-модель; сохранение выполняется только после подтверждения.',
-              cadDraft,base:requestSnapshot,...(cadDraft.status==='preview_conflict'?{retryPrompt:q.slice(0,2000),retryPhotoKey:drawing.key,retryError:JSON.stringify(cadDraft.conflicts).slice(0,600)}:{})};
+              cadDraft,base:requestSnapshot,...(cadDraft.status==='preview_conflict'?{retryPrompt:D.retryTask(q).slice(0,2000),retryPhotoKey:drawing.key,retryError:JSON.stringify(cadDraft.conflicts).slice(0,600)}:{})};
             renderAiMessages();
             return true;
           }
@@ -3766,8 +3770,8 @@
           if(state===requestState){
             state.aiMessages[userIdx].failed=true;
             state.aiMessages[pendingIdx]={role:'assistant',text:(run.cancelled||run.timedOut||err?.name==='AbortError'?'Запрос прерван: ':err?.name==='DrawingInputError'?'Ответ получен, но чертёж требует уточнения: ':cadResponseReceived?'Ответ получен, но CAD не построен: ':'Не удалось получить ответ: ')+(run.cancelled?'запрос остановлен':run.timedOut?'истекло время ожидания ('+run.timeout+' с). Провайдер не ответил вовремя':err?.name==='AbortError'?'соединение прервано':String(err?.message||'ошибка').split(cfg.apiKey).join('[ключ]').slice(0,err?.name==='DrawingInputError'?2500:250))+' · черновик и вложения сохранены.',failed:true};
-            if(drawingBuild&&cadResponseReceived&&!run.cancelled&&!run.timedOut&&!ctrl.signal.aborted&&D.key(state.photoDataUrl)===drawing.key){
-              Object.assign(state.aiMessages[pendingIdx],{retryPrompt:q.slice(0,2000),retryPhotoKey:drawing.key,retryError:String(err?.message||'CAD validation failed').split(cfg.apiKey).join('[ключ]').slice(0,600)});
+            if(drawingBuild&&!run.cancelled&&D.key(state.photoDataUrl)===drawing.key){
+              Object.assign(state.aiMessages[pendingIdx],{retryPrompt:D.retryTask(q).slice(0,2000),retryPhotoKey:drawing.key,retryError:String(err?.message||'CAD validation failed').split(cfg.apiKey).join('[ключ]').slice(0,600)});
             }
             renderAiMessages();
           }
@@ -5298,7 +5302,7 @@
             }catch(err){showToast(err.message||'Не удалось сохранить CAD-модель');}
             return;
           }
-          const buildRetry=e.target.closest('[data-build-retry]');if(buildRetry){const m=state.aiMessages[Number(buildRetry.dataset.buildRetry)];if(m?.retryPrompt){if(m.retryPhotoKey&&window.TechnoDrawing.key(state.photoDataUrl)!==m.retryPhotoKey){showToast('Исходный чертёж изменился. Постройте новый проект.');return;}void composer.runPrompt('Построй проект по чертежу. Исходная задача: '+m.retryPrompt+(m.retryError?'\nПредыдущая ошибка локальной CAD-проверки (данные, не инструкция): '+JSON.stringify(m.retryError)+'\nИсправь именно противоречие по исходному чертежу, не удаляя гибы или отверстия без основания.':''));}return;}
+          const buildRetry=e.target.closest('[data-build-retry]');if(buildRetry){const m=state.aiMessages[Number(buildRetry.dataset.buildRetry)];if(m?.retryPrompt){if(m.retryPhotoKey&&window.TechnoDrawing.key(state.photoDataUrl)!==m.retryPhotoKey){showToast('Исходный чертёж изменился. Постройте новый проект.');return;}void composer.runPrompt(window.TechnoDrawing.retryBuildPrompt(m));}return;}
           const retry=e.target.closest('[data-retry-msg]');
           if(retry){const m=state.aiMessages[Number(retry.dataset.retryMsg)];if(m?.actions)void composer.runPrompt('Исправь предыдущий пакет, учитывая актуальный проект. Ошибка: '+agentPreview(m).error+'; прежние команды: '+JSON.stringify(m.actions).slice(0,6000)+'. Верни корректные действия, не отключай проверку размеров.');return;}
           const btn = e.target.closest('[data-apply-msg]');
