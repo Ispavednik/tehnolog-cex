@@ -13,7 +13,7 @@
     if(!validState(state))fail('Сначала откройте проект и загрузите исходный чертёж');
     if(typeof complete!=='function'||typeof resolveK!=='function')fail('Не подключён существующий провайдер или локальный K-расчёт');
     const projectId=state.projectId??null,photoDataUrl=state.photoDataUrl,revision=revisionOf(state);
-    const draft=await Bridge.requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,userText});
+    const draft=await Bridge.requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,userText,projectDefaults:{material:state.material,thickness:Number(state.thickness)}});
     return Object.freeze({schema:'slesar.sheet-draft/1',projectId,revision,photoSha256:draft.photoSha256,
       status:draft.status,prepared:draft.prepared,summary:draft.summary,material:draft.material,
       kSource:draft.kSource,provenance:draft.provenance,uncertainties:draft.uncertainties,

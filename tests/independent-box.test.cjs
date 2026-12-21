@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
 let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],end=script.lastIndexOf('})();');
-script=script.slice(0,end)+`globalThis.test={get state(){return state},set state(v){state=v},aiConfig,createDefaultState,restoreProject,computeCurrentProject,faceGeometry,featureContour,faceFeatureError,flatFeatureMarks,faceMesh,render3DCanvas,renderSection2D,renderFlatSvg,renderFlatValues,bindFaceEvents,renderFacePanel,bindSketchEvents,sketchEditor,selectSketchProfile,selectSketchTool,addSketchPoint,agentBase,evaluateAgentActions,applyAgentActions,machineCapable,bendOrderFor,compareMachineVariants,setDimensionMode,boxMachineSection,machineMark,machineSignature,validateAgentArgs};syncInputsFromState=()=>{};renderAll=()=>{};showToast=m=>globalThis.toast=m;persistWorkspace=()=>true;`+script.slice(end);
+script=script.slice(0,end)+`globalThis.test={get state(){return state},set state(v){state=v},aiConfig,createDefaultState,restoreProject,computeCurrentProject,faceGeometry,featureContour,faceFeatureError,flatFeatureMarks,faceMesh,render3DCanvas,renderSection2D,renderFlatSvg,renderFlatValues,bindFaceEvents,renderFacePanel,bindSketchEvents,sketchEditor,selectSketchProfile,selectSketchTool,addSketchPoint,agentBase,evaluateAgentActions,applyAgentActions,machineCapable,bendOrderFor,compareMachineVariants,setDimensionMode,boxMachineSection,machineMark,machineSignature,validateAgentArgs,buildSegmentInputs,editCadDimension,boxMarkAxes};syncInputsFromState=()=>{};renderAll=()=>{};showToast=m=>globalThis.toast=m;persistWorkspace=()=>true;`+script.slice(end);
 const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,{value:'',hidden:false,handlers:{},dataset:{},addEventListener(n,fn){this.handlers[n]=fn;},classList:{toggle(){}},setAttribute(){},setPointerCapture(){}});return nodes.get(id)};
 const ctx={console,document:{readyState:'loading',addEventListener(){},getElementById:el,querySelector:el,querySelectorAll(){return[];}},window:{confirm:()=>true,addEventListener(){},localStorage:{getItem(){return null;}},TechnoDrawing:require('../www/project-drawing.js')}};
 vm.createContext(ctx);vm.runInContext(script,ctx);const a=ctx.test,j=x=>JSON.parse(JSON.stringify(x)),t=(tool,args={})=>({tool,args});
@@ -30,5 +30,14 @@ canvas.getContext=()=>({setTransform(){},clearRect(){},beginPath(){paths=0;},mov
 a.state.cadMode='3d';a.render3DCanvas(fp);assert.equal(holes,10);
 const saved=a.restoreProject(j(a.state));assert.deepEqual(j(saved.box.heights),j(a.state.box.heights));
 assert(a.applyAgentActions([t('set_face_features',{items:[]}),t('set_dimensions',{box:{H:10}})],false,a.agentBase()));assert.equal(a.state.box.heights,undefined);assert(a.computeCurrentProject().valid);
+a.buildSegmentInputs();const fields=el('segments-container').innerHTML;
+for(const i of [0,1,2,3])assert(fields.includes('box-side-'+i));
+assert(!fields.includes('box-height-mode'));
+assert(a.editCadDimension('box-side',3,22));assert.deepEqual(j(a.state.box.heights),[10,10,10,22]);
+fp=a.computeCurrentProject();assert(fp.valid);
+const diagram=a.renderSection2D(fp);for(const l of ['А','Б','В','Г'])assert(diagram.includes('Вид '+l));
+assert(diagram.includes('data-cad-dim="box-base"'));
+a.state.flatMarkEdge='right';a.state.flatMarkMode='edge';const axes=a.boxMarkAxes(fp);
+near(axes[0].marks[0],fp.cuts[3]);near(axes[1].marks[0],fp.cuts[1]);assert(a.renderFlatValues(fp).includes('правый нижний'));
 assert(a.evaluateAgentActions([t('set_profile',{profile:'PLATE'}),t('set_face_features',{items:[items[0]]})]).error);
 console.log('PASS: independent four walls, per-face cutouts, all markings, 3D compound openings, press sections, inner/outer invariance and legacy equal mode');

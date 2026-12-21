@@ -69,7 +69,7 @@ test('arc discontinuity rejected and evidence prompt is compact, image-labelled,
  const e=evidence();e.regions[0].geometry={lines:Array(500).fill({x:10})};
  const p=B.makePrompt(hash,e);
  assert.ok(p.includes('UNTRUSTED IMAGE EVIDENCE'));assert.ok(p.includes(hash));assert.ok(!p.includes('"lines"'));
- assert.ok(p.length<5000);
+ assert.ok(p.length<7500);
 });
 const original='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/2ioAAAAASUVORK5CYII=';
 test('single provider request receives unchanged original, resolves K locally after candidate',async()=>{
@@ -204,4 +204,24 @@ test('ambiguous or incomplete folded dimensions never trigger a direction guess'
  a.length=50+4*ba;a.bendLines=[0,1,2,3].map(i=>(i+1)*10+(i+.5)*ba);
  a.holes=[];a.bends.forEach(b=>b.dir=1);a.foldedSpans=[27.5,16];
  assert.equal((await call(a)).status,'preview_conflict');
+});
+test('folded nominal U section: local setbacks, K, face holes and material fallback without requiring a development',async()=>{
+ const digest=await B.hashOriginal(original);
+ const c={schema:'slesar.sheet-section/1',photoSha256:digest,material:'unknown',thickness:1,width:56,
+ lengths:[136,142,136].map(value=>({value,basis:'outer'})),
+ bends:[{radius:1,angle:90,dir:1},{radius:1,angle:90,dir:1}],
+ holes:[{leg:0,x:12,y:14,basis:'outer',diameter:6.5},{leg:1,x:24,y:71.5,basis:'outer',diameter:9},{leg:2,x:37,y:15,basis:'tangent',diameter:3.5}],missing:[],unsupported:[]};
+ let calls=0;
+ const run=()=>B.requestCandidate({photoDataUrl:original,projectDefaults:{material:'steel',thickness:2},complete:async()=>{calls++;return JSON.stringify(c);},
+ resolveK:async q=>{assert.equal(q.material,'steel');assert.equal(q.thickness,c.thickness??2);return {k:.4,kSource:'test'};}});
+ let r=await run();assert.equal(calls,1);assert.equal(r.material,'steel');assert.equal(r.status,'preview_unverified');
+ const plan=r.prepared.plan,z=plan.zones;assert.deepEqual(z.filter(p=>p.kind==='straight').map(p=>Math.round(p.end-p.start)),[134,138,134]);
+ assert.ok(Math.abs(r.summary.flatLength-(406+Math.PI*1.4))<1e-8);
+ assert.equal(r.summary.cutoutCount,3);assert.equal(r.summary.flatWidth,56);assert.ok(r.uncertainties.some(p=>p.field==='material'));
+ const avg=ring=>ring.reduce((s,p)=>s+p.u,0)/ring.length;
+ assert.ok(Math.abs(avg(r.prepared.blank.holes[1])-(z[2].start+69.5))<1e-6);
+ c.holes.push({leg:9,x:1,y:1,basis:'outer',diameter:4});
+ r=await run();assert.equal(r.summary.cutoutCount,3);assert.ok(r.missing.some(s=>s.includes('не перенесено')));
+ c.thickness=null;r=await run();assert.ok(r.uncertainties.some(p=>p.field==='thickness'));
+ c.lengths[0].value=1;await assert.rejects(run(),/меньше зоны гиба/);
 });

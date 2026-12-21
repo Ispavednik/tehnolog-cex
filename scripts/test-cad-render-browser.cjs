@@ -81,6 +81,19 @@ const server=http.createServer((req,res)=>{
   await page.locator('#project-name-input').fill('Копия');
   await page.locator('#save-as-project-btn').click();
   assert.equal((await projects()).length,3);
+  // Box has five views and four independent editable heights, even for legacy equal-height projects.
+  await page.evaluate(()=>{document.querySelector('[data-prof="BOX"]').click();document.querySelector('[data-cadmode="2d"]').click()});
+  assert.equal(await page.locator('#section-preview [data-box-face]').count(),4);
+  assert.equal(await page.locator('#section-preview [data-cad-dim="box-side"]').count(),4);
+  assert.equal(await page.locator('#box-height-mode').count(),0);
+  assert(await page.locator('#part-width-field').isHidden());
+  const a=page.locator('#section-preview [data-cad-dim="box-side"][data-index="0"]'),b=page.locator('#section-preview [data-cad-dim="box-side"][data-index="3"]');
+  const oldB=await b.inputValue(),height=String(Number((await a.inputValue()).replace(',','.'))+5);
+  await a.fill(height);await a.press('Enter');
+  await page.waitForFunction(v=>Number(document.querySelector('[data-cad-dim="box-side"][data-index="0"]').value.replace(',','.'))===Number(v),height);
+  assert.equal(await b.inputValue(),oldB);
+  await page.locator('#flat-mark-edge').selectOption('right');
+  assert.match(await page.locator('#flat-mark-values').innerText(),/правый нижний/);
   assert.deepEqual(errors,[]);assert(await page.locator('#boot-error').isHidden());
   console.log('PASS: mobile Chromium inline length commit, injected reentrant removal, stable select options, stage selection, progress and return to drawing');
  }finally{await browser.close();server.close();}

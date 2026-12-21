@@ -745,7 +745,7 @@
                     <button type="button" class="step-btn" data-step-target="kfactor" data-step-delta="0.02">+</button>
                   </div>
                 </div>
-                <div class="field">
+                <div class="field" id="part-width-field">
                   <label class="field-label" for="part-width">Ширина 3D W, мм</label>
                   <div class="stepper">
                     <button type="button" class="step-btn" data-step-target="part-width" data-step-delta="-10">−</button>
@@ -1859,7 +1859,8 @@
       // X/Y straight face corner (not the outside virtual corner of a bend).
       const FACE_FEATURE_LIMIT=32;
       const BOX_FACES=['yNeg','yPos','xNeg','xPos'];
-      const FACE_NAMES={bottom:'Дно / пластина',yNeg:'Борт Y−',yPos:'Борт Y+',xNeg:'Борт X−',xPos:'Борт X+'};
+      const BOX_LETTERS=['А','В','Г','Б'],BOX_VIEW_ORDER=[0,3,1,2];
+      const FACE_NAMES={bottom:'Дно / пластина',yNeg:'Борт А',yPos:'Борт В',xNeg:'Борт Г',xPos:'Борт Б'};
       const edgeFaceName=i=>'edge'+i;
       const faceLabel=name=>FACE_NAMES[name]||(String(name).startsWith('leg')?'Участок '+String(name).slice(3):'Полка ребра '+String(name).slice(4));
       function boxHeights(box){return box.heights===undefined?Array(4).fill(Number(box.H)):Array.isArray(box.heights)?box.heights.map(Number):[];}
@@ -2198,6 +2199,22 @@
         }).join('');
         return face.contours.map((ring,i)=>'<path data-face-cut="'+i+'" d="'+ring.map((p,j)=>(j?'L':'M')+(ox+p.x*sc).toFixed(3)+' '+(oy+p.y*sc).toFixed(3)).join(' ')+' Z" fill="#0b1520" stroke="#8ce1f5" stroke-width="1.2"/>').join('');
       }
+      function renderBoxViews(fp){
+        const dim=(x,y,k,i,v,label)=>'<foreignObject x="'+(x-37)+'" y="'+(y-12)+'" width="74" height="24"><input xmlns="http://www.w3.org/1999/xhtml" class="cad-dimension" data-cad-dim="'+k+'" data-index="'+i+'" inputmode="decimal" aria-label="'+label+'" value="'+fmt(v)+'"/></foreignObject>';
+        const sc=Math.min(238/fp.dimL,142/fp.dimW),w=fp.dimL*sc,h=fp.dimW*sc,x=260-w/2,y=125-h/2,ox=x+(w-fp.baseL*sc)/2,oy=y+(h-fp.baseW*sc)/2;
+        const label=(x,y,v)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="#e2e8f0" font-size="15">'+v+'</text>';
+        const rect=(x,y,w,h)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="#274353" stroke="#38bdf8" stroke-width="1.5"/>';
+        const tick=(x,y,X,Y)=>'<path d="M'+x+' '+y+' L'+X+' '+Y+'" stroke="#94a3b8" fill="none"/>';
+        let out='<svg viewBox="0 0 520 485" xmlns="http://www.w3.org/2000/svg">'+label(260,17,'Вид сверху · '+(state.dimMode==='inner'?'внутренние':'наружные'))+rect(x,y,w,h)+'<rect x="'+ox+'" y="'+oy+'" width="'+fp.baseL*sc+'" height="'+fp.baseW*sc+'" fill="#1b3040" stroke="#f59e0b" stroke-dasharray="5 3"/>'+faceSvgContours(fp.face,ox,oy,sc)+label(260,y-7,'А')+label(x+w+15,125,'Б')+label(260,y+h+16,'В')+label(x-15,125,'Г')+
+          tick(x,213,x+w,213)+tick(x,207,x,219)+tick(x+w,207,x+w,219)+dim(260,213,'box-base',0,fp.dimL,'Длина дна L')+
+          tick(x+w+58,y,x+w+58,y+h)+tick(x+w+52,y,x+w+64,y)+tick(x+w+52,y+h,x+w+64,y+h)+dim(x+w+58,125,'box-base',1,fp.dimW,'Ширина дна W');
+        BOX_VIEW_ORDER.forEach((i,j)=>{
+          const name=BOX_FACES[i],f=fp.faces[name],cx=130+(j%2)*260,cy=280+Math.floor(j/2)*110,span=i<2?fp.dimL:fp.dimW,H=fp.heights[i],scale=Math.min(168/span,64/H),xx=cx-28-span*scale/2,yy=cy;
+          const inset=(span-f.L)*scale/2;
+          out+='<g data-box-face="'+name+'">'+label(cx,cy-12,'Вид '+BOX_LETTERS[i])+rect(xx,yy,span*scale,H*scale)+faceSvgContours(f,xx+inset,yy+(i===0||i===2?0:(H-f.W)*scale),scale)+tick(xx+span*scale+8,yy,xx+span*scale+8,yy+H*scale)+dim(cx+82,yy+H*scale/2,'box-side',i,H,'Высота борта '+BOX_LETTERS[i])+'</g>';
+        });
+        return out+'</svg>';
+      }
       function renderPlanarBlueprint(fp){
         const box=fp.kind==='box',L=fp.L,W=fp.W,sc=Math.min(370/L,180/W),x=(520-L*sc)/2,y=(285-W*sc)/2;
         const face=fp.face,ox=x+(L-face.L)*sc/2,oy=y+(W-face.W)*sc/2;
@@ -2234,7 +2251,8 @@
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         const vbW = fp.kind==='linear'?340:520, vbH = fp.kind==='linear'?360:290;
         if(fp.kind==='panel')return renderPanelBlueprint(fp);
-        if(fp.kind==='box'||fp.kind==='plate')return renderPlanarBlueprint(fp);
+        if(fp.kind==='box')return renderBoxViews(fp);
+        if(fp.kind==='plate')return renderPlanarBlueprint(fp);
         if (fp.kind === 'cyl') {
           const r = 74, cx = 175, cy = 150;
           return '<svg viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg">' +
@@ -2420,7 +2438,13 @@
           return '<div class="muted">Площадь '+fmt(fp.netArea)+' мм²'+(edge?' · оси гибов от рамки X/Y: '+fp.axes.map((a,i)=>(i+1)+' (ребро '+fp.flanges[i].edge+'): '+a.map(p=>fmt(p.x)+' / '+fmt(p.y)).join(' → ')).join('; '):'')+(chain?' · Цепочка по каждой полке от свободного края до оси и касательной основания: '+fp.flanges.map(f=>'ребро '+f.edge+': '+fmt(f.straight+f.ba/2)+' + '+fmt(f.ba/2)+' мм').join('; '):'')+(flatFeatureMarks(fp).length?' · Вырезы X/Y: '+escapeHtml(flatFeatureText(fp)):'')+'</div>';
         }
         if(fp.kind==='plate'&&fp.valid!==false)return '<div class="muted">Без гибов · чистая площадь '+fmt(fp.face.netArea)+' мм² · отверстий/пазов '+fp.face.features.length+(fp.face.features.length?' · Координаты от края листа: '+escapeHtml(flatFeatureText(fp)):'')+' · периметр '+fmt(fp.face.outline.perimeter)+' мм'+(fp.face.outline.kind==='polygon'?' · Вершины от рамки: '+escapeHtml(plateVertexText(fp.face.outline)):'')+'</div>';
-        if(fp.kind==='box'&&fp.valid!==false){const [n,p,l,r]=fp.cuts,X=fp.flatLength,Y=fp.flatY;return '<div class="muted" style="font-size:12px;padding:6px;">Разметка от края: X '+fmt(l)+' / '+fmt(X-r)+'; Y '+fmt(n)+' / '+fmt(Y-p)+' мм. Цепочка X: '+fmt(l)+' + '+fmt(X-l-r)+' + '+fmt(r)+'; Y: '+fmt(n)+' + '+fmt(Y-n-p)+' + '+fmt(p)+' мм.'+(flatFeatureMarks(fp).length?' · Вырезы от края листа: '+escapeHtml(flatFeatureText(fp)):'')+'</div>';}
+        if(fp.kind==='box'&&fp.valid!==false){
+          const mode=state.flatMarkMode,reverse=state.flatMarkEdge==='right';
+          return '<div class="muted" style="font-size:12px">База X/Y: '+(reverse?'правый нижний':'левый верхний')+' угол габарита · ось = середина зоны гиба</div>'+boxMarkAxes(fp).map(m=>{
+            const p=[0,...m.marks,m.size];
+            return '<div><strong>'+m.axis+'</strong> · '+(mode!=='chain'?m.marks.map((v,i)=>m.letters[i]+' '+fmt(v)).join(' · '):'')+(mode==='both'?' · ':'')+(mode!=='edge'?p.slice(1).map((v,i)=>fmt(v-p[i])).join(' + '):'')+' мм</div>';
+          }).join('')+(flatFeatureMarks(fp).length?' <div class="muted">Вырезы от левого верхнего края: '+escapeHtml(flatFeatureText(fp))+'</div>':'');
+        }
 
         if (!['linear','drawing'].includes(fp.kind) || fp.valid===false) return '';
         const marks=flatMarkData(fp,state.flatMarkEdge), mode=state.flatMarkMode;
@@ -2450,17 +2474,37 @@
         const sc=Math.min(450/fp.flatLength,195/fp.H),w=fp.flatLength*sc,h=fp.H*sc,x=(560-w)/2,y=26;
         return '<svg viewBox="0 0 560 275" xmlns="http://www.w3.org/2000/svg"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="rgba(56,189,248,.15)" stroke="#38bdf8" stroke-width="1.5"/><g stroke="#94a3b8" fill="none"><path d="M '+x+' '+(y+h+8)+' v12 h'+w+' v-12 M '+(x+w+8)+' '+y+' h12 v'+h+' h-12"/></g><g fill="#e2e8f0" font-size="12" text-anchor="middle"><text x="280" y="'+(y+h+35)+'">L '+fmt(fp.flatLength)+' мм</text><text x="'+(x+w+26)+'" y="'+(y+h/2)+'" transform="rotate(90 '+(x+w+26)+' '+(y+h/2)+')">H '+fmt(fp.H)+' мм</text><text x="280" y="266">Нейтральный диаметр '+fmt(fp.dNeutral)+' · без припуска на шов</text></g></svg>';
       }
+      function boxMarkAxes(fp){
+        const reverse=state.flatMarkEdge==='right', [a,v,g,b]=fp.cuts;
+        return [{axis:'X',size:fp.flatLength,marks:reverse?[b,fp.flatLength-g]:[g,fp.flatLength-b],letters:reverse?['Б','Г']:['Г','Б']},
+          {axis:'Y',size:fp.flatY,marks:reverse?[v,fp.flatY-a]:[a,fp.flatY-v],letters:reverse?['В','А']:['А','В']}];
+      }
       function renderBoxFlat(fp) {
-        if(fp.panelExport?.valid)return renderPanelBlueprint(fp.panelExport,true);
-        const X=fp.flatLength,Y=fp.flatY,[at,ab,al,ar]=fp.arms,[ct,cb,cl,cr]=fp.cuts,sc=Math.min(440/X,230/Y),ox=(560-X*sc)/2,oy=28;
-        const l=al,r=X-ar,t=at,b=Y-ab;
-        const px=x=>(ox+x*sc).toFixed(2),py=y=>(oy+y*sc).toFixed(2);
-        const cross=[[l,0],[r,0],[r,t],[X,t],[X,b],[r,b],[r,Y],[l,Y],[l,b],[0,b],[0,t],[l,t]];
+        const X=fp.flatLength,Y=fp.flatY,[at,ab,al,ar]=fp.arms,[ct,cb,cl,cr]=fp.cuts,sc=Math.min(310/X,228/Y),ox=45+(310-X*sc)/2,oy=28;
+        const l=al,r=X-ar,t=at,b=Y-ab,reverse=state.flatMarkEdge==='right';
+        const px=x=>ox+x*sc,py=y=>oy+y*sc;
+        let cross=[[l,0],[r,0],[r,t],[X,t],[X,b],[r,b],[r,Y],[l,Y],[l,b],[0,b],[0,t],[l,t]];
+        const panel=fp.panelExport?.valid?fp.panelExport:null;
+        if(panel)cross=panel.boundary.map(p=>[p.x-panel.bounds.minX,p.y-panel.bounds.minY]);
         const line=(x,y,X,Y)=>'<line x1="'+px(x)+'" y1="'+py(y)+'" x2="'+px(X)+'" y2="'+py(Y)+'" stroke="#f59e0b" stroke-dasharray="5 3" stroke-width="1.3"/>';
-        return '<svg viewBox="0 0 560 340" xmlns="http://www.w3.org/2000/svg"><polygon points="'+cross.map(p=>px(p[0])+','+py(p[1])).join(' ')+'" fill="rgba(56,189,248,.15)" stroke="#38bdf8" stroke-width="1.6"/>'+
-          line(cl,t,cl,b)+line(X-cr,t,X-cr,b)+line(l,ct,r,ct)+line(l,Y-cb,r,Y-cb)+faceSvgContours({features:flatFeatureMarks(fp)},ox,oy,sc)+
-          '<g fill="#e2e8f0" text-anchor="middle" font-size="12"><text x="280" y="18">'+fmt(X)+' × '+fmt(Y)+' мм · габарит листа</text><text x="'+px(cl)+'" y="'+py((t+b)/2)+'">3</text><text x="'+px(X-cr)+'" y="'+py((t+b)/2)+'">4</text><text x="'+px((l+r)/2)+'" y="'+py(ct)+'">1</text><text x="'+px((l+r)/2)+'" y="'+py(Y-cb)+'">2</text><text x="280" y="282">X: '+fmt(cl)+' / '+fmt(X-cr)+' · Y: '+fmt(ct)+' / '+fmt(Y-cb)+' мм</text><text x="280" y="323" fill="#fbbf24">Условный контур: угловой зазор и вырезы проверить отдельно</text></g></svg>';
-
+        const label=(x,y,v)=>'<text x="'+x+'" y="'+y+'" fill="#e2e8f0" font-size="13" text-anchor="middle">'+v+'</text>';
+        const dims=(axis,a,b,offset,v)=>{
+          const h=axis==='X',p=h?px(reverse?X-a:a):py(reverse?Y-a:a),q=h?px(reverse?X-b:b):py(reverse?Y-b:b);
+          return '<g stroke="#cbd5e1" fill="none">'+(h?'<path d="M'+p+' '+(offset-4)+'v8 M'+q+' '+(offset-4)+'v8 M'+p+' '+offset+'H'+q+'"/>':'<path d="M'+(offset-4)+' '+p+'h8 M'+(offset-4)+' '+q+'h8 M'+offset+' '+p+'V'+q+'"/>')+'</g>'+
+            (h?label((p+q)/2,offset-6,fmt(v)):'<text x="'+(offset+4)+'" y="'+((p+q)/2)+'" fill="#e2e8f0" font-size="12" transform="rotate(90 '+(offset+4)+' '+((p+q)/2)+')" text-anchor="middle">'+fmt(v)+'</text>');
+        };
+        let measures='';
+        for(const m of boxMarkAxes(fp)){
+          const h=m.axis==='X',base=h?py(Y)+24:px(X)+22;
+          if(state.flatMarkMode!=='chain')m.marks.forEach((v,i)=>{measures+=dims(m.axis,0,v,base+20*i,v);});
+          const chainBase=base+(state.flatMarkMode==='both'?40:0);
+          if(state.flatMarkMode!=='edge'){const p=[0,...m.marks,m.size];for(let i=1;i<p.length;i++)measures+=dims(m.axis,p[i-1],p[i],chainBase,p[i]-p[i-1]);}
+          measures+=dims(m.axis,0,m.size,base+(state.flatMarkMode==='both'?60:state.flatMarkMode==='edge'?40:20),m.size);
+        }
+        const axes=panel?panel.flanges.map(f=>line(...f.axis.flatMap(p=>[p.x-panel.bounds.minX,p.y-panel.bounds.minY]))).join(''):line(cl,t,cl,b)+line(X-cr,t,X-cr,b)+line(l,ct,r,ct)+line(l,Y-cb,r,Y-cb);
+        return '<svg '+(panel?'data-panel="flat" ':'')+'viewBox="0 0 475 370" xmlns="http://www.w3.org/2000/svg">'+label(200,17,fmt(X)+' × '+fmt(Y)+' мм')+'<polygon points="'+cross.map(p=>px(p[0])+','+py(p[1])).join(' ')+'" fill="rgba(56,189,248,.15)" stroke="#38bdf8" stroke-width="1.6"/>'+axes+faceSvgContours({features:flatFeatureMarks(fp)},ox,oy,sc)+
+          label(px((l+r)/2),py(ct)-5,'А')+label(px(X-cr)+9,py((t+b)/2),'Б')+label(px((l+r)/2),py(Y-cb)+15,'В')+label(px(cl)-9,py((t+b)/2),'Г')+measures+
+          label(235,365,panel?'Угловой отступ: '+fmt(fp.inset)+' мм':'Угловые вырезы: условный контур')+'</svg>';
       }
       function renderFlatSvg(fp) {
         if(fp.kind==='empty')return '<svg viewBox="0 0 320 42" xmlns="http://www.w3.org/2000/svg"><rect x="12" y="7" width="296" height="28" fill="#17313e" stroke="#507686" stroke-dasharray="4 4"/></svg>';
@@ -3648,6 +3692,13 @@
       }
       function editCadDimension(kind,index,raw){
         const fp=computeCurrentProject(),str=String(raw).trim().replace(',','.'),value=Number(str);
+        if(fp.kind==='box'&&['box-base','box-side'].includes(kind)){
+          if(!str||!Number.isInteger(index)||index<0||index>=(kind==='box-base'?2:4)||!Number.isFinite(value)||value<=0||value>100000)return false;
+          const old=state.box;state.box={...old,heights:boxHeights(old)};
+          if(kind==='box-base')state.box[index===0?'L':'W']=value;else state.box.heights[index]=value;
+          const next=computeCurrentProject();if(!next.valid){state.box=old;showToast(next.invalidReason);return false;}
+          syncInputsFromState();renderAll();persistWorkspace();return true;
+        }
         if(fp.kind==='drawing'&&fp.valid){
           if(!str||!Number.isInteger(index)||index<0||!Number.isFinite(value)||value<=0||value>100000){showToast('Введите положительный размер');return false;}
           const zones=fp.prepared.plan.zones,straight=zones.filter(z=>z.kind==='straight'),bends=zones.filter(z=>z.kind==='bend');
@@ -3954,8 +4005,7 @@
           segWrap.innerHTML =
             stepperHtml('box-L', 'Длина дна L, мм', 'L', state.box.L, 5) +
             stepperHtml('box-W', 'Ширина дна W, мм', 'W', state.box.W, 5) +stepperHtml('box-corner','Отступ от углов, мм','c',state.box.cornerInset||0,.5)+
-            '<div class="field" style="grid-column:span 2"><label>Борта<select id="box-height-mode" class="input-plain"><option value="equal"'+(!state.box.heights?' selected':'')+'>Одинаковые</option><option value="independent"'+(state.box.heights?' selected':'')+'>Разные высоты</option></select></label></div>'+
-            (state.box.heights?BOX_FACES.map((name,i)=>stepperHtml('box-side-'+i,FACE_NAMES[name]+' H, мм','H',boxHeights(state.box)[i],1)).join(''):stepperHtml('box-H','Высота борта H, мм','H',state.box.H,2));
+            BOX_VIEW_ORDER.map(i=>stepperHtml('box-side-'+i,'Борт '+BOX_LETTERS[i]+', мм','H',boxHeights(state.box)[i],1)).join('');
           return;
         }
         if (pDef.mode === 'cyl') {
@@ -4131,6 +4181,7 @@
           cal ? (calibrationMatches(cal,state)?'Калибровка '+cal.name+' · '+fmt(cal.angle,1)+'°; применяйте только с той же оснасткой и углом. Другие углы не откалиброваны.':'Параметры изменились: сохранённое значение K нуждается в повторной калибровке.'):'Ручной K. Точность ещё не подтверждена контрольной заготовкой.';
         document.getElementById('k-note').textContent=note;
         const fp = computeCurrentProject();
+        document.getElementById('part-width-field').style.display=fp.kind==='box'?'none':'';
         document.getElementById('part-width').readOnly=drawingMode;
         document.querySelectorAll('[data-step-target="part-width"]').forEach(b=>b.disabled=drawingMode);
         document.getElementById('cal-save').disabled=drawingMode;
@@ -4148,7 +4199,7 @@
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
           ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
           : fp.breakdown;
-        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : drawingMode?flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).map(v=>fmt(state.flatMarkMode==='chain'?v.chain:v.distance)).join(' · '):fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? (fp.panelExport?.valid?'Оси на схеме · угловые отступы учтены':'Схема короба требует проверки угловых вырезов') : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
+        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : drawingMode?flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).map(v=>fmt(state.flatMarkMode==='chain'?v.chain:v.distance)).join(' · '):fp.kind==='box' ? 'А, Б, В, Г · оси по схеме' : fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? (fp.panelExport?.valid?'Оси на схеме · угловые отступы учтены':'Схема короба требует проверки угловых вырезов') : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
 
         const tEl = document.getElementById('tool-status');
         tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · по R/полке') : fp.tool.name;
@@ -4194,9 +4245,9 @@
 
         }
         const spatialBadge=document.getElementById('spatial-preview-status');spatialBadge.hidden=!(trajectoryResult?.spatial&&trajectoryResult.signature===collisionSignature(fp));spatialBadge.textContent=spatialBadge.hidden?'':trajectoryText(trajectoryResult);spatialBadge.style.color=trajectoryResult?.hit?'#f87171':'#fbbf24';document.getElementById('cad-step-footer').hidden=state.cadMode!=='3d'||spatialBadge.hidden;
-        document.getElementById('flat-mark-controls').style.display=drawingMode||fp.kind==='linear'||fp.kind==='panel'||fp.kind==='empty'?'flex':'none';
+        document.getElementById('flat-mark-controls').style.display=drawingMode||fp.kind==='linear'||fp.kind==='box'||fp.kind==='panel'||fp.kind==='empty'?'flex':'none';
         document.getElementById('flat-mark-mode').value=state.flatMarkMode;
-        document.getElementById('flat-mark-edge').value=state.flatMarkEdge;document.getElementById('flat-mark-edge').disabled=fp.kind==='panel';
+        const baseSelect=document.getElementById('flat-mark-edge');if(baseSelect.options?.length===2){baseSelect.options[0].textContent=fp.kind==='box'?'Слева сверху':'Слева';baseSelect.options[1].textContent=fp.kind==='box'?'Справа снизу':'Справа';}baseSelect.value=state.flatMarkEdge;document.getElementById('flat-mark-edge').disabled=fp.kind==='panel';
         document.getElementById('flat-preview').innerHTML = renderFlatSvg(fp);
         document.getElementById('flat-mark-values').innerHTML=renderFlatValues(fp);
         document.getElementById('plate-export-wrap').hidden=!( !state.drawingUncertainty&&fp.valid&&(['plate','panel'].includes(fp.kind)||fp.kind==='box'&&fp.panelExport?.valid));
@@ -4743,8 +4794,7 @@
           else if (id === 'box-L') state.box.L = Math.max(1, num);
           else if (id === 'box-W') state.box.W = Math.max(1, num);
           else if(id==='box-corner')state.box.cornerInset=Math.max(0,Math.min(100000,num));
-          else if (id === 'box-H') state.box.H = Math.max(1, num);
-          else if (/^box-side-[0-3]$/.test(id)&&Array.isArray(state.box.heights))state.box.heights[Number(id.slice(-1))]=Math.max(1,num);
+          else if (/^box-side-[0-3]$/.test(id)){state.box.heights=boxHeights(state.box);state.box.heights[Number(id.slice(-1))]=Math.max(1,num);}
           else if (id === 'cyl-D') state.cyl.D = Math.max(1, num);
           else if (id === 'cyl-H') state.cyl.H = Math.max(1, num);
           else if (id === 'cyl-angle') state.cyl.angle = Math.max(10, Math.min(360, num));
@@ -4769,11 +4819,6 @@
             const kind=e.target.value,newPlate=kind==='circle'?plateWithOutline({kind:'circle',diameter:Math.min(L,W)}):kind==='polygon'?plateWithOutline({kind:'polygon',points:[{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}]}):{L,W};
             if(state.plate.flanges?.length){if(kind==='circle'){showToast('Сначала удалите полки по рёбрам');syncInputsFromState();return;}newPlate.flanges=state.plate.flanges;}
             if(!commitPlateOutline(newPlate))syncInputsFromState();
-          }
-          if(e.target.id==='box-height-mode'){
-            if(e.target.value==='independent')state.box.heights=boxHeights(state.box);
-            else {state.box.H=boxHeights(state.box)[0];delete state.box.heights;}
-            syncInputsFromState();renderAll();persistWorkspace();
           }
           if(e.target.id==='cone-dtype'&&state.cone.dType!==e.target.value){
             const c=state.cone,h=Number(c.H),delta=2*Number(state.thickness)*Math.hypot(h,(Number(c.D1)-Number(c.D2))/2)/h;
