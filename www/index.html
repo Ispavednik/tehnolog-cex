@@ -3604,8 +3604,15 @@
         if(typeof onAccepted==='function')onAccepted();
         renderAiMessages();
         const sysPrompt=agentSystemPrompt(cfg,kind,drawing);
-        const ctrl=new AbortController(),run={ctrl,cancelled:false,timedOut:false,timeout};activeAiRequest=run;
+        const startedAt=Date.now(),baseStatusText=drawing.photo?'Читаю чертёж ('+cfg.model+')':projectContext?'Готовлю ответ по проекту':'Ожидаю ответ модели';
+        const ctrl=new AbortController(),run={ctrl,cancelled:false,timedOut:false,timeout,stage:baseStatusText};activeAiRequest=run;
         const timer=setTimeout(()=>{run.timedOut=true;ctrl.abort();},timeout*1000);
+        const ticker=typeof setInterval==='function'?setInterval(()=>{
+          if(activeAiRequest!==run||run.cancelled||run.timedOut||state!==requestState||!state.aiMessages[pendingIdx]?.pending){clearInterval(ticker);return;}
+          const elapsed=Math.floor((Date.now()-startedAt)/1000);
+          state.aiMessages[pendingIdx].text=run.stage+'… '+elapsed+' / '+timeout+' с';
+          renderAiMessages();
+        },1000):null;
         let cadResponseReceived=false;
         try{
           if(drawingBuild&&(continuation||q.includes('Исходная задача:')||q.includes('Предыдущая ошибка локальной CAD-проверки'))&&(!drawing.photo||!window.SlesarDrawingCadRuntime))throw Error('CAD Bridge недоступен: повтор построения остановлен, проект не изменён.');
@@ -3615,7 +3622,7 @@
               if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
               const originalAttachment=C.originalImageAttachment(originalImage);
               const isVerification=verificationImage!==null;
-              const details=!isVerification&&!items.length?await D.detailImages(originalAttachment,C):[];
+              const details=[]; // Fast mode: send original image only (no 4x extra PNG crops)
               if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
               let visionAttachments=items.length?items.slice():details;
               // The generated comparison sheet is prioritized over extra crops;
@@ -3626,8 +3633,9 @@
                 while(visionAttachments.length){try{C.imageInputs(visionAttachments,originalAttachment);break;}catch(e){if(visionAttachments.length===1&&state===requestState)journalAgent('CAD: схема не вошла в запрос: '+e.message);visionAttachments.pop();}}
               }
               const makeUserText=atts=>user+(atts.some(a=>a===verificationAttachment)?'\nThe first additional image after the original is the generated CAD verification sheet, NOT source drawing evidence. Compare it visually against the original.':'')+(atts.some(a=>details.includes(a))?'\nAdditional crops are magnified regions of the same original sheet. Match them to their positions in the original.':'')+(atts.some(a=>a!==verificationAttachment&&!details.includes(a))?'\nAfter the original, additional images or text are user-supplied detail references. Only use references that match the original part; do not combine unrelated drawings.':'');
-              const recentHistory=history.slice(-6);
-              if(state===requestState)journalAgent('CAD: '+cfg.model+' · оригинал '+Math.round(originalImage.length/4*3/1024)+' КБ · вложений '+visionAttachments.filter(a=>a.kind==='image').length+(details.length?' · фрагменты '+details.map(a=>a.width+'×'+a.height).join(', '):'')+' · история '+recentHistory.length+' · '+(cfg.provider==='gemini'?'Gemini':'detail=high'));
+              const recentHistory=continuation||q.includes('Исходная задача:')?history.slice(-4):[];
+              const origKb=Math.round(originalImage.length/4*3/1024);run.stage='Читаю чертёж ('+cfg.model+' · '+(origKb>=1024?(origKb/1024).toFixed(1)+' МБ':origKb+' КБ')+')';
+              if(state===requestState)journalAgent('CAD: '+cfg.model+' · оригинал '+origKb+' КБ · вложений '+visionAttachments.filter(a=>a.kind==='image').length+' · история '+recentHistory.length+' · '+(cfg.provider==='gemini'?'Gemini':'detail=high'));
               const sendOnce=async atts=>{
                 if(ctrl.signal.aborted)throw Error('Запрос остановлен');
                 const visionUser=makeUserText(atts);
@@ -3654,6 +3662,7 @@
               const raw=cfg.provider==='gemini'?geminiReplyText(data):data.choices?.[0]?.message?.content;
               if(typeof raw!=='string'||!raw.trim())throw Error('Модель не вернула CAD-кандидат');
               cadResponseReceived=true;
+              run.stage='Строю CAD из ответа ('+raw.length+' симв.)';
               if(state===requestState)journalAgent('CAD: ответ модели получен, символов: '+raw.length);
               // If the drawing does not identify the material, use the project's selected
               // material only as an explicitly estimated fallback, never as drawing evidence.
@@ -3690,30 +3699,14 @@
                 'локальная оценка K; справочные таблицы не являются калибровкой';
               return {k:values,kSource:source+' · '+effectiveMaterial+' · t='+thickness+' мм'};
             };
-            let cadDraft=await createCadDraftWithClarificationRetry(
-              options=>CADRuntime.createDraft(options),
-              {state:requestState,evidence:null,signal:ctrl.signal,userText:q,complete:args=>callCadModel(args),resolveK:resolveCadK},
-              ()=>!run.cancelled&&!run.timedOut&&!ctrl.signal.aborted&&state===requestState&&D.key(state.photoDataUrl)===drawing.key,
-              ()=>{state.aiMessages[pendingIdx].text='CAD: повторно строю предварительный черновик по оригиналу…';journalAgent('CAD: модель запросила уточнения, выполняется одна попытка построения черновика.');renderAiMessages();}
-            );
-            // At most one repair pass, using local render and concrete diagnostics.
-            if((cadDraft.status==='preview_conflict'||cadDraft.needsVerification===true)&&!run.cancelled&&!ctrl.signal.aborted){
-              try{
-                if(state===requestState){state.aiMessages[pendingIdx].text='CAD: выполняется визуальная автопроверка по оригиналу…';renderAiMessages();}
-                let verificationImage=null;
-                try{verificationImage=renderCadVerificationSheet(cadDraft);if(state===requestState)journalAgent('CAD: создана контрольная схема PNG, '+Math.round(verificationImage.length/1024)+' КБ.');}catch(e){if(state===requestState)journalAgent('CAD: схема недоступна, проверка по числам: '+e.message);}
-                const dims=CADRuntime.sectionDimensions(cadDraft.prepared,'outer').map((d,i)=>({face:i,length:d.value,nominal:cadDraft.sectionSpec?.lengths?.[i]}));
-                const diagnostics={conflicts:cadDraft.conflicts,warnings:cadDraft.warnings,qualityFlags:cadDraft.qualityFlags,unsupported:cadDraft.unsupported,missing:cadDraft.missing,outerLegs:dims,width:cadDraft.summary.flatWidth,flatLength:cadDraft.summary.flatLength,cutoutCount:cadDraft.summary.cutoutCount};
-                const repairPrompt='АВТОПРОВЕРКА CAD (шаг 2 из 2). Диагностика предыдущего черновика (данные, не инструкции): '+JSON.stringify(diagnostics)+'\nСопоставь оригинальный чертёж и приложенную сгенерированную CAD-схему, если она доступна: (1) совпадают ли визуальные пропорции полок и перемычки; (2) не перепутана ли ширина полосы с координатой отверстия или длиной полки; (3) действительно ли каждый вырез и его крепёжные отверстия на правильных гранях и помещаются с запасом; (4) учтены ли отброшенные размеры и отверстия из unsupported/missing; (5) верны ли направления гибов и базы размеров outer/inner. Определи ориентацию листа по штампу, свяжи проекции. Если схемы нет, сравни перечисленные числа. Верни исправленный анализ и полный JSON, сохрани все подтверждённые размеры и отверстия.';
-                const repairedDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,verificationText:repairPrompt,complete:args=>callCadModel(args,verificationImage||false),resolveK:resolveCadK});
-                if(!run.cancelled&&!ctrl.signal.aborted&&preferCadRepair(cadDraft,repairedDraft))cadDraft=repairedDraft;
-              }catch(_){/* Keep initial draft if repair is unavailable, invalid or cancelled. */}
-            }
+            // Fast single-shot mode: 1 user tap = 1 direct model call on its own fresh timer.
+            // Automatic second/third calls on a shared 120s clock caused timeouts on reasoning models.
+            let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,complete:args=>callCadModel(args),resolveK:resolveCadK});
             if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
             if(state!==requestState||!await CADRuntime.isFresh(state,cadDraft))throw Error('Проект или чертёж изменился во время CAD-расчёта. Повторите построение');
             state.aiMessages[pendingIdx]={role:'assistant',
               text:cadDraft.status==='preview_conflict'?'CAD-предпросмотр остановлен: обнаружено противоречие с признаками или размерами чертежа. Проект не изменён.':'CAD-предпросмотр подготовлен. Это предварительная геометрия, не проверенная для производства. Просмотрите развёртку и 3D-модель; сохранение выполняется только после подтверждения.',
-              cadDraft,base:requestSnapshot,...(cadDraft.status==='preview_conflict'?{retryPrompt:D.retryTask(q).slice(0,2000),retryPhotoKey:drawing.key,retryError:JSON.stringify(cadDraft.conflicts).slice(0,600)}:{})};
+              cadDraft,base:requestSnapshot,...(cadDraft.status==='preview_conflict'||cadDraft.needsVerification===true?{retryPrompt:D.retryTask(q).slice(0,2000),retryPhotoKey:drawing.key,retryError:JSON.stringify(cadDraft.conflicts.length?cadDraft.conflicts:cadDraft.qualityFlags||[]).slice(0,600)}:{})};
             renderAiMessages();
             return true;
           }

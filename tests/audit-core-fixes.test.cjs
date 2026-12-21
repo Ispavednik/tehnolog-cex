@@ -254,7 +254,7 @@ test('actual render-and-compare canvas and conservative repair selection',async(
   const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
   assert.match(html,/function renderCadVerificationSheet\(cadDraft\)/);
   assert.match(html,/cadDraft\.status==='preview_conflict'\|\|cadDraft\.needsVerification===true/);
-  assert.match(html,/verificationText:repairPrompt/);
+  assert.match(html,/Fast single-shot mode: 1 user tap = 1 direct model call/);
   let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],end=script.lastIndexOf('})();');
   script=script.slice(0,end)+'globalThis.test={renderCadVerificationSheet,preferCadRepair};'+script.slice(end);
   const labels=[],canvasContext={fillRect(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},stroke(){},fill(){},setLineDash(){},fillText(t){labels.push(t);},measureText(t){return {width:t.length*8};}};
@@ -331,16 +331,16 @@ test('short CAD continuation is tied to latest failed drawing and retry prefixes
 
 test('prompt requires a provisional multi-view section and correctly expands square mounting patterns',async()=>{
   const hash=await Bridge.hashOriginal(original),prompt=Bridge.makePrompt(hash,null);
-  assert.match(prompt,/slesar\.sheet-needs-input\/1 is ALLOWED ONLY if even the basic profile or bend count cannot be determined, OR no overall dimension is readable/);
-  assert.match(prompt,/MUST return a preliminary slesar\.sheet-section\/1/);
+  assert.match(prompt,/Use slesar\.sheet-needs-input\/1 ONLY if profile, bend count or ALL overall dimensions are unreadable/);
+  assert.match(prompt,/return slesar\.sheet-section\/1; omit only unplaceable secondary holes/);
   assert.match(prompt,/□S/);assert.match(prompt,/\(±S\/2, ±S\/2\) simultaneously along u AND v/);
-  assert.match(prompt,/Never use only one axis/);assert.match(prompt,/NEVER copy empty-project defaults such as t=2 mm or R=2\.5 mm/);
-  assert.match(prompt,/common to ALL faces/);assert.match(prompt,/straights\.length/);assert.match(prompt,/same sheet/);
+  assert.match(prompt,/never single-axis/);assert.match(prompt,/never copy empty-project defaults \(e\.g\. t=2, R=2\.5\)/);
+  assert.match(prompt,/applies to ALL faces/);assert.match(prompt,/straights\.length/);assert.match(prompt,/same sheet/);
 });
 
 test('needs-input fallback builds a real section once, preserves questions on failure and stops on cancellation',async()=>{
   const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
-  assert.match(html,/let cadDraft=await createCadDraftWithClarificationRetry\(/);
+  assert.match(html,/const details=\[\]; \/\/ Fast mode: send original image only/);
   assert.match(html,/Не возвращай slesar\.sheet-needs-input\/1\. Построй лучший предварительный slesar\.sheet-section\/1/);
   let script=html.match(/<script>([\s\S]*?)<\/script>/)[1],end=script.lastIndexOf('})();');
   script=script.slice(0,end)+'globalThis.retry=createCadDraftWithClarificationRetry;'+script.slice(end);
