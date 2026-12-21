@@ -22,13 +22,10 @@ const server=http.createServer((req,res)=>{
   await page.waitForSelector('[data-prof="C"]',{state:'attached'});
   assert.equal(await page.evaluate(()=>typeof window.SlesarDrawingCadRuntime?.createDraft),'function','CAD runtime must load in the Android web bundle');
   assert.equal(await page.evaluate(()=>typeof window.SlesarDrawingCAD?.requestCandidate),'function','CAD provider bridge must load in the browser');
-  assert.equal(await page.locator('#sheet-cad-card').count(),1,'saved CAD document panel must exist in the main workspace');
-  assert.equal(await page.locator('#sheet-cad-notes').count(),1,'saved CAD panel must expose uncertainty and unsupported-feature notes');
-  assert.equal(await page.locator('#sheet-cad-edit-apply').count(),1,'saved CAD panel must provide manual parameter refinement');
-  assert.equal(await page.locator('#sheet-cad-edit-bends').count(),1,'bend refinement controls must be available');
-  assert.equal(await page.locator('#sheet-cad-edit-material').count(),1,'material refinement control must be available');
-  assert.equal(await page.locator('#sheet-cad-edit-thickness').count(),1,'thickness refinement control must be available');
-  assert.equal(await page.locator('#sheet-cad-card').isHidden(),true,'saved CAD panel stays hidden until a draft is explicitly confirmed');
+  assert.equal(await page.locator('#sheet-cad-card').count(),0,'no standalone CAD workspace');
+  assert.equal(await page.locator('#open-saved-cad').count(),0);
+  assert.equal(await page.locator('#drawing-bend-apply').count(),1);
+  assert.equal(await page.locator('#drawing-bend-parameters').isHidden(),true);
   await page.evaluate(()=>{document.querySelector('[data-prof="C"]').click();document.querySelector('[data-cadmode="2d"]').click()});
   const angle=page.locator('#section-preview [data-cad-dim="angle"]').first();
   await angle.fill('80');await angle.press('Enter');

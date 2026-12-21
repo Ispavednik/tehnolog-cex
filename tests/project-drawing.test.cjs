@@ -47,8 +47,8 @@ const hi=C.openAiContent('Построй',[],{dataUrl:photo},true);
 assert.deepEqual(hi[1].image_url,{url:photo,detail:'high'});
 assert.equal(C.openAiContent('Привет',[],{dataUrl:photo})[1].image_url.detail,undefined);
 
-// Confirming a document must give the user an explicit route to the saved CAD,
-// without silently replacing the manual calculator's profile.
-assert.match(html,/id="open-saved-cad"/);
+// Confirmed geometry belongs to the main constructor, without the old second workspace.
+assert.doesNotMatch(html,/id="open-saved-cad"|id="sheet-cad-card"|drawing-cad-active/);
+assert.match(html,/syncProject\(state,applied.sheetCadDocument\)/);
 assert.match(html,/function openSavedCad\(/);
 assert.match(html,/persistWorkspace\(true\).*?\n[\s\S]{0,900}openSavedCad\(\)/);

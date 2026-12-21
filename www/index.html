@@ -313,8 +313,6 @@
     .nav-btn.active { background: rgba(6,182,212,.16); color: var(--cyan-hi); }
 
     /* Inline agent panel below the engineering drawing */
-    #bend-layout.drawing-cad-active .cad-primary,#bend-layout.drawing-cad-active .flat-card,#bend-layout.drawing-cad-active .shape-card,#bend-layout.drawing-cad-active .sheet-card,#bend-layout.drawing-cad-active .machine-card{display:none!important}
-    #bend-layout.drawing-cad-active #sheet-cad-card{order:0}
     .ai-drawer.ai-expanded{position:fixed;inset:calc(8px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px));width:auto;max-height:none;z-index:65;overflow:auto;background:var(--bg-card)}
     .ai-drawer.ai-expanded .ai-messages{max-height:none;flex:1;min-height:100px}
     .ai-drawer {
@@ -515,7 +513,6 @@
               </div>
             </div>
 
-            <button type="button" class="btn btn-primary" id="open-saved-cad" hidden style="margin:8px 10px">Открыть сохранённую CAD-модель</button>
             <div id="drawing-uncertainty" hidden style="padding:8px 12px;color:#e8bc66;white-space:pre-line;overflow-wrap:anywhere;font-size:12px"></div>
             <div id="cad-toolbar" class="cad-toolbar" role="toolbar" aria-label="Инструменты конструктора">
               <button type="button" class="btn active" data-sketch-tool="select" aria-label="Выделение" title="Выделение">↖</button>
@@ -674,7 +671,11 @@
                 </div>
               </div>
 
-              <div id="segments-container" class="form-grid"></div><div id="sketch-convert" hidden style="display:grid;gap:6px;margin-top:6px"></div>
+              <div id="segments-container" class="form-grid"></div>
+              <div id="drawing-bend-parameters" hidden>
+                <div id="drawing-bend-rows" class="form-grid"></div>
+                <button type="button" class="btn btn-primary" id="drawing-bend-apply" style="margin-top:8px;width:100%">Применить размеры гибов</button>
+              </div><div id="sketch-convert" hidden style="display:grid;gap:6px;margin-top:6px"></div>
 
               <details id="face-features" hidden style="margin-top:8px">
                 <summary class="btn" style="width:100%;justify-content:space-between">Отверстия и пазы <span id="face-count">0</span></summary>
@@ -769,31 +770,6 @@
                 <button class="btn" type="button" id="cal-apply">Применить выбранный профиль</button>
               </details>
             </div>
-          </div>
-
-          <div class="card" id="sheet-cad-card" hidden style="padding:10px;margin-top:8px">
-            <details id="sheet-cad-details">
-              <summary style="font-weight:700;cursor:pointer">Конструктор · CAD по чертежу</summary>
-              <button type="button" class="btn" id="cad-back-manual" style="margin:6px 0">Перейти в ручной конструктор</button>
-              <div class="muted" style="font-size:11px;margin-top:6px">Предварительная модель по чертежу. Ручные расчёты не изменены.</div>
-              <div id="sheet-cad-meta" class="muted" style="font-size:11px;margin:6px 0"></div>
-              <details id="sheet-cad-edit" style="margin:8px 0">
-                <summary style="cursor:pointer;font-weight:650">Уточнить параметры CAD-модели</summary>
-                <div class="grid-2" style="gap:7px;margin-top:8px">
-                  <label class="field">Материал<select id="sheet-cad-edit-material" class="input-plain"><option value="steel">Сталь</option><option value="stainless">Нержавеющая сталь</option><option value="aluminum">Алюминий</option><option value="unknown">Не определён</option></select></label>
-                  <label class="field">Толщина, мм<input id="sheet-cad-edit-thickness" class="input-plain" type="number" min="0.1" max="100" step="0.1"></label>
-                </div>
-                <div id="sheet-cad-edit-bends" style="margin-top:8px"></div>
-                <button type="button" class="btn btn-primary" id="sheet-cad-edit-apply" style="margin-top:8px;width:100%">Пересчитать и сохранить уточнения</button>
-                <div class="muted" style="font-size:11px;margin-top:6px">Изменение числа гибов здесь запрещено. При изменении материала или толщины требуется явно указать K. Модель остаётся предварительной.</div>
-              </details>
-              <div style="font-size:11px;color:#9fb4c5">Развёртка · размеры в мм</div>
-              <canvas id="sheet-cad-flat" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px"></canvas>
-              <div style="font-size:11px;color:#9fb4c5;margin-top:8px">Согнутая 3D-сетка · не является проверкой столкновений</div>
-              <canvas id="sheet-cad-folded" width="520" height="190" style="width:100%;max-height:220px;background:#142330;border-radius:8px"></canvas>
-              <details id="sheet-cad-diagnostics" style="margin-top:8px"><summary>Проверки и уточнения</summary><div id="sheet-cad-notes" class="tool-call-badge" style="white-space:pre-wrap;margin:6px 0"></div></details>
-              <div class="tool-call-badge">Предварительная модель. Технологическая и производственная проверка не выполнена.</div>
-            </details>
           </div>
 
           <!-- Accordion 3: Tooling & Blueprint Photo -->
@@ -1133,6 +1109,7 @@
         return {k:m.initial,note:'Нет близкого табличного сочетания t/R. '+m.reference+': предварительный K, требуется калибровка.'};
       }
       function effectiveK(p) {
+        const k=p.sheetCadDocument?.prepared?.plan?.k,first=Array.isArray(k)?k[0]:k;if(Number.isFinite(first))return first;
         return p.kMode==='auto'?suggestedK(p.material,Number(p.thickness),Number(p.radius)).k:Math.max(.05,Math.min(.8,Number(p.kfactor)||.4));
       }
       function calculateKCalibration(t,R,angle,blank,A,B) {
@@ -1438,6 +1415,7 @@
         if(!Object.hasOwn(saved,'faceFeatures'))project.faceFeatures=[]; // legacy migration; preserve invalid imported values for explicit rejection
         const sp=project.sketchPrimitive;project.sketchPrimitive=project.profile==='CUSTOM'&&sp&&((sp.kind==='rect'&&[sp.width,sp.height].every(v=>Number.isFinite(v)&&v>0&&v<=100000))||(sp.kind==='circle'&&Number.isFinite(sp.diameter)&&sp.diameter>0&&sp.diameter<=100000))?sp:null;
         project.undoSnapshot=null;project.undoBase=null; // Undo is session-local; never trust imported undo data.
+        if(project.sheetCadDocument)window.SlesarDrawingCadRuntime?.syncProject(project,project.sheetCadDocument);
         return project;
       }
       // A linear profile is extruded along its width. A positive overlap of
@@ -1733,7 +1711,7 @@
         variantWrap.hidden=!valid||!machineVariants;variantWrap.innerHTML=valid&&machineVariants?machineVariants.items.map((v,i)=>'<button type="button" class="btn" data-machine-variant="'+i+'">'+escapeHtml(v.label)+' · '+v.order.map(x=>x+1).join(' → ')+(v.flips.length?' · ↔ '+v.flips.map(x=>x+1).join(', '):'')+' · '+escapeHtml(machineVariantText(v.result))+'</button>').join(''):'';
         document.getElementById('machine-deform-panel').hidden=true;
         document.getElementById('machine-side-label').textContent=valid?(isMachineFlipped(ids[state.machineStage])?'Сторона: разворот':'Сторона: обычная'):'';
-        if(!valid){status.textContent=err||(fp.valid===false?fp.invalidReason:'Выберите линейный профиль, короб или панель с гибами. Для вальцовки симулятор пресса не применяется.');svg.innerHTML='<div class="muted" style="padding:24px 12px;text-align:center">'+escapeHtml(status.textContent)+'</div>';result.textContent='';report.innerHTML='';stopMachinePlayback();return;}
+        if(!valid){status.textContent=fp.kind==='drawing'?'Для детали по чертежу доступна геометрическая гибка в 3D; проверка на прессе пока не подключена.':err||(fp.valid===false?fp.invalidReason:'Выберите линейный профиль, короб или панель с гибами. Для вальцовки симулятор пресса не применяется.');svg.innerHTML='<div class="muted" style="padding:24px 12px;text-align:center">'+escapeHtml(status.textContent)+'</div>';result.textContent='';report.innerHTML='';stopMachinePlayback();return;}
         const pose=machinePose(fp,state.thickness,cfg,ids.slice(0,state.machineStage),ids[state.machineStage],progress/100,state.partWidth,isMachineFlipped(ids[state.machineStage]));
         const showDeflect=!!machineContact(pose),angle=Number(document.getElementById('machine-deform-angle').value);
         if(pose&&(pose.hits.length||pose.self||pose.spatialSelf||pose.spatialHits?.length||!pose.widthOK)&&machinePlayback)stopMachinePlayback();
@@ -2114,7 +2092,9 @@
         const {faces,error}=faceCollection(dimensions,items);
         return {...fp,faces,flatY:width,...(error?{valid:false,flatLength:NaN,invalidReason:error,tool:{ok:false,name:'Недопустимые вырезы',reason:error}}:{})};
       }
+      function currentDrawingGeometry(){return window.SlesarDrawingCadRuntime?.projectGeometry(state.sheetCadDocument)||null;}
       function computeCurrentProject() {
+        const drawing=currentDrawingGeometry();if(drawing)return drawing;
         const t = Number(state.thickness) || 0;
         const R = Math.max(0, Number(state.radius) || 0);
         const K = effectiveK(state);
@@ -2245,6 +2225,7 @@
         return '<svg data-panel="'+(flat?'flat':'base')+'" viewBox="0 0 520 '+(flat?270:280+Math.ceil(fp.flanges.length/2)*78)+'" xmlns="http://www.w3.org/2000/svg"><text x="260" y="20" text-anchor="middle" fill="#e2e8f0" font-size="12">'+(flat?'Развёртка '+fmt(L)+' × '+fmt(W):'Основание по касательным '+fmt(L)+' × '+fmt(W))+' мм</text>'+outline+faceSvgContours(fp.face,ox,oy,sc)+marks+(flat?cuts:'')+elevations+'</svg>';
       }
       function renderSection2D(fp) {
+        if(fp.kind==='drawing')return window.SlesarDrawingCadRuntime.sectionSvg(fp.prepared);
         if(fp.kind==='empty')return '<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><path d="M160 0V180 M0 90H320" stroke="#405361" stroke-dasharray="4 4"/><circle cx="160" cy="90" r="2" fill="#38bdf8"/><text x="160" y="73" text-anchor="middle" fill="#94a3b8" font-size="11">Постройте чертёж</text></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         const vbW = fp.kind==='linear'?340:520, vbH = fp.kind==='linear'?360:290;
@@ -2385,7 +2366,7 @@
       }
 
       function flatMarkData(fp, edge) {
-        if (fp.kind!=='linear' || fp.valid===false) return [];
+        if (!['linear','drawing'].includes(fp.kind) || fp.valid===false) return [];
         const total=fp.flatLength;
         const bends=fp.bendLines.map((x,i)=>({x,number:i+1,dir:fp.dirs[i],angle:fp.angles[i]})).filter(v=>v.angle>0);
         const reverse=edge==='right';
@@ -2430,6 +2411,11 @@
         return flatFeatureMarks(fp).map((f,i)=>(i+1)+'. '+(f.kind==='hole'?'Ø'+fmt(f.d):'Паз '+fmt(f.length)+'×'+fmt(f.d)+' '+(Number.isFinite(f.rotation)?fmt(f.rotation,1)+'°':f.axis.toUpperCase()))+' · X '+fmt(f.x)+' Y '+fmt(f.y)).join('; ');
       }
       function renderFlatValues(fp) {
+        if(fp.kind==='drawing'){
+          const reverse=state.flatMarkEdge==='right',lines=reverse?fp.bendLines.slice().reverse():fp.bendLines;
+          let prev=0;const markers=lines.map((u,i)=>{const d=reverse?fp.flatLength-u:u,delta=d-prev;prev=d;return '<div>Гиб '+(reverse?lines.length-i:i+1)+' · '+(state.flatMarkMode!=='chain'?'от края '+fmt(d)+' мм ':'')+(state.flatMarkMode!=='edge'?'· цепочка '+fmt(delta)+' мм':'')+'</div>';});
+          return '<div class="muted">Вырезов: '+fp.prepared.blank.holes.length+' · площадь '+fmt(fp.netArea)+' мм²</div>'+markers.join('');
+        }
         if(fp.kind==='panel'&&fp.valid){
           const edge=state.flatMarkMode!=='chain',chain=state.flatMarkMode!=='edge';
           return '<div class="muted">Площадь '+fmt(fp.netArea)+' мм²'+(edge?' · оси гибов от рамки X/Y: '+fp.axes.map((a,i)=>(i+1)+' (ребро '+fp.flanges[i].edge+'): '+a.map(p=>fmt(p.x)+' / '+fmt(p.y)).join(' → ')).join('; '):'')+(chain?' · Цепочка по каждой полке от свободного края до оси и касательной основания: '+fp.flanges.map(f=>'ребро '+f.edge+': '+fmt(f.straight+f.ba/2)+' + '+fmt(f.ba/2)+' мм').join('; '):'')+(flatFeatureMarks(fp).length?' · Вырезы X/Y: '+escapeHtml(flatFeatureText(fp)):'')+'</div>';
@@ -2478,6 +2464,7 @@
 
       }
       function renderFlatSvg(fp) {
+        if(fp.kind==='drawing')return window.SlesarDrawingCadRuntime.flatSvg(fp.prepared);
         if(fp.kind==='empty')return '<svg viewBox="0 0 320 42" xmlns="http://www.w3.org/2000/svg"><rect x="12" y="7" width="296" height="28" fill="#17313e" stroke="#507686" stroke-dasharray="4 4"/></svg>';
         if (fp.valid === false) return invalidGeometrySvg(fp.invalidReason);
         if(fp.kind==='box')return renderBoxFlat(fp);
@@ -2798,6 +2785,11 @@
           return;
         }
 
+        if(fp.kind==='drawing'){
+          const runtime=window.SlesarDrawingCadRuntime;
+          runtime.drawFolded(ctx,runtime.buildFoldedMesh(fp.prepared,foldFactors(fp,state.foldPct/100)),cw,ch,cam3d);
+          return;
+        }
         const quads = [];
         const ff = (Number(state.foldPct) || 0) / 100;
         const W = Math.max(0.001, Number(state.partWidth) || 80);
@@ -2992,7 +2984,7 @@
           projectName: state.projectName,
           profile: state.profile,
           dimMode: state.dimMode,
-          material: state.material,
+          material: state.sheetCadDocument?.material||state.material,
           thickness: state.thickness,
           radius: state.radius,
           kfactor: effectiveK(state), kMode:state.kMode, kUserSet:state.kUserSet===true, kReference:state.kMode==='auto'?suggestedK(state.material,Number(state.thickness),Number(state.radius)).note:null,
@@ -3006,7 +2998,8 @@
           faces:fp.faces?Object.fromEntries(Object.entries(fp.faces).map(([name,f])=>[name,{L:f.L,W:f.W,error:f.error}])):undefined,
           cyl: state.profile === 'CYL' ? state.cyl : undefined,
           cone: state.profile === 'CONE' ? state.cone : undefined,
-          custom: state.profile === 'CUSTOM' ? state.custom : undefined,
+          drawingGeometry:fp.kind==='drawing'?{straights:fp.prepared.plan.zones.filter(z=>z.kind==='straight').map(z=>z.end-z.start),bends:fp.prepared.plan.zones.filter(z=>z.kind==='bend').map(z=>({radius:z.r,angle:z.alpha*180/Math.PI,dir:z.dir,k:z.k})),cutoutCount:fp.prepared.blank.holes.length,manufacturingVerified:false}:undefined,
+          custom: state.profile === 'CUSTOM'&&fp.kind!=='drawing' ? state.custom : undefined,
           sketchPrimitive:state.sketchPrimitive,
           calculated: {
             valid:fp.valid!==false&&Number.isFinite(fp.flatLength),flatLength:Number.isFinite(fp.flatLength)?Number(fmt(fp.flatLength)):null,
@@ -3026,7 +3019,7 @@
       // All virtual actions run against a temporary draft. No DOM, storage or network
       // writes occur during validation or preview.
       function snapshotForUndo() {
-        const keys=['activeTab','cadMode','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','kUserSet','partWidth','segments','box','plate','faceFeatures','cyl','cone','custom','sketchPrimitive','drawingUncertainty','tol','flatMarkMode','flatMarkEdge','foldPct','activeBend','bendOrder','machineFlips','machine','machineStage','machineProgress','tools'];
+        const keys=['activeTab','cadMode','profile','dimMode','material','thickness','radius','kfactor','kMode','manualK','kCalibration','kUserSet','partWidth','segments','box','plate','faceFeatures','cyl','cone','custom','sketchPrimitive','drawingUncertainty','sheetCadDocument','tol','flatMarkMode','flatMarkEdge','foldPct','activeBend','bendOrder','machineFlips','machine','machineStage','machineProgress','tools'];
         return JSON.stringify(Object.fromEntries(keys.map(k=>[k,state[k]])));
       }
       function agentBase(){
@@ -3049,6 +3042,15 @@
       const AGENT_ACTIONS={
         set_profile:{rules:{profile:v=>PROFILES.some(p=>p.id===v)},run:a=>{if(state.profile!==a.profile){state.faceFeatures=[];if(a.profile==='PLATE')delete state.plate.flanges;}state.profile=a.profile;state.sketchPrimitive=null;state.activeBend=0;state.bendOrder=[];state.machineFlips=[];state.machineStage=0;state.machineProgress=0;}},
         set_sheet_params:{rules:{thickness:agentPositive,radius:agentNum(0,100000),kfactor:agentNum(.05,.8),width:agentNum(10,100000),dimMode:agentOne(['outer','inner'])},run:a=>{
+          const drawing=window.SlesarDrawingCadRuntime?.projectGeometry(state.sheetCadDocument);
+          if(drawing){
+            agentRequire(a.width===undefined||a.width===drawing.flatY,'Изменение ширины сложного контура не поддерживается');agentRequire(a.dimMode===undefined,'Размеры по касательным не переключаются');
+            const p=drawing.prepared.plan,edits={};
+            if(a.thickness!==undefined){edits.thickness=a.thickness;edits.k=a.kfactor??p.k;}
+            if(a.kfactor!==undefined)edits.k=a.kfactor;
+            if(a.radius!==undefined)edits.bends=p.zones.filter(z=>z.kind==='bend').map(()=>({radius:a.radius}));
+            window.SlesarDrawingCadRuntime.syncProject(state,window.SlesarDrawingCadRuntime.reviseDocument({document:drawing.document,edits}));return;
+          }
           if(a.dimMode)setDimensionMode(state,a.dimMode);
           if('thickness'in a)state.thickness=a.thickness;
           if('radius'in a)state.radius=a.radius;
@@ -3080,6 +3082,11 @@
         set_tolerance:{rules:{nominal:agentNum(1,500),hole:v=>Object.hasOwn(HOLE_FUNDS,v),shaft:v=>Object.hasOwn(SHAFT_FUNDS,v)},run:a=>{if('nominal'in a)state.tol.nom=a.nominal;if(a.hole)state.tol.hole=a.hole;if(a.shaft)state.tol.shaft=a.shaft;}},
         switch_view:{rules:{tab:agentOne(['bending','simulation','tolerances','taps']),cadMode:agentOne(['2d','3d'])},run:a=>{if(a.tab)state.activeTab=a.tab;if(a.cadMode)state.cadMode=a.cadMode;}},
         set_material:{rules:{material:v=>Object.hasOwn(MATERIALS,v),kMode:agentOne(['manual','auto'])},run:a=>{
+          const drawing=window.SlesarDrawingCadRuntime?.projectGeometry(state.sheetCadDocument);
+          if(drawing){
+            const p=drawing.prepared.plan,material=a.material??drawing.document.material,edits={material,k:a.kMode==='auto'?p.zones.filter(z=>z.kind==='bend').map(z=>suggestedK(material,p.t,z.r).k):p.k};
+            window.SlesarDrawingCadRuntime.syncProject(state,window.SlesarDrawingCadRuntime.reviseDocument({document:drawing.document,edits}));return;
+          }
           if(a.material&&a.material!==state.material){state.material=a.material;state.kCalibration=null;}
           if(a.kMode==='auto'&&state.kMode!=='auto')state.manualK=state.kfactor;
           if(a.kMode==='manual'&&state.kMode==='auto')state.kfactor=Number(state.manualK)||.4;
@@ -3146,6 +3153,7 @@
         if(!state.aiEnabled||!Array.isArray(actions)||!actions.length||actions.length>20)return {error:'Недопустимый пакет команд'};
         if(aiConfig.contextMode==='chat')return {error:'Обычный чат не изменяет проект. Выберите Авто или Проект.'};
         actions=actions.map(normalizeAgentAction);
+        if(window.SlesarDrawingCadRuntime?.projectGeometry(state.sheetCadDocument)&&actions.some(a=>['set_profile','set_dimensions','set_custom_bends','set_face_features','set_panel_flanges','load_k_calibration','set_dim_mode'].includes(a.tool)))return {error:'Измените параметры детали в основном конструкторе или перестройте её по чертежу.'};
         const invalid=actions.findIndex(a=>!validateAgentArgs(a));if(invalid>=0)return {error:'Недопустимая команда '+(invalid+1)+': '+String(actions[invalid]?.tool||'неизвестная')+' · проверьте поля и типы значений'};
         if(actions.filter(a=>AGENT_ACTIONS[a.tool].scan).length>2)return {error:'Не более двух расчётных проверок за команду'};
         if(aiConfig.applyMode==='analysis'&&!agentReadOnly(actions))return {error:'В режиме анализа изменения запрещены'};
@@ -3211,7 +3219,7 @@
       }
 
       function agentContract(){
-        return 'Allowed profile IDs (case-sensitive): '+PROFILES.map(p=>p.id).join(', ')+'. BOX is a four-sided 90-degree box; BOX dimensions use box:{L,W,H} for equal height, or box:{L,W,heights:[Y-,Y+,X-,X+]} for independent heights, without H. L and W are length and width, H is wall height, all in mm. Optional box.cornerInset is the offset at both ends of each wall along the base edge; do not guess it. For a new profile specify all required dimensions; never treat built-in defaults as drawing data. Format only: {"actions":[{"tool":"set_profile","args":{"profile":"BOX"}},{"tool":"set_dimensions","args":{"box":{"L":100,"W":80,"H":15}}},{"tool":"switch_view","args":{"tab":"bending","cadMode":"3d"}},{"tool":"inspect_project","args":{}}]}. For L/U/C/G/S/OMEGA set_dimensions uses segments, the complete array of leg lengths in profile order. For CUSTOM use {"tool":"set_custom_bends","args":{"items":[{"len":30,"angle":90,"dir":1},{"len":40,"angle":0,"dir":1}]}}; final angle 0, dir 1 or -1. For CYL use cyl:{D,H,angle,dType}; for CONE use cone:{D1,D2,H,dType}; dType inner/outer. Use JSON numbers. Execute in order: profile, material/sheet parameters and dimension mode when needed, dimensions, features, view, checks. PLATE: use set_dimensions plate:{L,W} for rectangle, plate:{outline:{kind:"circle",diameter:100}} for circle, or plate:{outline:{kind:"polygon",points:[{x:0,y:0},{x:80,y:0},{x:60,y:40},{x:0,y:60}]}} for a simple closed polygon. Coordinates in mm from minimum X/Y, do not repeat the first point. The edge closes automatically. For supported PLATE and BOX faces, set_face_features args.items is the complete feature list of {kind:"hole",x,y,d} or {kind:"slot",x,y,d,length,axis:"x"|"y"} with mm coordinates from the corner of the straight face (face.L/face.W). Slot length is overall length, d is width. For BOX use face bottom (default), yNeg, yPos, xNeg, xPos; wall x along the wall, y from bend tangent to edge. For straight PLATE edges use set_panel_flanges args.items:[{edge:1,height:15,angle:90,dir:1,insetStart:2,insetEnd:2}]. Edge is one-based; base dimensions are measured to bend tangents. Height uses current outer/inner mode; dir 1 up or -1 down. Insets are in mm along the edge. For flange cutouts use face:"edge1", x from the start of the flange, y from bend tangent. Do not guess feature coordinates or insets. Complex consecutive bends on a single flange outside linear profiles, arbitrary curved faces, and separate assembled parts are not supported. Current engine uses one global radius. CUSTOM supports through holes and slots on straight legs only: use explicit face:"leg1", "leg2", etc. in free-edge-to-free-edge order. X runs across transverse sheet width (same side origin on all legs), Y from the starting tangent of the selected leg along the section. Convert drawing dimensions from their actual reference points to these local coordinates; do not use overall view coordinates without conversion. Cutouts crossing bend zones, arbitrary corner notches, variable-width legs and differing radii are unsupported. Do not claim success without local confirmation.';
+        return 'Allowed profile IDs (case-sensitive): '+PROFILES.map(p=>p.id).join(', ')+'. BOX is a four-sided 90-degree box; BOX dimensions use box:{L,W,H} for equal height, or box:{L,W,heights:[Y-,Y+,X-,X+]} for independent heights, without H. L and W are length and width, H is wall height, all in mm. Optional box.cornerInset is the offset at both ends of each wall along the base edge; do not guess it. For a new profile specify all required dimensions; never treat built-in defaults as drawing data. Format only: {"actions":[{"tool":"set_profile","args":{"profile":"BOX"}},{"tool":"set_dimensions","args":{"box":{"L":100,"W":80,"H":15}}},{"tool":"switch_view","args":{"tab":"bending","cadMode":"3d"}},{"tool":"inspect_project","args":{}}]}. For L/U/C/G/S/OMEGA set_dimensions uses segments, the complete array of leg lengths in profile order. For CUSTOM use {"tool":"set_custom_bends","args":{"items":[{"len":30,"angle":90,"dir":1},{"len":40,"angle":0,"dir":1}]}}; final angle 0, dir 1 or -1. For CYL use cyl:{D,H,angle,dType}; for CONE use cone:{D1,D2,H,dType}; dType inner/outer. Use JSON numbers. Execute in order: profile, material/sheet parameters and dimension mode when needed, dimensions, features, view, checks. PLATE: use set_dimensions plate:{L,W} for rectangle, plate:{outline:{kind:"circle",diameter:100}} for circle, or plate:{outline:{kind:"polygon",points:[{x:0,y:0},{x:80,y:0},{x:60,y:40},{x:0,y:60}]}} for a simple closed polygon. Coordinates in mm from minimum X/Y, do not repeat the first point. The edge closes automatically. For supported PLATE and BOX faces, set_face_features args.items is the complete feature list of {kind:"hole",x,y,d} or {kind:"slot",x,y,d,length,axis:"x"|"y"} with mm coordinates from the corner of the straight face (face.L/face.W). Slot length is overall length, d is width. For BOX use face bottom (default), yNeg, yPos, xNeg, xPos; wall x along the wall, y from bend tangent to edge. For straight PLATE edges use set_panel_flanges args.items:[{edge:1,height:15,angle:90,dir:1,insetStart:2,insetEnd:2}]. Edge is one-based; base dimensions are measured to bend tangents. Height uses current outer/inner mode; dir 1 up or -1 down. Insets are in mm along the edge. For flange cutouts use face:"edge1", x from the start of the flange, y from bend tangent. Do not guess feature coordinates or insets. Complex consecutive bends on a single flange outside linear profiles, arbitrary curved faces, and separate assembled parts are not supported. The standard manual profile uses one global radius. A confirmed drawingGeometry uses independent bend radii; set_sheet_params edits all radii together and preserves its exact blank contour. CUSTOM supports through holes and slots on straight legs only: use explicit face:"leg1", "leg2", etc. in free-edge-to-free-edge order. X runs across transverse sheet width (same side origin on all legs), Y from the starting tangent of the selected leg along the section. Convert drawing dimensions from their actual reference points to these local coordinates; do not use overall view coordinates without conversion. Cutouts crossing bend zones, arbitrary corner notches, variable-width legs and differing radii are unsupported. Do not claim success without local confirmation.';
       }
       function agentBuildIntent(q){
         return /(?:построй|постро[еи]ть|создай|создать|настрой|настроить|сделай|внеси|добавь|сгенерируй|делай уже|давай делай)/i.test(q)&&!/(?:расскажи|объясни) как/i.test(q);
@@ -3598,12 +3606,12 @@
         throw Error('Проверьте размеры эскиза');
       }
       const sketchEditor={owner:null,key:null,tool:'select',points:[],anchor:null,history:[],hover:null,started:false};
-      function sketchGeometryKey(){return JSON.stringify([state.profile,state.custom,state.sketchPrimitive,state.box,state.plate,state.faceFeatures,state.cyl,state.cone,state.segments,state.dimMode,state.thickness,state.radius]);}
+      function sketchGeometryKey(){return JSON.stringify([state.profile,state.custom,state.sketchPrimitive,state.sheetCadDocument,state.box,state.plate,state.faceFeatures,state.cyl,state.cone,state.segments,state.dimMode,state.thickness,state.radius]);}
       function sketchSync(){
         const key=sketchGeometryKey();
         if(sketchEditor.owner!==state||sketchEditor.key!==key){Object.assign(sketchEditor,{owner:state,key,tool:'select',points:[],anchor:null,history:[],hover:null,started:false});}
       }
-      function sketchSnapshot(){return JSON.stringify({profile:state.profile,custom:state.custom,sketchPrimitive:state.sketchPrimitive,box:state.box,plate:state.plate,faceFeatures:state.faceFeatures,cyl:state.cyl,cone:state.cone,segments:state.segments,bendOrder:state.bendOrder,machineFlips:state.machineFlips,activeBend:state.activeBend,foldPct:state.foldPct,machineStage:state.machineStage,machineProgress:state.machineProgress});}
+      function sketchSnapshot(){return JSON.stringify({profile:state.profile,custom:state.custom,sketchPrimitive:state.sketchPrimitive,sheetCadDocument:state.sheetCadDocument??null,box:state.box,plate:state.plate,faceFeatures:state.faceFeatures,cyl:state.cyl,cone:state.cone,segments:state.segments,bendOrder:state.bendOrder,machineFlips:state.machineFlips,activeBend:state.activeBend,foldPct:state.foldPct,machineStage:state.machineStage,machineProgress:state.machineProgress});}
       function rememberSketch(){sketchEditor.history.push({snapshot:sketchSnapshot(),points:sketchEditor.points.map(p=>({...p})),anchor:sketchEditor.anchor,tool:sketchEditor.tool,started:sketchEditor.started});if(sketchEditor.history.length>30)sketchEditor.history.shift();}
       function sketchInvalidate(){state.bendOrder=[];state.machineFlips=[];state.activeBend=0;state.foldPct=100;state.machineStage=0;state.machineProgress=0;trajectoryResult=null;machineResult=null;stopMachinePlayback();state.undoSnapshot=null;state.undoBase=null;}
       function sketchChanged(){sketchEditor.key=sketchGeometryKey();sketchInvalidate();document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));syncInputsFromState();renderAll();}
@@ -3644,12 +3652,12 @@
         }else state.segments[state.profile]=lengths;
         sketchEditor.points=[];sketchChanged();persistWorkspace();return true;
       }
-      function clearSketchGeometry(){state.profile='CUSTOM';state.custom=[];state.faceFeatures=[];state.sketchPrimitive=null;sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.started=false;}
+      function clearSketchGeometry(){state.sheetCadDocument=null;state.profile='CUSTOM';state.custom=[];state.faceFeatures=[];state.sketchPrimitive=null;sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.started=false;}
       function selectSketchTool(tool){
         sketchSync();
         if(tool==='select'){sketchEditor.tool=tool;sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.points=[];sketchEditor.started=false;renderAll();return;}
         if(sketchEditor.tool===tool)return;
-        if(state.profile!=='CUSTOM'||state.custom.length||state.sketchPrimitive){
+        if(state.sheetCadDocument||state.profile!=='CUSTOM'||state.custom.length||state.sketchPrimitive){
           if(!window.confirm('Начать новый эскиз вместо текущей формы? Можно отменить шаг.'))return;
           rememberSketch();clearSketchGeometry();
         }
@@ -3657,10 +3665,10 @@
       }
       function selectSketchProfile(profile){
         sketchSync();
-        if(profile===state.profile&&!state.sketchPrimitive)return;
-        if((state.profile!=='CUSTOM'||state.custom.length||state.sketchPrimitive)&&!window.confirm('Заменить текущую форму? Можно отменить шаг.'))return;
+        if(profile===state.profile&&!state.sketchPrimitive&&!state.sheetCadDocument)return;
+        if((state.sheetCadDocument||state.profile!=='CUSTOM'||state.custom.length||state.sketchPrimitive)&&!window.confirm('Заменить текущую форму? Можно отменить шаг.'))return;
         rememberSketch();
-        state.profile=profile;state.faceFeatures=[];state.sketchPrimitive=null;sketchEditor.tool='select';sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.started=false;
+        state.sheetCadDocument=null;state.profile=profile;state.faceFeatures=[];state.sketchPrimitive=null;sketchEditor.tool='select';sketchEditor.points=[];sketchEditor.anchor=null;sketchEditor.hover=null;sketchEditor.started=false;
         if(profile==='CUSTOM')state.custom=[];
         sketchChanged();
       }
@@ -3726,7 +3734,7 @@
       }
       function renderFacePanel(fp){
         const panel=document.getElementById('face-features');if(!panel)return;
-        panel.hidden=!['BOX','PLATE','CUSTOM'].includes(state.profile)||fp.kind==='empty';
+        panel.hidden=fp.kind==='drawing'||!['BOX','PLATE','CUSTOM'].includes(state.profile)||fp.kind==='empty';
         if(faceEditorOwner!==state||faceEditorProfile!==state.profile||faceEditorItems!==state.faceFeatures){faceEditorOwner=state;faceEditorProfile=state.profile;faceEditorItems=state.faceFeatures;resetFaceEditor();}
         if(panel.hidden)return;
         const items=Array.isArray(state.faceFeatures)?state.faceFeatures:null;
@@ -3798,7 +3806,7 @@
         document.getElementById('sketch-close').addEventListener('click',closeSketchPlate);
         document.getElementById('sketch-undo').addEventListener('click',()=>{
           sketchSync();const ed=sketchEditor,prev=ed.history.pop();if(!prev)return;
-          Object.assign(state,JSON.parse(prev.snapshot));Object.assign(ed,{tool:prev.tool,points:prev.points,anchor:prev.anchor,hover:null,started:prev.started,key:sketchGeometryKey()});
+          Object.assign(state,JSON.parse(prev.snapshot));if(state.sheetCadDocument)window.SlesarDrawingCadRuntime?.syncProject(state,state.sheetCadDocument);Object.assign(ed,{tool:prev.tool,points:prev.points,anchor:prev.anchor,hover:null,started:prev.started,key:sketchGeometryKey()});
           stopMachinePlayback();trajectoryResult=null;machineResult=null;state.undoSnapshot=null;state.undoBase=null;document.getElementById('acc-shape').hidden=!(state.sketchPrimitive||['BOX','PLATE','CYL','CONE'].includes(state.profile));syncInputsFromState();renderAll();
         });
         document.getElementById('sketch-clear').addEventListener('click',()=>{
@@ -3878,6 +3886,14 @@
         const segWrap = document.getElementById('segments-container');
         const customWrap = document.getElementById('custom-constructor');
         const dimWrap = document.getElementById('dim-mode-wrap'),convert=document.getElementById('sketch-convert');
+        const drawing=currentDrawingGeometry(),editor=document.getElementById('drawing-bend-parameters');
+        editor.hidden=!drawing;
+        if(drawing){
+          segWrap.hidden=true;customWrap.hidden=true;dimWrap.hidden=true;convert.hidden=true;
+          const zones=drawing.prepared.plan.zones.filter(z=>z.kind==='bend');
+          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Прямые участки (по касательным): '+drawing.prepared.plan.zones.filter(z=>z.kind==='straight').map(z=>fmt(z.end-z.start)).join(' · ')+' мм</div>'+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('');
+          return;
+        }
         convert.hidden=!state.sketchPrimitive;
         if(state.sketchPrimitive){
           const p=state.sketchPrimitive;segWrap.hidden=true;customWrap.hidden=true;dimWrap.hidden=true;
@@ -4001,7 +4017,7 @@
                 '<div class="tool-call-badge">K: '+escapeHtml(d.kSource||'не указан')+'</div>'+
                 (notes.length?'<div class="tool-call-badge">'+notes.map(escapeHtml).join('<br>')+'</div>':'')+
                 '<div class="tool-call-badge">Проверка производства: не выполнена. Автоматическое применение отключено.</div>'+
-                (conflict?'':'<button type="button" class="btn btn-primary" data-save-cad="'+idx+'" style="min-height:32px">Подтвердить и сохранить CAD-модель в проект</button>')+
+                (conflict?'':'<button type="button" class="btn btn-primary" data-save-cad="'+idx+'" style="min-height:32px">Применить деталь в проекте</button>')+
                 (m.cadApplied?'<div class="tool-call-badge">CAD-модель сохранена в проекте</div>':'')+'</div></div>';
             }
             if (m.actions && m.actions.length) {
@@ -4011,9 +4027,10 @@
                 (preview?'<button type="button" class="btn btn-primary" data-apply-msg="' + idx + '" style="min-height:32px;">Подтвердить и выполнить команды</button>':'<button type="button" class="btn" data-retry-msg="' + idx + '" style="min-height:32px;">Исправить команды</button>')+'</div>';
             }
             const execution=m.executionStatus?'<div class="tool-call-badge">'+escapeHtml(m.executionStatus)+'</div>':'';
-            const savedOpen=m.cadApplied&&state.sheetCadDocument?'<button type="button" class="btn btn-primary" data-open-saved-cad>Открыть сохранённую CAD-модель</button>':'';
+            const diagnostic=Array.isArray(m.cadDiagnostics)&&m.cadDiagnostics.length?'<details><summary>Проверки и уточнения</summary><div class="tool-call-badge">'+m.cadDiagnostics.map(escapeHtml).join('<br>')+'</div></details>':'';
+            const savedOpen=m.cadApplied&&state.sheetCadDocument?'<button type="button" class="btn btn-primary" data-open-saved-cad>Открыть деталь в конструкторе</button>':'';
             const retryBuild=m.retryPrompt?'<button type="button" class="btn" data-build-retry="'+idx+'">'+(m.retryError?'Исправить (новый запрос ИИ)':'Повторить построение')+'</button>':'';
-            return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + (m.role==='user'?escapeHtml(m.text):renderAgentText(m.text)) + agentResultHtml(m.results) + toolsHtml + savedOpen + retryBuild + '</div>';
+            return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + (m.role==='user'?escapeHtml(m.text):renderAgentText(m.text)) + agentResultHtml(m.results) + toolsHtml + diagnostic + savedOpen + retryBuild + '</div>';
           }).join('');
         }
         state.aiMessages.forEach((m,idx)=>{
@@ -4031,7 +4048,9 @@
       function syncInputsFromState(){return guardedUiRender(syncInputsFromStateNow,true);}
       function syncInputsFromStateNow() {
         document.getElementById('profile').value = state.profile;
-        document.getElementById('material').value = state.material;
+        const materialField=document.getElementById('material');let unknown=materialField.querySelector?.('option[value="unknown"]');
+        if(state.sheetCadDocument?.material==='unknown'){if(!unknown){unknown=document.createElement('option');unknown.value='unknown';unknown.textContent='Не определён';materialField.appendChild(unknown);}materialField.value='unknown';}
+        else {if(unknown)unknown.remove();materialField.value=state.material;}
         document.getElementById('thickness').value = state.thickness;
         document.getElementById('radius').value = state.radius;
         document.getElementById('kfactor').value = Number(effectiveK(state).toFixed(6));
@@ -4047,33 +4066,10 @@
       function renderAll(){return guardedUiRender(renderAllNow);}
       function renderAllNow() {
         const du=document.getElementById('drawing-uncertainty');du.hidden=!state.drawingUncertainty;du.textContent=state.drawingUncertainty?'Предварительная геометрия · уточнения в чате ИИ':'';document.getElementById('flat-uncertainty').hidden=!state.drawingUncertainty;
-        const savedCad=state.sheetCadDocument,panel=document.getElementById('sheet-cad-card');
-        const hasSavedCad=!!savedCad?.prepared,drawingMode=hasSavedCad&&state.cadWorkspace!=='manual';
-        panel.hidden=!drawingMode;
-        document.getElementById('bend-layout').classList.toggle('drawing-cad-active',drawingMode);
-        document.getElementById('open-saved-cad').hidden=!hasSavedCad||drawingMode;
-        if(drawingMode)document.getElementById('sheet-cad-details').open=true;
-        if(!panel.hidden){
-          const p=savedCad.prepared,summary=savedCad.summary||{};
-          document.getElementById('sheet-cad-meta').textContent='Развёртка '+fmt(summary.flatLength??p.blank.length)+' × '+fmt(summary.flatWidth??p.blank.width)+' мм · t='+fmt(p.plan.t)+' мм · гибов '+(summary.bendCount??p.plan.zones.filter(z=>z.kind==='bend').length)+' · K: '+String(savedCad.kSource||'—');
-          const notes=[...(savedCad.uncertainties||[]).map(x=>'Оценка '+x.field+': '+x.reason),...(savedCad.missing||[]).map(x=>'Не хватает: '+x),...(savedCad.unsupported||[]).map(x=>'Не поддерживается: '+x),...(savedCad.warnings||[])];
-          document.getElementById('sheet-cad-notes').textContent=notes.length?notes.join('\n'):'Источники размеров и параметров приложены к CAD-документу.';
-          const editSignature=JSON.stringify([savedCad.material,p.plan.t,p.plan.k,p.plan.zones.map(z=>[z.kind,z.r,z.alpha,z.dir,z.start,z.end]),savedCad.manualEdits||[]]);
-          const editor=document.getElementById('sheet-cad-edit');
-          if(editor.dataset.signature!==editSignature){
-            editor.dataset.signature=editSignature;
-            document.getElementById('sheet-cad-edit-material').value=savedCad.material||'unknown';
-            document.getElementById('sheet-cad-edit-thickness').value=String(p.plan.t);
-            const bendZones=p.plan.zones.filter(z=>z.kind==='bend');
-            document.getElementById('sheet-cad-edit-bends').innerHTML=bendZones.map((z,i)=>'<div class="grid-2" style="gap:6px;padding:7px 0;border-top:1px solid var(--line)"><strong style="grid-column:1/-1">Гиб '+(i+1)+'</strong><label class="field">Радиус R, мм<input class="input-plain" type="number" min="0.1" max="1000" step="0.1" data-cad-edit-radius="'+i+'" value="'+String(z.r)+'"></label><label class="field">Угол, °<input class="input-plain" type="number" min="1" max="179" step="0.1" data-cad-edit-angle="'+i+'" value="'+String(z.alpha*180/Math.PI)+'"></label><label class="field">Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>В одну сторону</option><option value="-1"'+(z.dir===-1?' selected':'')+'>В обратную</option></select></label><label class="field">K-фактор<input class="input-plain" type="number" min="0" max="0.8" step="0.001" data-cad-edit-k="'+i+'" value="'+String(Array.isArray(p.plan.k)?p.plan.k[i]:p.plan.k)+'"></label></div>').join('');
-          }
-          const flat=document.getElementById('sheet-cad-flat'),folded=document.getElementById('sheet-cad-folded');
-          try{
-            window.SlesarDrawingCadRuntime.drawFlat(flat.getContext('2d'),p,flat.width,flat.height);
-            const mesh=window.SlesarDrawingCadRuntime.buildFoldedMesh(p);
-            window.SlesarDrawingCadRuntime.drawFolded(folded.getContext('2d'),mesh,folded.width,folded.height);
-          }catch(err){document.getElementById('sheet-cad-meta').textContent+=' · Ошибка визуализации: '+String(err.message||err);}
-        }
+        const savedCad=state.sheetCadDocument,drawingMode=!!currentDrawingGeometry();
+        du.hidden=!(drawingMode||state.drawingUncertainty);
+        du.textContent=drawingMode?'Предварительная деталь · проверка производства не выполнена':'Предварительная геометрия · уточнения в чате ИИ';
+        document.getElementById('flat-uncertainty').hidden=!(drawingMode||state.drawingUncertainty);
         if (!['2d','3d'].includes(state.cadMode)) state.cadMode = '3d';
         if(state.activeTab!=='bending'&&document.querySelector('.cad-primary')?.classList.contains('cad-expanded'))setCadExpanded(false);
         // Tabs
@@ -4108,25 +4104,30 @@
           cal ? (calibrationMatches(cal,state)?'Калибровка '+cal.name+' · '+fmt(cal.angle,1)+'°; применяйте только с той же оснасткой и углом. Другие углы не откалиброваны.':'Параметры изменились: сохранённое значение K нуждается в повторной калибровке.'):'Ручной K. Точность ещё не подтверждена контрольной заготовкой.';
         document.getElementById('k-note').textContent=note;
         const fp = computeCurrentProject();
+        document.getElementById('part-width').readOnly=drawingMode;
+        document.querySelectorAll('[data-step-target="part-width"]').forEach(b=>b.disabled=drawingMode);
+        document.getElementById('cal-save').disabled=drawingMode;
+        document.getElementById('cal-apply').disabled=drawingMode;
+        if(drawingMode)document.getElementById('k-note').textContent='K из расчёта детали; радиусы и K отдельных гибов доступны в размерах. Производственная проверка не выполнена.';
         const pDef = getProfileDef(state.profile);
         renderFacePanel(fp);
         if (fp.bendCount > 0 && state.activeBend >= fp.bendCount) state.activeBend = 0;
 
-        document.getElementById('cad-profile-title').textContent = fp.kind==='empty'?'Конструктор детали':pDef.title;
+        document.getElementById('cad-profile-title').textContent = fp.kind==='empty'||drawingMode?'Конструктор детали':pDef.title;
         document.getElementById('simulation-project').textContent=state.projectName+' · '+(fp.kind==='empty'?'Нет детали':pDef.title+' · L='+fmt(fp.flatLength)+' мм');
         document.getElementById('cad-params-meta').textContent = 't=' + fmt(state.thickness) + ' · R=' + fmt(state.radius) + ' · K=' + fmt(effectiveK(state),4);
-        document.getElementById('active-bend').textContent = fp.kind==='empty'?'':fp.kind === 'linear' ? (fp.bendCount?'Гиб '+(state.activeBend+1)+' из '+fp.bendCount:'Без гибов') : pDef.label;
+        document.getElementById('active-bend').textContent = fp.kind==='empty'?'':drawingMode?'Гиб '+(state.activeBend+1)+' из '+fp.bendCount:fp.kind === 'linear' ? (fp.bendCount?'Гиб '+(state.activeBend+1)+' из '+fp.bendCount:'Без гибов') : pDef.label;
         document.getElementById('flat-length').textContent = fmt(fp.flatLength);
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
           ? ('Прямые ' + fmt(fp.straightSum) + ' + дуги ' + fmt(fp.baSum) + ' мм')
           : fp.breakdown;
-        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? (fp.panelExport?.valid?'Оси на схеме · угловые отступы учтены':'Схема короба требует проверки угловых вырезов') : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
+        document.getElementById('bend-lines').textContent = fp.valid === false ? '—' : drawingMode?fp.bendLines.map(v=>fmt(v)).join(' · '):fp.kind==='linear' ? flatMarkData(fp,state.flatMarkEdge).filter(v=>v.number).length+' · разметка на схеме' : fp.bendLines && fp.bendLines.length ? (fp.panelExport?.valid?'Оси на схеме · угловые отступы учтены':'Схема короба требует проверки угловых вырезов') : fp.kind==='plate'?'Без гибов':fp.kind==='panel'?'Оси на схеме · '+fp.bendCount:'Без линий гиба (вальцовка)';
 
         const tEl = document.getElementById('tool-status');
         tEl.textContent = fp.tool.ok ? (fp.tool.name + ' · по R/полке') : fp.tool.name;
         tEl.className = 'chip ' + (fp.tool.ok ? 'chip-ok' : 'chip-err');
 
-        document.getElementById('acc-shape-summary').textContent = pDef.label + ' ▾';
+        document.getElementById('acc-shape-summary').textContent = (drawingMode?'По чертежу':pDef.label) + ' ▾';
         document.getElementById('acc-sheet-summary').textContent = 't=' + state.thickness + ' · R=' + state.radius + ' · K=' + fmt(effectiveK(state),4) + ' ▾';
         document.getElementById('acc-tool-summary').textContent = (fp.tool.ok ? fp.tool.name : 'Проверка') + ' ▾';
 
@@ -4144,7 +4145,7 @@
         document.getElementById('cad-toolbar').hidden=state.cadMode!=='2d';
         document.getElementById('sketch-status').hidden=state.cadMode!=='2d';
         document.getElementById('cad-step-footer').hidden=true;
-        document.getElementById('cad-dim-mode').hidden=state.cadMode!=='2d'||fp.kind==='cyl'||fp.kind==='cone'||fp.kind==='plate';
+        document.getElementById('cad-dim-mode').hidden=drawingMode||state.cadMode!=='2d'||fp.kind==='cyl'||fp.kind==='cone'||fp.kind==='plate';
         document.getElementById('section-preview').hidden = state.cadMode !== '2d';
         document.getElementById('view3d-wrap').hidden = state.cadMode === '2d';
         if (state.cadMode === '2d') {
@@ -4166,7 +4167,7 @@
 
         }
         const spatialBadge=document.getElementById('spatial-preview-status');spatialBadge.hidden=!(trajectoryResult?.spatial&&trajectoryResult.signature===collisionSignature(fp));spatialBadge.textContent=spatialBadge.hidden?'':trajectoryText(trajectoryResult);spatialBadge.style.color=trajectoryResult?.hit?'#f87171':'#fbbf24';document.getElementById('cad-step-footer').hidden=state.cadMode!=='3d'||spatialBadge.hidden;
-        document.getElementById('flat-mark-controls').style.display=fp.kind==='linear'||fp.kind==='panel'||fp.kind==='empty'?'flex':'none';
+        document.getElementById('flat-mark-controls').style.display=drawingMode||fp.kind==='linear'||fp.kind==='panel'||fp.kind==='empty'?'flex':'none';
         document.getElementById('flat-mark-mode').value=state.flatMarkMode;
         document.getElementById('flat-mark-edge').value=state.flatMarkEdge;document.getElementById('flat-mark-edge').disabled=fp.kind==='panel';
         document.getElementById('flat-preview').innerHTML = renderFlatSvg(fp);
@@ -4396,13 +4397,21 @@
       }
 
       function openSavedCad(){
-        if(!state.sheetCadDocument?.prepared){showToast('Нет сохранённой CAD-модели');return;}
+        if(!currentDrawingGeometry())return;
         if(composer)composer.cancelVoice();
-        state.activeTab='bending';state.aiDrawerOpen=false;state.cadWorkspace='drawing';setCadExpanded(false);
-        persistWorkspace();
-        const details=document.getElementById('sheet-cad-details');
-        details.open=true;renderAll();
-        requestAnimationFrame(()=>document.getElementById('sheet-cad-card').scrollIntoView({block:'start',behavior:'auto'}));
+        state.activeTab='bending';state.aiDrawerOpen=false;state.cadMode='3d';state.foldPct=100;setCadExpanded(false);
+        syncInputsFromState();renderAll();persistWorkspace();
+        requestAnimationFrame(()=>document.querySelector('.cad-primary').scrollIntoView({block:'start',behavior:'auto'}));
+      }
+      function updateDrawingParameters(edits){
+        const original=state.sheetCadDocument,previous={...state};
+        try{
+          const revised=window.SlesarDrawingCadRuntime.reviseDocument({document:original,edits});
+          window.SlesarDrawingCadRuntime.syncProject(state,revised);
+          trajectoryResult=null;machineResult=null;
+          if(!persistWorkspace(true))throw Error('Не удалось сохранить изменения');
+          syncInputsFromState();renderAll();return true;
+        }catch(err){Object.assign(state,previous);syncInputsFromState();renderAll();showToast(err.message||'Не удалось изменить деталь');return false;}
       }
 
       /* ================= 12. EVENTS & SAFE INIT ================= */
@@ -4480,7 +4489,7 @@
         document.getElementById('fold-slider').addEventListener('input', function (e) {
           state.foldPct = Number(e.target.value);
           const fp=computeCurrentProject();
-          if(fp.kind==='linear'||fp.kind==='box') { const f=foldFactors(fp,state.foldPct/100), ids=bendOrderFor(fp); const i=ids.find(i=>f[i]<1); state.activeBend=i!==undefined?i:(ids.at(-1)||0); }
+          if(fp.kind==='drawing'||fp.kind==='linear'||fp.kind==='box') { const f=foldFactors(fp,state.foldPct/100), ids=bendOrderFor(fp); const i=ids.find(i=>f[i]<1); state.activeBend=i!==undefined?i:(ids.at(-1)||0); }
           renderAll();
         });
         document.getElementById('reset-3d-btn').addEventListener('click', function () {
@@ -4761,6 +4770,7 @@
 
         // Sheet parameters & generic steppers
         document.getElementById('material').addEventListener('change', function (e) {
+          if(currentDrawingGeometry()){const fp=currentDrawingGeometry();updateDrawingParameters({material:e.target.value,k:fp.prepared.plan.k});return;}
           state.material = e.target.value;
           // Material changes never overwrite a manual K.
           if(!MATERIALS[state.material])state.material='steel';
@@ -4770,6 +4780,7 @@
           document.getElementById(id).addEventListener('input', function (e) {
             const v = Number(e.target.value);
             if (!Number.isFinite(v)) return;
+            if(currentDrawingGeometry()&&id!=='tol-nom')return;
             if (id === 'thickness') state.thickness = v;
             if (id === 'radius') state.radius = Math.max(0, v);
             if (id === 'kfactor') {state.kfactor=Math.max(0.05,Math.min(0.8,v));state.manualK=state.kfactor;state.kMode='manual';state.kCalibration=null;state.kUserSet=true;}
@@ -4778,6 +4789,15 @@
             renderAll();
           });
         });
+        function editMainDrawingField(id){
+          const fp=currentDrawingGeometry();if(!fp)return;
+          const el=document.getElementById(id),v=Number(el.value);if(!Number.isFinite(v))return;
+          const p=fp.prepared.plan;
+          if(id==='thickness')updateDrawingParameters({thickness:v,k:p.k});
+          if(id==='radius')updateDrawingParameters({bends:p.zones.filter(z=>z.kind==='bend').map(()=>({radius:v}))});
+          if(id==='kfactor')updateDrawingParameters({k:v});
+        }
+        ['thickness','radius','kfactor'].forEach(id=>document.getElementById(id).addEventListener('change',()=>editMainDrawingField(id)));
         document.querySelectorAll('[data-step-target]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             const id = btn.getAttribute('data-step-target');
@@ -4785,10 +4805,11 @@
             if (!inp) return;
             const next = Math.round(((Number(inp.value) || 0) + Number(btn.getAttribute('data-step-delta'))) * 100) / 100;
             inp.value = next;
-            inp.dispatchEvent(new Event('input'));
+            inp.dispatchEvent(new Event('input'));if(currentDrawingGeometry())editMainDrawingField(id);
           });
         });
         function changeKMode(mode) {
+          const fp=currentDrawingGeometry();if(fp){if(mode==='auto')updateDrawingParameters({k:fp.prepared.plan.zones.filter(z=>z.kind==='bend').map(z=>suggestedK(state.material,state.thickness,z.r).k)});else syncInputsFromState();return;}
           if(mode==='auto'&&state.kMode!=='auto')state.manualK=state.kfactor;
           if(mode==='manual'&&state.kMode==='auto')state.kfactor=Number(state.manualK)||.4;
           state.kMode=mode;state.kUserSet=mode==='manual';if(mode==='auto')state.kCalibration=null;syncInputsFromState();renderAll();
@@ -4991,8 +5012,6 @@
           if(entry){entry.state.aiMessages=[];const m=window.TechnoDrawing.memoryFor(state);if(m&&window.TechnoDrawing.photoKey(entry.state)===m.photoKey)entry.state.drawingMemory=m;if(!saveProjects(list))return;}
           window.TechnoDrawing.clearChat(state);renderAiMessages();showToast('Чат очищен. Чертёж и память сохранены.');
         });
-        document.getElementById('open-saved-cad').addEventListener('click',openSavedCad);
-        document.getElementById('cad-back-manual').addEventListener('click',()=>{state.cadWorkspace='manual';renderAll();persistWorkspace();document.querySelector('.cad-primary').scrollIntoView({block:'start'});});
         document.getElementById('ai-messages').addEventListener('click', async function (e) {
           if(e.target.closest('[data-open-saved-cad]')){openSavedCad();return;}
           const saveCad=e.target.closest('[data-save-cad]');
@@ -5005,12 +5024,14 @@
               const confirmedState=state,confirmedDraft=m.cadDraft;
               const applied=await window.SlesarDrawingCadRuntime.applyDraft({state:confirmedState,draft:confirmedDraft,confirmed:true});
               if(state!==confirmedState||m.cadDraft!==confirmedDraft||state.aiMessages[index]!==m)throw Error('Проект или черновик изменился. Повторите подтверждение.');
-              const previous=state.sheetCadDocument,oldMessage={...m};
-              state.sheetCadDocument=applied.sheetCadDocument;m.cadApplied=true;m.cadDraft=null;
-              m.text='CAD-модель сохранена. Проверьте геометрию и размеры по оригиналу; производство не подтверждено.';
+              const previous={...state},oldMessage={...m};
+              if(!window.SlesarDrawingCadRuntime.syncProject(state,applied.sheetCadDocument))throw Error('Не удалось загрузить геометрию');
+              trajectoryResult=null;machineResult=null;state.activeBend=0;state.bendOrder=[];state.machineFlips=[];state.drawingUncertainty=null;
+              m.cadDiagnostics=[...(confirmedDraft.missing||[]).map(x=>'Не хватает: '+x),...(confirmedDraft.unsupported||[]).map(x=>'Не поддерживается: '+x),...(confirmedDraft.uncertainties||[]).map(x=>x.field+': '+x.reason),...(confirmedDraft.warnings||[])];m.cadApplied=true;m.cadDraft=null;
+              m.text='Деталь загружена в основной конструктор. Проверьте геометрию и размеры по оригиналу; производство не подтверждено.';
               m.executionStatus='CAD-модель сохранена в проекте · производство не подтверждено';
               if(!persistWorkspace(true)){
-                state.sheetCadDocument=previous;Object.assign(m,oldMessage);persistWorkspace(true);
+                Object.assign(state,previous);Object.assign(m,oldMessage);persistWorkspace(true);
                 throw Error('Не удалось сохранить CAD-модель. Черновик оставлен в чате.');
               }
               renderAiMessages();openSavedCad();showToast('CAD-модель сохранена и открыта');
@@ -5029,25 +5050,11 @@
             renderAiMessages();
           }
         });
-        document.getElementById('sheet-cad-edit-apply').addEventListener('click',function(){
-          const doc=state.sheetCadDocument;if(!doc?.prepared){showToast('Нет сохранённой CAD-модели');return;}
-          const bendZones=doc.prepared.plan.zones.filter(z=>z.kind==='bend');
-          const bends=bendZones.map((z,i)=>({
-            radius:Number(document.querySelector('[data-cad-edit-radius="'+i+'"]').value),
-            angle:Number(document.querySelector('[data-cad-edit-angle="'+i+'"]').value),
-            dir:Number(document.querySelector('[data-cad-edit-dir="'+i+'"]').value)
-          }));
-          const material=document.getElementById('sheet-cad-edit-material').value;
-          const thickness=Number(document.getElementById('sheet-cad-edit-thickness').value);
-          const k=bendZones.map((z,i)=>Number(document.querySelector('[data-cad-edit-k="'+i+'"]').value));
-          if(!Number.isFinite(thickness)||thickness<=0||k.some(v=>!Number.isFinite(v)||v<0||v>.8)||bends.some(b=>!Number.isFinite(b.radius)||b.radius<=0||!Number.isFinite(b.angle)||b.angle<=0||b.angle>=180||![1,-1].includes(b.dir))){showToast('Проверьте толщину, K-фактор и параметры каждого гиба');return;}
-          if(!window.confirm('Пересчитать развёртку и заменить сохранённую предварительную CAD-модель?'))return;
-          try{
-            const revised=window.SlesarDrawingCadRuntime.reviseDocument({document:doc,edits:{material,thickness,k,bends}});
-            state.sheetCadDocument=revised;
-            if(!persistWorkspace(true)){state.sheetCadDocument=doc;showToast('Не удалось сохранить уточнения. Исходная CAD-модель восстановлена.');return;}
-            renderAll();showToast('CAD-модель и развёртка пересчитаны');
-          }catch(err){showToast(err.message||'Не удалось пересчитать CAD-модель');}
+        document.getElementById('drawing-bend-apply').addEventListener('click',function(){
+          const fp=currentDrawingGeometry();if(!fp)return;
+          const zones=fp.prepared.plan.zones.filter(z=>z.kind==='bend'),read=(key,i)=>Number(document.querySelector('[data-cad-edit-'+key+'="'+i+'"]').value);
+          const bends=zones.map((z,i)=>({radius:read('radius',i),angle:read('angle',i),dir:read('dir',i)})),k=zones.map((z,i)=>read('k',i));
+          if(updateDrawingParameters({bends,k}))showToast('Параметры детали пересчитаны');
         });
         document.getElementById('ai-undo-btn').addEventListener('click', function () {
           if (!state.undoSnapshot) return;

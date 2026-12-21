@@ -40,6 +40,11 @@ test('application requires explicit confirmation and fresh image/project',async(
  assert.equal(applied.sheetCadDocument.schema,'slesar.sheet-cad-document/1');
  assert.equal(applied.sheetCadDocument.manufacturingVerified,false);
  assert.equal(state.sheetCadDocument,undefined);
+ assert.equal(applied.thickness,2);
+ assert.equal(applied.partWidth,30);
+ assert.equal(Runtime.projectGeometry(applied.sheetCadDocument).flatLength,applied.sheetCadDocument.prepared.blank.length);
+ assert.match(Runtime.sectionSvg(applied.sheetCadDocument.prepared),/Сечение/);
+ assert.match(Runtime.flatSvg(applied.sheetCadDocument.prepared),/fill-rule="evenodd"/);
 });
 test('conflicted candidate cannot be applied',async()=>{
  const state={projectId:'p1',photoDataUrl:original},hash=await Bridge.hashOriginal(original);

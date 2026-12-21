@@ -125,23 +125,34 @@ function candidate(hash){
  assert.equal(await p.locator('[data-save-cad]').count(),2);
  assert.deepEqual(seen,[{gem:false,count:5},{gem:true,count:5},{gem:true,count:2}]);
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
- // Real confirmation must open the saved model rather than leave a stale chat
- // message and a collapsed panel; manual dimensions must remain independent.
- const beforeManual=await p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k)).state;return [s.profile,s.thickness,s.radius,s.custom];},wk);
+ // Confirmation must replace the active engineering geometry in the normal constructor.
  await p.locator('[data-save-cad]').last().click();
- await p.waitForFunction(()=>!document.getElementById('sheet-cad-card').hidden&&document.getElementById('sheet-cad-details').open&&document.getElementById('ai-drawer').hidden);
- assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=1.50/);
- assert.equal(await p.evaluate(()=>{const c=document.getElementById('sheet-cad-folded');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);}),true);
- assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.manufacturingVerified,wk),false);
- assert.deepEqual(await p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k)).state;return [s.profile,s.thickness,s.radius,s.custom];},wk),beforeManual);
- await p.reload();
- await p.waitForFunction(()=>!document.getElementById('sheet-cad-card').hidden);
- assert.equal(await p.locator('.cad-primary').isHidden(),true);
- await p.locator('#cad-back-manual').click();
+ await p.waitForFunction(()=>document.getElementById('ai-drawer').hidden&&document.getElementById('cad-params-meta').textContent.includes('t=1.50'));
  assert.equal(await p.locator('.cad-primary').isVisible(),true);
- await p.locator('#open-saved-cad').click();
- await p.waitForFunction(()=>document.getElementById('sheet-cad-details').open);
- assert.match(await p.locator('#sheet-cad-meta').textContent(),/t=1.50/);
+ assert.equal(await p.locator('#sheet-cad-card').count(),0);
+ assert.equal(await p.locator('#open-saved-cad').count(),0);
+ assert.match(await p.locator('#flat-length').textContent(),/108.30/);
+ assert.equal(await p.locator('#thickness').inputValue(),'1.5');
+ assert.equal(await p.locator('#part-width').inputValue(),'26');
+ assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.blank.holes.length,wk),4);
+ assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.manufacturingVerified,wk),false);
+ assert.equal(await p.evaluate(()=>{const c=document.getElementById('canvas-3d');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);}),true);
+ await p.locator('[data-cadmode="2d"]').click();
+ assert.match(await p.locator('#section-preview').textContent(),/Сечение/);
+ assert.equal(await p.locator('#flat-preview path[fill-rule="evenodd"]').count(),1);
+ await p.evaluate(()=>{const s=document.getElementById('acc-sheet');s.hidden=false;});
+ await p.locator('#thickness').fill('1.6');await p.locator('#thickness').press('Tab');
+ await p.waitForFunction(()=>document.getElementById('cad-params-meta').textContent.includes('t=1.60'));
+ assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.plan.t,wk),1.6);
+ assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.blank.holes.length,wk),4);
+ // Simulate the old application's stale manual-workspace flag before reopening.
+ await p.evaluate(k=>{const w=JSON.parse(localStorage.getItem(k));w.state.cadWorkspace='manual';localStorage.setItem(k,JSON.stringify(w));},wk);
+ await p.reload();
+ await p.waitForFunction(()=>document.getElementById('cad-params-meta').textContent.includes('t=1.60'));
+ assert.equal(await p.locator('.cad-primary').isVisible(),true);
+ assert.equal(await p.locator('#drawing-bend-parameters').count(),1);
+ assert.equal(await p.locator('[data-cad-edit-radius]').count(),4);
+ assert.equal(await p.locator('#sheet-cad-card').count(),0);
  await p.evaluate(()=>document.getElementById('nav-ai-btn').click());
  await p.waitForFunction(()=>!document.getElementById('ai-settings-toggle').disabled);
  await openSettings();
