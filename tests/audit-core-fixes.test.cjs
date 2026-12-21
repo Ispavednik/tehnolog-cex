@@ -462,7 +462,8 @@ test('separate Step 2 timer, clean network retry errors, CAD routing for saved a
   const hash = await Bridge.hashOriginal(original);
   const p = Bridge.makeTextToCadPrompt(hash, 'П-образный профиль, 2 гиба, ширина 56 мм.', null);
   assert.match(p, /SAME dir sign \(1,1 or -1,-1\)/);
-  assert.match(p, /Never send width:null/);
+  assert.match(p, /COMMON transverse width of an individual face/);
+  assert.match(p, /NEVER put the folded profile envelope/);
   // 4. Separate timer reset before Step 2 in www/index.html
   const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
   assert.match(html, /const resetTimer=\(\)=>\{/);
