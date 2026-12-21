@@ -250,7 +250,7 @@ test('local automatic bend-direction correction triggers verification even witho
   assert.deepEqual(r.prepared.plan.zones.filter(z=>z.kind==='bend').map(z=>z.dir),[-1,1,1,-1]);
 });
 
-test('actual render-and-compare canvas and conservative repair selection',()=>{
+test('actual render-and-compare canvas and conservative repair selection',async()=>{
   const html=fs.readFileSync(path.join(__dirname,'../www/index.html'),'utf8');
   assert.match(html,/function renderCadVerificationSheet\(cadDraft\)/);
   assert.match(html,/cadDraft\.status==='preview_conflict'\|\|cadDraft\.needsVerification===true/);
@@ -266,6 +266,11 @@ test('actual render-and-compare canvas and conservative repair selection',()=>{
   assert.equal(context.test.renderCadVerificationSheet({prepared}),'data:image/png;base64,YQ==');
   assert.equal(canvas.width,1200);assert.equal(canvas.height,700);
   assert(labels.some(t=>t.includes('70.00 × 37.00')));assert(labels.some(t=>t.includes('Ø33.00')&&t.includes('грань A')));
+  const hash=await Bridge.hashOriginal(original);
+  const flat={schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,bendLines:[8.7,30.5,74.8,89.7],bends:[-1,1,-1,1].map(dir=>({radius:1.5,angle:90,dir})),holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),foldedSpans:[74,24.5],missing:[],unsupported:[]};
+  const draft=await Runtime.createDraft({state:{projectId:'render-test',photoDataUrl:original,material:'steel',thickness:1.5},complete:async()=>JSON.stringify(flat),resolveK:async()=>({k:.3492,kSource:'test'})});
+  assert.equal(context.test.renderCadVerificationSheet(draft),'data:image/png;base64,YQ==');
+  assert(labels.some(t=>t.includes('108.30 × 26.00')));
   const bad={conflicts:[],needsVerification:true,qualityFlags:['tight_cutout_margin'],missing:[],unsupported:[]};
   const good={...bad,needsVerification:false,qualityFlags:[]};
   assert.equal(context.test.preferCadRepair(bad,good),true);

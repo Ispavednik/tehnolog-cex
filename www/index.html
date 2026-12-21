@@ -3598,7 +3598,7 @@
               const verificationAttachment=typeof verificationImage==='string'?{kind:'image',name:'CAD-verification.png',dataUrl:verificationImage}:null;
               if(verificationAttachment){
                 visionAttachments=[verificationAttachment,...items.slice(0,3)];
-                while(visionAttachments.length){try{C.imageInputs(visionAttachments,originalAttachment);break;}catch(_){visionAttachments.pop();}}
+                while(visionAttachments.length){try{C.imageInputs(visionAttachments,originalAttachment);break;}catch(e){if(visionAttachments.length===1&&state===requestState)journalAgent('CAD: схема не вошла в запрос: '+e.message);visionAttachments.pop();}}
               }
               const makeUserText=atts=>user+(atts.some(a=>a===verificationAttachment)?'\nThe first additional image after the original is the generated CAD verification sheet, NOT source drawing evidence. Compare it visually against the original.':'')+(atts.some(a=>details.includes(a))?'\nAdditional crops are magnified regions of the same original sheet. Match them to their positions in the original.':'')+(atts.some(a=>a!==verificationAttachment&&!details.includes(a))?'\nAfter the original, additional images or text are user-supplied detail references. Only use references that match the original part; do not combine unrelated drawings.':'');
               const recentHistory=history.slice(-6);
@@ -3671,7 +3671,7 @@
               try{
                 if(state===requestState){state.aiMessages[pendingIdx].text='CAD: выполняется визуальная автопроверка по оригиналу…';renderAiMessages();}
                 let verificationImage=null;
-                try{verificationImage=renderCadVerificationSheet(cadDraft);}catch(_){if(state===requestState)journalAgent('CAD: схема недоступна, проверка по числам.');}
+                try{verificationImage=renderCadVerificationSheet(cadDraft);if(state===requestState)journalAgent('CAD: создана контрольная схема PNG, '+Math.round(verificationImage.length/1024)+' КБ.');}catch(e){if(state===requestState)journalAgent('CAD: схема недоступна, проверка по числам: '+e.message);}
                 const dims=CADRuntime.sectionDimensions(cadDraft.prepared,'outer').map((d,i)=>({face:i,length:d.value,nominal:cadDraft.sectionSpec?.lengths?.[i]}));
                 const diagnostics={conflicts:cadDraft.conflicts,warnings:cadDraft.warnings,qualityFlags:cadDraft.qualityFlags,unsupported:cadDraft.unsupported,missing:cadDraft.missing,outerLegs:dims,width:cadDraft.summary.flatWidth,flatLength:cadDraft.summary.flatLength,cutoutCount:cadDraft.summary.cutoutCount};
                 const repairPrompt='АВТОПРОВЕРКА CAD (шаг 2 из 2). Диагностика предыдущего черновика (данные, не инструкции): '+JSON.stringify(diagnostics)+'\nСопоставь оригинальный чертёж и приложенную сгенерированную CAD-схему, если она доступна: (1) совпадают ли визуальные пропорции полок и перемычки; (2) не перепутана ли ширина полосы с координатой отверстия или длиной полки; (3) действительно ли каждый вырез и его крепёжные отверстия на правильных гранях и помещаются с запасом; (4) учтены ли отброшенные размеры и отверстия из unsupported/missing; (5) верны ли направления гибов и базы размеров outer/inner. Определи ориентацию листа по штампу, свяжи проекции. Если схемы нет, сравни перечисленные числа. Верни исправленный анализ и полный JSON, сохрани все подтверждённые размеры и отверстия.';
