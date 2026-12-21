@@ -3665,7 +3665,7 @@
                 'локальная оценка K; справочные таблицы не являются калибровкой';
               return {k:values,kSource:source+' · '+effectiveMaterial+' · t='+thickness+' мм'};
             };
-            let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,complete:callCadModel,resolveK:resolveCadK});
+            let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,complete:args=>callCadModel(args),resolveK:resolveCadK});
             // At most one repair pass, using local render and concrete diagnostics.
             if((cadDraft.status==='preview_conflict'||cadDraft.needsVerification===true)&&!run.cancelled&&!ctrl.signal.aborted){
               try{
