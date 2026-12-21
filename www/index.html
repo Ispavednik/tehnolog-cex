@@ -3604,9 +3604,10 @@
         if(typeof onAccepted==='function')onAccepted();
         renderAiMessages();
         const sysPrompt=agentSystemPrompt(cfg,kind,drawing);
-        const startedAt=Date.now(),baseStatusText=drawing.photo?'Читаю чертёж ('+cfg.model+')':projectContext?'Готовлю ответ по проекту':'Ожидаю ответ модели';
+        let startedAt=Date.now();const baseStatusText=drawing.photo?'Читаю чертёж ('+cfg.model+')':projectContext?'Готовлю ответ по проекту':'Ожидаю ответ модели';
         const ctrl=new AbortController(),run={ctrl,cancelled:false,timedOut:false,timeout,stage:baseStatusText};activeAiRequest=run;
-        const timer=setTimeout(()=>{run.timedOut=true;ctrl.abort();},timeout*1000);
+        let timer=setTimeout(()=>{run.timedOut=true;ctrl.abort();},timeout*1000);
+        const resetTimer=()=>{clearTimeout(timer);startedAt=Date.now();run.timedOut=false;timer=setTimeout(()=>{run.timedOut=true;ctrl.abort();},timeout*1000);};
         const ticker=typeof setInterval==='function'?setInterval(()=>{
           if(activeAiRequest!==run||run.cancelled||run.timedOut||state!==requestState||!state.aiMessages[pendingIdx]?.pending){clearInterval(ticker);return;}
           const elapsed=Math.floor((Date.now()-startedAt)/1000);
@@ -3761,6 +3762,7 @@
                 renderAiMessages();
               }
             }
+            if(!run.cancelled&&!ctrl.signal.aborted)resetTimer();
             let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:q,readingText,complete:args=>callCadModel(args),resolveK:resolveCadK});
             if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
             if(state!==requestState||!await CADRuntime.isFresh(state,cadDraft))throw Error('Проект или чертёж изменился во время CAD-расчёта. Повторите построение');
@@ -3850,7 +3852,7 @@
             state.aiMessages[userIdx].failed=true;
             state.aiMessages[pendingIdx]={role:'assistant',text:(run.cancelled||run.timedOut||err?.name==='AbortError'?'Запрос прерван: ':err?.name==='DrawingInputError'?'Ответ получен, но чертёж требует уточнения: ':cadResponseReceived?'Ответ получен, но CAD не построен: ':'Не удалось получить ответ: ')+(run.cancelled?'запрос остановлен':run.timedOut?'истекло время ожидания ('+run.timeout+' с). Провайдер не ответил вовремя':err?.name==='AbortError'?'соединение прервано':String(err?.message||'ошибка').split(cfg.apiKey).join('[ключ]').slice(0,err?.name==='DrawingInputError'?2500:250))+' · черновик и вложения сохранены.',failed:true};
             if(drawingBuild&&!run.cancelled&&D.key(state.photoDataUrl)===drawing.key){
-              Object.assign(state.aiMessages[pendingIdx],{retryPrompt:D.retryTask(q).slice(0,2000),retryPhotoKey:drawing.key,retryError:String(err?.message||'CAD validation failed').split(cfg.apiKey).join('[ключ]').slice(0,600)});
+              Object.assign(state.aiMessages[pendingIdx],{retryPrompt:D.retryTask(q).slice(0,2000),retryPhotoKey:drawing.key,retryError:(run.timedOut||/(?:failed to fetch|signal is aborted|aborted without reason|networkerror|время ожидания|timeout|HTTP\s*(?:429|5\d\d))/i.test(String(err?.message||''))?'':String(err?.message||'CAD validation failed').split(cfg.apiKey).join('[ключ]').slice(0,600))});
             }
             renderAiMessages();
           }

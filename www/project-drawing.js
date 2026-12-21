@@ -27,7 +27,7 @@
  function retryBuildPrompt(message){
    const task=retryTask(message?.retryPrompt);
    const base=task===RETRY_PREFIX?RETRY_PREFIX:RETRY_PREFIX+' '+RETRY_MARKER+' '+task;
-   return base+(message?.retryError?RETRY_ERROR_MARKER+' '+JSON.stringify(String(message.retryError).slice(0,600))+'\nИсправь именно противоречие по исходному чертежу, не удаляя гибы или отверстия без основания.':'');
+   const rawErr=String(message?.retryError||'');const isNetErr=/(?:failed to fetch|signal is aborted|aborted without reason|networkerror|время ожидания|timeout|HTTP\s*(?:429|5\d\d))/i.test(rawErr);return base+(rawErr&&!isNetErr?RETRY_ERROR_MARKER+' '+JSON.stringify(rawErr.slice(0,600))+'\nИсправь именно противоречие по исходному чертежу, не удаляя гибы или отверстия без основания.':'');
  }
  function continuationFor(state,q){
    const normalized=String(q||'').trim().replace(/[.!?…\s]+$/u,'').toLowerCase().replace(/ё/g,'е');
@@ -39,7 +39,7 @@
    if(continuationFor(state,q))return true;
    const text=String(q||'');
    const build=/(?:построй|построить|создай|создать|сделай|сделать|сгенерируй)/i.test(text);
-   const source=/(?:черт[её]ж|фото|все\s+(?:вид[ыа]|проекции|разрезы)|сопостав\S*\s+(?:все\s+)?(?:вид[ыа]|проекци\S*|разрез\S*))/i.test(text);
+   const source=/(?:черт[её]ж|фото|разбор\S*|конспект\S*|все\s+(?:вид[ыа]|проекции|разрезы)|сопостав\S*\s+(?:все\s+)?(?:вид[ыа]|проекци\S*|разрез\S*))/i.test(text);
    return build&&source&&!/(?:объясни|расскажи)\s+как/i.test(text);
  }
  function requestContext(question,configured,state){

@@ -77,7 +77,8 @@ function makeTextToCadPrompt(photoSha256,readingText,evidence){
   return 'Convert the engineering drawing text analysis below into ONE fenced ```json``` CAD object (NO image attached, NO long prose; optional short "analysis" string).\n'+
     'RULES:\n'+
     '- Use dimensions from the text analysis (mm, degrees, NO K-factor). Do NOT invent defaults like t=2 or R=2.5 if the analysis gives different values.\n'+
-    '- Do NOT swap hole coordinates with flange lengths or strip width. A common strip width applies to ALL faces.\n'+
+    '- Do NOT swap hole coordinates with flange lengths or strip width. A common strip width applies to ALL faces. Never send width:null if candidate widths appear in the text — pick the larger explicit overall strip width and note uncertainty in missing[].\n'+
+    '- Bend directions: for U/П-profile/channel ("П-образный", "корыто"), BOTH bends have the SAME dir sign (1,1 or -1,-1). For Z-profile, bends have OPPOSITE signs (1,-1).\n'+
     '- Square mounting group □S = 4 corner holes at (±S/2, ±S/2) simultaneously along u AND v (all 4 signs).\n'+
     '- Omit only truly unplaceable secondary holes and record them in missing[]. Use slesar.sheet-needs-input/1 ONLY if profile, bend count or ALL overall dimensions are absent.\n'+
     '1) MULTI-VIEW FOLDED STRIP (preferred):\n'+

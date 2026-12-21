@@ -445,3 +445,26 @@ test('two-step text-to-CAD pipeline sends no image on step 2 and preserves step 
   assert.match(html, /Шаг 2\/2: собираю 2D\/3D-модель/);
   assert.ok(html.includes('finally{clearTimeout(timer);if(activeAiRequest===run)activeAiRequest=null;}'));
 });
+
+test('separate Step 2 timer, clean network retry errors, CAD routing for saved analysis, and U/Z bend-dir rule', async () => {
+  const D = require('../www/project-drawing.js');
+  // 1. "по сохранённому разбору" routes to CAD Bridge (with hole support), not legacy CUSTOM
+  assert.equal(D.isBuildRequest('Построй модель по сохранённому разбору.'), true);
+  assert.equal(D.isBuildRequest('Построй проект по разбору'), true);
+  // 2. Transient network/abort errors are stripped from retryBuildPrompt
+  const netRetry = D.retryBuildPrompt({ retryPrompt: 'Построй проект по чертежу.', retryError: 'Failed to fetch' });
+  assert.ok(!netRetry.includes('Failed to fetch'));
+  const abortRetry = D.retryBuildPrompt({ retryPrompt: 'Построй проект по чертежу.', retryError: 'signal is aborted without reason' });
+  assert.ok(!abortRetry.includes('aborted'));
+  const cadRetry = D.retryBuildPrompt({ retryPrompt: 'Построй проект по чертежу.', retryError: 'Holes overlap or touch: #2 vs #1' });
+  assert.ok(cadRetry.includes('Holes overlap or touch'));
+  // 3. Explicit U/Z bend-dir rule and non-null width guidance in makeTextToCadPrompt
+  const hash = await Bridge.hashOriginal(original);
+  const p = Bridge.makeTextToCadPrompt(hash, 'П-образный профиль, 2 гиба, ширина 56 мм.', null);
+  assert.match(p, /SAME dir sign \(1,1 or -1,-1\)/);
+  assert.match(p, /Never send width:null/);
+  // 4. Separate timer reset before Step 2 in www/index.html
+  const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
+  assert.match(html, /const resetTimer=\(\)=>\{/);
+  assert.match(html, /resetTimer\(\);\s*let cadDraft=await CADRuntime\.createDraft/);
+});
