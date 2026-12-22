@@ -3945,6 +3945,10 @@
             lengths[index]=value-dim.extra;
             if(lengths[index]<=0){showToast('Размер меньше зоны гиба');return false;}return updateDrawingParameters({straights:lengths},true);
           }
+          if(kind==='width'){
+            if(value===Number(fp.flatY.toFixed(2)))return true;
+            return updateDrawingParameters({width:value},true);
+          }
           if(!['angle','radius'].includes(kind)||index>=bends.length||kind==='angle'&&value>=180){showToast('Проверьте угол или радиус');return false;}
           const old=kind==='angle'?bends[index].alpha*180/Math.PI:bends[index].r;
           if(value===Number(old.toFixed(2)))return true;
@@ -4205,7 +4209,7 @@
         if(drawing){
           segWrap.hidden=true;customWrap.hidden=true;dimWrap.hidden=true;convert.hidden=true;
           const zones=drawing.prepared.plan.zones.filter(z=>z.kind==='bend');
-          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Размеры полок: '+(state.dimMode==='inner'?'внутренние':'наружные')+', мм</div>'+window.SlesarDrawingCadRuntime.sectionDimensions(drawing.prepared,state.dimMode).map(z=>'<label>'+('АБВГДЕЖЗИКЛМН'[z.i]||z.i+1)+'<input class="input-plain" type="number" min=".01" step=".01" data-cad-edit-length="'+z.i+'" value="'+fmt(z.value)+'"></label>').join('')+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('');
+          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Размеры '+(zones.length?'полок ('+(state.dimMode==='inner'?'внутренние':'наружные')+')':'пластины')+', мм</div>'+window.SlesarDrawingCadRuntime.sectionDimensions(drawing.prepared,state.dimMode).map(z=>'<label>'+('АБВГДЕЖЗИКЛМН'[z.i]||z.i+1)+'<input class="input-plain" type="number" min=".01" step=".01" data-cad-edit-length="'+z.i+'" value="'+fmt(z.value)+'"></label>').join('')+'<label>Ширина B<input class="input-plain" type="number" min="1" step=".1" data-cad-edit-width="0" value="'+fmt(drawing.flatY)+'"></label>'+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('');
           return;
         }
         convert.hidden=!state.sketchPrimitive;
@@ -5139,10 +5143,11 @@
           const el=document.getElementById(id),v=Number(el.value);if(!Number.isFinite(v))return;
           const p=fp.prepared.plan;
           if(id==='thickness')updateDrawingParameters({thickness:v,k:p.k});
-          if(id==='radius')updateDrawingParameters({bends:p.zones.filter(z=>z.kind==='bend').map(()=>({radius:v}))});
-          if(id==='kfactor')updateDrawingParameters({k:v});
+          if(id==='radius'&&p.zones.some(z=>z.kind==='bend'))updateDrawingParameters({bends:p.zones.filter(z=>z.kind==='bend').map(()=>({radius:v}))});
+          if(id==='kfactor'&&p.zones.some(z=>z.kind==='bend'))updateDrawingParameters({k:v});
+          if(id==='part-width')updateDrawingParameters({width:v},true);
         }
-        ['thickness','radius','kfactor'].forEach(id=>document.getElementById(id).addEventListener('change',()=>editMainDrawingField(id)));
+        ['thickness','radius','kfactor','part-width'].forEach(id=>document.getElementById(id).addEventListener('change',()=>editMainDrawingField(id)));
         document.querySelectorAll('[data-step-target]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             const id = btn.getAttribute('data-step-target');
@@ -5403,7 +5408,9 @@
           const dims=window.SlesarDrawingCadRuntime.sectionDimensions(fp.prepared,state.dimMode);
           const setback=b=>b?(b.radius+(state.dimMode==='outer'?fp.prepared.plan.t:0))*Math.tan(b.angle*Math.PI/360):0;
           const straights=dims.map(d=>{const val=read('length',d.i);return val===Number(d.value.toFixed(2))?d.value-d.extra:val-setback(bends[d.i-1])-setback(bends[d.i]);});
-          if(updateDrawingParameters({bends,k,straights},true))showToast('Параметры детали пересчитаны');
+          const wEl=document.querySelector('[data-cad-edit-width="0"]'),widthVal=wEl?Number(wEl.value):NaN;
+          const edits={straights,...(zones.length?{bends,k}:{}),...(Number.isFinite(widthVal)&&widthVal>0&&Math.abs(widthVal-fp.flatY)>1e-4?{width:widthVal}:{})};
+          if(updateDrawingParameters(edits,true))showToast('Параметры детали пересчитаны');
         });
         document.getElementById('ai-undo-btn').addEventListener('click', function () {
           if (!state.undoSnapshot) return;

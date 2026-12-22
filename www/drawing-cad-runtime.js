@@ -44,7 +44,7 @@
     const straights=edits.straights??originalStraights;
     if(!Array.isArray(straights)||straights.length!==originalStraights.length||!straights.every(v=>Number.isFinite(v)&&v>0&&v<=100000))fail('Проверьте длины прямых участков');
     const bends=oldZones.filter(z=>z.kind==='bend').map(z=>({radius:z.r,angle:z.alpha*180/Math.PI,dir:z.dir}));
-    if(!bends.length||straights.length!==bends.length+1)fail('Неполная последовательность гибов');
+    if(straights.length!==bends.length+1)fail('Неполная последовательность гибов');
     if(edits.bends!==undefined){
       if(!Array.isArray(edits.bends)||edits.bends.length!==bends.length)fail('Число гибов нельзя менять при уточнении параметров');
       bends.forEach((b,i)=>{
@@ -139,7 +139,7 @@
   }
   function syncProject(project,document){
     if(!projectGeometry(document))return false;
-    const p=document.prepared,b=p.plan.zones.find(z=>z.kind==='bend'),k=Array.isArray(p.plan.k)?p.plan.k[0]:p.plan.k;
+    const p=document.prepared,b=p.plan.zones.find(z=>z.kind==='bend'),rawK=Array.isArray(p.plan.k)?p.plan.k[0]:p.plan.k,k=Number.isFinite(rawK)?rawK:(Number.isFinite(project.kfactor)?project.kfactor:.4);
     Object.assign(project,{sheetCadDocument:document,profile:'CUSTOM',custom:[],faceFeatures:[],sketchPrimitive:null,thickness:p.plan.t,radius:b?.r??0,partWidth:p.blank.width,kfactor:k,manualK:k,kMode:'manual',kUserSet:false,kCalibration:null});
     if(['steel','stainless','aluminum'].includes(document.material))project.material=document.material;
     delete project.cadWorkspace;
@@ -158,7 +158,28 @@
     });
   }
   function sectionSvg(prepared,mode='outer'){
-    const p=prepared.plan,count=p.zones.filter(z=>z.kind==='bend').length,map=CAD.foldMap(p,Array(count).fill(1));
+    const p=prepared.plan,count=p.zones.filter(z=>z.kind==='bend').length;
+    if(count===0&&prepared.blank){
+      const b=prepared.blank,minV=Math.min(...b.outer.map(q=>q.v)),L=Math.max(1,b.length),W=Math.max(1,b.width);
+      const s=Math.min(340/L,180/W),ox=(470-L*s)/2+10,oy=(270-W*s)/2+16,n=v=>v.toFixed(2);
+      const xy=q=>[ox+q.u*s,oy+(q.v-minV)*s],ring=ps=>ps.map((q,i)=>(i?'L':'M')+xy(q).map(n).join(' ')).join(' ')+'Z';
+      const x1=ox,x2=ox+L*s,y1=oy,y2=oy+W*s;
+      const dimBox=(cx,cy,kind,prefix,val,title)=>'<foreignObject x="'+n(cx-48)+'" y="'+n(cy-17)+'" width="96" height="34"><div xmlns="http://www.w3.org/1999/xhtml" class="cad-imported-dims"><span>'+prefix+'</span><input class="cad-dimension" data-cad-dim="'+kind+'" data-index="0" type="text" inputmode="decimal" aria-label="'+title+'" value="'+n(val).replace('.',',')+'"/></div></foreignObject>';
+      const holeCount=Array.isArray(b.holes)?b.holes.length:0;
+      return '<svg viewBox="0 0 520 360" xmlns="http://www.w3.org/2000/svg">'+
+        '<path d="'+[b.outer,...(b.holes||[])].map(ring).join(' ')+'" fill-rule="evenodd" fill="#274353" stroke="#38bdf8" stroke-width="1.5"/>'+
+        '<line x1="'+n(x1)+'" y1="'+n(y2+4)+'" x2="'+n(x1)+'" y2="'+n(y2+22)+'" stroke="#94a3b8" stroke-width="1"/>'+
+        '<line x1="'+n(x2)+'" y1="'+n(y2+4)+'" x2="'+n(x2)+'" y2="'+n(y2+22)+'" stroke="#94a3b8" stroke-width="1"/>'+
+        '<line x1="'+n(x1)+'" y1="'+n(y2+16)+'" x2="'+n(x2)+'" y2="'+n(y2+16)+'" stroke="#94a3b8" stroke-width="1"/>'+
+        dimBox((x1+x2)/2,Math.min(302,y2+36),'length','А',b.length,'Длина пластины мм')+
+        '<line x1="'+n(x2+4)+'" y1="'+n(y1)+'" x2="'+n(x2+22)+'" y2="'+n(y1)+'" stroke="#94a3b8" stroke-width="1"/>'+
+        '<line x1="'+n(x2+4)+'" y1="'+n(y2)+'" x2="'+n(x2+22)+'" y2="'+n(y2)+'" stroke="#94a3b8" stroke-width="1"/>'+
+        '<line x1="'+n(x2+16)+'" y1="'+n(y1)+'" x2="'+n(x2+16)+'" y2="'+n(y2)+'" stroke="#94a3b8" stroke-width="1"/>'+
+        dimBox(Math.min(468,x2+66),(y1+y2)/2,'width','B',b.width,'Ширина пластины мм')+
+        '<text x="260" y="338" text-anchor="middle" fill="#cbd5e1" font-size="13">Пластина '+n(b.length)+' × '+n(b.width)+' мм · t='+p.t+' мм · вырезов '+holeCount+'</text>'+
+        '<text x="260" y="353" text-anchor="middle" fill="#94a3b8" font-size="12">Вид сверху (плоская деталь без гибов)</text></svg>';
+    }
+    const map=CAD.foldMap(p,Array(count).fill(1));
     const us=p.zones.flatMap(z=>Array.from({length:z.kind==='bend'?25:2},(_,i)=>z.start+(z.end-z.start)*i/(z.kind==='bend'?24:1)));
     const pts=us.map(u=>map(u,0,p.t/2)).concat(us.slice().reverse().map(u=>map(u,0,-p.t/2)));
     const xs=pts.map(v=>v[0]),ys=pts.map(v=>v[2]),loX=Math.min(...xs),loY=Math.min(...ys),w=Math.max(...xs)-loX,h=Math.max(...ys)-loY;

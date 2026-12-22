@@ -197,3 +197,26 @@ test('model can state unreadable drawing dimensions instead of inventing geometr
  assert.equal(calls,1);
  assert.equal(state.sheetCadDocument,undefined);
 });
+
+test('0-bend flat plate supports editing thickness, length, width and renders top-down 2D SVG with holes',async()=>{
+  const photo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
+  const digest=await require('../bridge/drawing-cad.js').hashOriginal(photo);
+  const state={photoDataUrl:photo,material:'steel',thickness:1.5,radius:0,partWidth:55,kfactor:0.4};
+  const spec={
+    schema:'slesar.sheet-section/1',photoSha256:digest,material:'steel',thickness:1.5,width:55,
+    lengths:[{value:136,basis:'outer'}],bends:[],
+    holes:[{leg:0,x:31,y:47,basis:'outer',diameter:24},{leg:0,x:12,y:14,basis:'outer',diameter:6.5}],
+    missing:[],unsupported:[]
+  };
+  const draft=await Runtime.createDraft({state,complete:async()=>JSON.stringify(spec),resolveK:async()=>({k:[],kSource:'не требуется — гибов нет'})});
+  const applied=await Runtime.applyDraft({state,draft,confirmed:true});
+  const doc=applied.sheetCadDocument;
+  const svg=Runtime.sectionSvg(doc.prepared,'outer');
+  assert.match(svg,/Пластина 136\.00 × 55\.00 мм/);
+  assert.match(svg,/data-cad-dim="width"/);
+  const revised=Runtime.reviseDocument({document:doc,edits:{thickness:1,k:[],width:56,straights:[140]}});
+  assert.equal(revised.prepared.plan.t,1);
+  assert.equal(revised.summary.flatWidth,56);
+  assert.equal(revised.summary.flatLength,140);
+  assert.equal(revised.summary.cutoutCount,2);
+});
