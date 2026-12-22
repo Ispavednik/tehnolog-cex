@@ -225,3 +225,26 @@ test('folded nominal U section: local setbacks, K, face holes and material fallb
  c.thickness=null;r=await run();assert.ok(r.uncertainties.some(p=>p.field==='thickness'));
  c.lengths[0].value=1;await assert.rejects(run(),/меньше зоны гиба/);
 });
+
+test('metadata keys (materialGrade, coating, partName) and flat slots are accepted in visual draft mode',async()=>{
+  const original='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
+  const digest=await B.hashOriginal(original);
+  const flatSpec={
+    schema:'slesar.sheet-flat/1',photoSha256:digest,material:'steel',materialGrade:'30ХГСА',coating:'Ц6. фос. окс.',partName:'Кронштейн',
+    thickness:1.5,length:100,width:30,segmentChain:[20,60,20],
+    bends:[{radius:1.5,angle:90,dir:1},{radius:1.5,angle:90,dir:1}],
+    holes:[{u:50,v:15,diameter:6,kind:'slot',length:14,axis:'u'}],
+    foldedSpans:[null,null],missing:['Координаты паза оценены примерно'],unsupported:[]
+  };
+  const draft=await B.requestCandidate({photoDataUrl:original,evidence:null,complete:async()=>JSON.stringify(flatSpec),resolveK:async()=>({k:[0.35,0.35],kSource:'test'})});
+  assert.equal(draft.status,'preview_unverified');
+  assert.equal(draft.prepared.blank.holes.length,1);
+
+  const secSpec={
+    schema:'slesar.sheet-section/1',photoSha256:digest,material:'steel',materialGrade:'08кп',designation:'ДГИЛ.745418.035',
+    thickness:1,width:30,lengths:[{value:20,basis:'outer'},{value:40,basis:'outer'}],
+    bends:[{radius:1,angle:90,dir:1}],holes:[],missing:[],unsupported:[]
+  };
+  const secDraft=await B.requestCandidate({photoDataUrl:original,evidence:null,complete:async()=>JSON.stringify(secSpec),resolveK:async()=>({k:[0.35],kSource:'test'})});
+  assert.equal(secDraft.status,'preview_unverified');
+});
