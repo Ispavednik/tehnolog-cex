@@ -32,13 +32,34 @@ function candidate(hash){
  await p.reload();await p.waitForFunction(()=>document.getElementById('photo-thumb').getAttribute('src')?.startsWith('data:image/png;base64,'));
  // Mock provider in the browser: no external network or paid API.
  let seen=[];
+ const mc=m=>Array.isArray(m.content)?m.content:[{type:'text',text:String(m.content)}];
  await p.exposeFunction('mockDrawingProvider',async(url,body)=>{
   if(!url.includes('chat/completions')&&!url.includes('generateContent'))throw Error('unexpected mock URL');
   const gem=url.includes('generateContent'),data=JSON.parse(body);
-  const images=gem?data.contents.at(-1).parts.filter(x=>x.inline_data).map(x=>'data:'+x.inline_data.mime_type+';base64,'+x.inline_data.data):data.messages.at(-1).content.filter(x=>x.type==='image_url').map(x=>x.image_url.url);
-  assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
-  if(!gem)assert(data.messages.at(-1).content.filter(x=>x.type==='image_url').every(x=>x.image_url.detail==='high'));
-  const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):data.messages.at(-1).content.filter(x=>x.type==='text').map(x=>x.text).join(' ');
+  const images=gem?data.contents.at(-1).parts.filter(x=>x.inline_data).map(x=>'data:'+x.inline_data.mime_type+';base64,'+x.inline_data.data):mc(data.messages.at(-1)).filter(x=>x.type==='image_url').map(x=>x.image_url.url);
+  const memoryOnly=JSON.stringify(data).includes('Ранее прочитанный общий чертёж');// original is not duplicated when a reading already exists and the user adds a reference
+  if(images.length&&!memoryOnly)assert.equal(crypto.createHash('sha256').update(Buffer.from(images[0].split(',')[1],'base64')).digest('hex'),hash);
+  // Fast 2-step flow: step 1 reads the original in plain text (1 image, no JSON);
+  // step 2 converts that text to a CAD candidate with NO image attached.
+  const preText=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):mc(data.messages.at(-1)).filter(x=>x.type==='text').map(x=>x.text).join(' ');
+  if(/Прочитай этот чертёж/.test(preText)){
+   assert([1,2].includes(images.length),'step 1 sends the original plus at most the user reference');
+   seen.push({gem,step:1,count:images.length});
+   const reading='Скоба из листа 2 мм: полки 20, 30, 40, 20 мм, три гиба по 90°, радиус 3.';
+   return gem?{candidates:[{content:{parts:[{text:reading}]}}]}:{choices:[{message:{content:reading}}]};
+  }
+  if(!images.length&&/Толщина 2 мм/.test(preText)){
+   seen.push({gem,step:2,count:0,needsInput:true});
+   const raw=JSON.stringify({schema:'slesar.sheet-needs-input/1',photoSha256:hash,questions:['Укажите длину второй полки']});
+   return gem?{candidates:[{content:{parts:[{text:raw}]}}]}:{choices:[{message:{content:raw}}]};
+  }
+  if(!images.length){
+   seen.push({gem,step:2,count:0});
+   const cand=gem?JSON.stringify({schema:'slesar.sheet-flat/1',photoSha256:hash,material:'steel',thickness:1.5,length:108.3,width:26,bendLines:[8.7,30.5,74.8,89.7],bends:[-1,1,1,-1].map(dir=>({radius:1.5,angle:90,dir})),holes:[5,21].flatMap(v=>[{u:4,v,diameter:2.7},{u:101.3,v,diameter:2.7}]),foldedSpans:[74,24.5],missing:[],unsupported:[]}):JSON.stringify((()=>{const c=candidate(hash);c.provenance.push({...c.provenance[0]},{field:'thickness',kind:'estimated',source:'alternate reading'},{field:'bends.0.radius',kind:'drawing',source:'unknown alias'});return c;})());
+   return gem?{candidates:[{content:{parts:[{text:cand}]}}]}:{choices:[{message:{content:cand}}]};
+  }
+  if(!gem)assert(mc(data.messages.at(-1)).filter(x=>x.type==='image_url').every(x=>x.image_url.detail==='high'));
+  const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):mc(data.messages.at(-1)).filter(x=>x.type==='text').map(x=>x.text).join(' ');
   const fallback=text.includes('АВТОПОВТОР CAD ПОСЛЕ УТОЧНЕНИЯ'),repair=text.includes('АВТОПРОВЕРКА CAD (шаг 2 из 2)'),clarification=text.includes('Толщина 2 мм'),continuation=text.includes('Предыдущая ошибка локальной CAD-проверки');
   if(fallback){assert.match(text,/Не возвращай slesar.sheet-needs-input\/1/);assert.match(text,/slesar.sheet-section\/1/);assert.match(text,/Укажите длину второй полки/);}
   if(continuation){
@@ -56,7 +77,7 @@ function candidate(hash){
    assert.doesNotMatch(text,/generated CAD verification sheet/);
   }seen.push({gem,count:images.length});
   if(clarification){
-   const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):data.messages.at(-1).content.filter(x=>x.type==='text').map(x=>x.text).join(' ');
+   const text=gem?data.contents.at(-1).parts.filter(x=>x.text).map(x=>x.text).join(' '):mc(data.messages.at(-1)).filter(x=>x.type==='text').map(x=>x.text).join(' ');
    assert.match(text,/Толщина 2 мм/);if(!continuation)assert.match(text,/user-supplied detail/);
    const raw=JSON.stringify({schema:'slesar.sheet-needs-input/1',photoSha256:hash,questions:['Укажите длину второй полки']});
    return {candidates:[{content:{parts:[{text:raw}]}}]};
@@ -108,8 +129,8 @@ function candidate(hash){
  await p.evaluate(()=>document.getElementById('photo-build-3d').click());
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('CAD-предпросмотр подготовлен')||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
  let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.match(msg,/Неоднозначные источники/);assert.equal(seen.length,2);
- assert.match(await p.locator('#ai-journal-list').textContent(),/1300×975/);
- assert.match(await p.locator('#ai-journal-list').textContent(),/detail=high/);
+ assert.match(await p.locator('#ai-journal-list').textContent(),/шаг 1\/2.*оригинал \d+ КБ/s);
+ assert.match(await p.locator('#ai-journal-list').textContent(),/шаг 2\/2 \(текст→JSON, без фото\)/);
  await configure('Мой сервис Б','https://second.invalid/v1','second-key',true);
  // Two independent custom providers appear in exactly one selector.
  await openSettings();
@@ -134,7 +155,7 @@ function candidate(hash){
  await configure('Gemini','https://generativelanguage.googleapis.com/v1beta','gem-key',true);
  await p.evaluate(()=>document.getElementById('ai-build-drawing').click());
  await p.waitForFunction(()=>document.querySelectorAll('[data-save-cad]').length===2||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
- msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.doesNotMatch(msg,/CAD локально исправил направления/);assert.equal(seen.length,5,JSON.stringify(seen)+' '+await p.locator('#ai-journal-list').textContent());
+ msg=await p.locator('#ai-messages').textContent();console.log('Gemini:',msg.slice(-500));assert(!msg.includes('Не удалось получить ответ'));assert.match(msg,/108.30 × 26.00 мм/);assert.match(msg,/гибов: 4 · вырезов: 4/);assert.doesNotMatch(msg,/CAD локально исправил направления/);assert.equal(seen.length,4,JSON.stringify(seen)+' '+await p.locator('#ai-journal-list').textContent());
  await p.locator('#ai-gallery-input').setInputFiles({name:'detail.png',mimeType:'image/png',buffer:bytes});
  await p.waitForFunction(()=>document.getElementById('ai-attachments').textContent.includes('detail.png'));
  await p.evaluate(()=>{document.getElementById('ai-vision-confirm').checked=true;});
@@ -144,22 +165,23 @@ function candidate(hash){
  assert.match(await p.locator('#ai-messages').textContent(),/Укажите длину второй полки/);
  assert.match(await p.locator('[data-build-retry]').last().textContent(),/Исправить/);
  assert.equal(await p.locator('[data-save-cad]').count(),2);
- assert.deepEqual(seen,[{gem:false,count:5},{gem:false,count:5},{gem:true,count:5},{gem:true,count:2},{gem:true,count:1},{gem:true,count:2},{gem:true,count:2}]);
+ // Fast 2-step flow, one direct request per step and no automatic retries.
+ assert.deepEqual(seen,[{gem:false,step:1,count:1},{gem:false,step:2,count:0},{gem:true,step:1,count:1},{gem:true,step:2,count:0},{gem:true,step:1,count:1},{gem:true,step:2,count:0,needsInput:true}]);
  // Both a short continuation and the retry button must invoke the CAD Bridge
  // on the same original, without repeatedly nesting the original task.
  await p.locator('#ai-input').fill('Продолжи');
  await p.locator('#ai-send-btn').click();
  await p.waitForFunction(()=>document.querySelectorAll('[data-build-retry]').length>=2,{},{timeout:45000});
- assert.equal(seen.length,9);
+ assert.equal(seen.length,8);
  await p.locator('[data-build-retry]').last().click();
  await p.waitForFunction(()=>document.querySelectorAll('[data-build-retry]').length>=3,{},{timeout:45000});
- assert.equal(seen.length,11);
+ assert.equal(seen.length,9);
  assert.equal(await p.locator('[data-save-cad]').count(),2);
 
  assert.equal(await p.evaluate(k=>Boolean(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument),wk),false);
  // Confirmation must replace the active engineering geometry in the normal constructor.
  await p.locator('[data-save-cad]').last().click();
- await p.waitForFunction(()=>document.getElementById('ai-drawer').hidden&&document.getElementById('cad-params-meta').textContent.includes('t=1.50'));
+ await p.waitForFunction(()=>document.getElementById('ai-drawer').hidden&&document.getElementById('cad-params-meta').textContent.includes('t=1.5 '));
  assert.equal(await p.locator('.cad-primary').isVisible(),true);
  assert.equal(await p.locator('#sheet-cad-card').count(),0);
  assert.equal(await p.locator('#open-saved-cad').count(),0);
@@ -208,13 +230,13 @@ function candidate(hash){
  await p.waitForFunction(k=>Math.abs(JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.blank.length-108.3)<1e-8,wk);
  await p.evaluate(()=>{const s=document.getElementById('acc-sheet');s.hidden=false;});
  await p.locator('#thickness').fill('1.6');await p.locator('#thickness').press('Tab');
- await p.waitForFunction(()=>document.getElementById('cad-params-meta').textContent.includes('t=1.60'));
+ await p.waitForFunction(()=>document.getElementById('cad-params-meta').textContent.includes('t=1.6 '));
  assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.plan.t,wk),1.6);
  assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).state.sheetCadDocument.prepared.blank.holes.length,wk),4);
  // Simulate the old application's stale manual-workspace flag before reopening.
  await p.evaluate(k=>{const w=JSON.parse(localStorage.getItem(k));w.state.cadWorkspace='manual';localStorage.setItem(k,JSON.stringify(w));},wk);
  await p.reload();
- await p.waitForFunction(()=>document.getElementById('cad-params-meta').textContent.includes('t=1.60'));
+ await p.waitForFunction(()=>document.getElementById('cad-params-meta').textContent.includes('t=1.6 '));
  assert.equal(await p.locator('.cad-primary').isVisible(),true);
  assert.equal(await p.locator('#drawing-bend-parameters').count(),1);
  assert.equal(await p.locator('[data-cad-edit-radius]').count(),4);

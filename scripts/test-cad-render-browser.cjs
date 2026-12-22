@@ -3,9 +3,9 @@ const root=path.resolve(__dirname,'../www');
 const appSource=fs.readFileSync(path.join(root,'index.html'),'utf8');
 assert.match(appSource,/addEventListener\('click',\s*async function \(e\)/,'CAD confirmation handler must await asynchronous actions');
 assert.match(appSource,/await window\.SlesarDrawingCadRuntime\.applyDraft\(/,'CAD save must await freshness validation before reading the document');
-assert.match(appSource,/D\.detailImages\(originalAttachment,C\)/,'CAD vision request must create high-resolution drawing detail crops');
-assert.match(appSource,/C\.openAiContent\(visionUser,atts,originalAttachment,true\)/,'OpenAI-compatible CAD request must include detail crops and preserve the original image');
-assert.match(appSource,/C\.geminiParts\(visionUser,atts,originalAttachment\)/,'Gemini CAD request must include detail crops and preserve the original image');
+assert.match(appSource,/C\.originalImageAttachment\(originalImage\)/,'CAD vision request must preserve the original drawing image');
+assert.match(appSource,/C\.openAiContent\(readPrompt,chatItems,originalAttachment,true\)/,'OpenAI-compatible CAD request must preserve the original image');
+assert.match(appSource,/C\.geminiParts\(readPrompt,chatItems,originalAttachment\)/,'Gemini CAD request must preserve the original image');
 const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
@@ -29,7 +29,7 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>{document.querySelector('[data-prof="C"]').click();document.querySelector('[data-cadmode="2d"]').click()});
   const length=page.locator('#section-preview [data-cad-dim="length"]').first();
   await length.fill('20');await length.press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#section-preview [data-cad-dim="length"]').value.replace(',','.')==='20.00');
+  await page.waitForFunction(()=>Number(document.querySelector('#section-preview [data-cad-dim="length"]').value.replace(',','.'))===20);
   // Model a WebView firing change during the native innerHTML child-removal operation.
   // Old code synchronously re-entered the setter; this deliberately throws on such a write.
   const result=await page.evaluate(()=>{
@@ -44,7 +44,7 @@ const server=http.createServer((req,res)=>{
    return {triggered,nested};
   });
   assert.deepEqual(result,{triggered:true,nested:false});
-  await page.waitForFunction(()=>document.querySelector('#section-preview [data-cad-dim="length"]').value.replace(',','.')==='19.00');
+  await page.waitForFunction(()=>Number(document.querySelector('#section-preview [data-cad-dim="length"]').value.replace(',','.'))===19);
   await page.evaluate(()=>{delete document.getElementById('section-preview').innerHTML;document.getElementById('open-simulation').click()});
   await page.waitForFunction(()=>!document.getElementById('view-simulation').hidden&&document.getElementById('machine-stage').options.length>1);
   await page.evaluate(()=>{const s=document.getElementById('machine-stage');window.testOption=s.options[0];s.focus();});
@@ -57,7 +57,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#machine-stage').inputValue(),'1');
   await page.evaluate(()=>document.getElementById('simulation-back').click());
   await page.waitForFunction(()=>!document.getElementById('view-bending').hidden);
-  assert.equal((await page.locator('#section-preview [data-cad-dim="length"]').first().inputValue()).replace(',','.'),'19.00');
+  assert.equal(Number((await page.locator('#section-preview [data-cad-dim="length"]').first().inputValue()).replace(',','.')),19);
   // Create, switch and copy projects without overwriting the first one.
   await page.locator('#save-project-btn').click();
   await page.locator('#project-name-input').fill('Первый');
