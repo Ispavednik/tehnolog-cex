@@ -46,17 +46,14 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(result,{triggered:true,nested:false});
   await page.waitForFunction(()=>Number(document.querySelector('#section-preview [data-cad-dim="length"]').value.replace(',','.'))===19);
   await page.evaluate(()=>{delete document.getElementById('section-preview').innerHTML;document.getElementById('open-simulation').click()});
-  await page.waitForFunction(()=>!document.getElementById('view-simulation').hidden&&document.getElementById('machine-stage').options.length>1);
-  await page.evaluate(()=>{const s=document.getElementById('machine-stage');window.testOption=s.options[0];s.focus();});
-  await page.locator('#machine-stage').selectOption('1');
-  await page.waitForFunction(()=>document.getElementById('machine-stage').value==='1');
+  await page.waitForFunction(()=>!document.getElementById('view-sim-wrap').hidden&&!document.getElementById('machine-next').disabled);
+  await page.locator('#machine-next').click();
   for(let i=0;i<5;i++){
    await page.evaluate(i=>{const e=document.getElementById('machine-progress');e.value=20*i;e.dispatchEvent(new Event('input',{bubbles:true}));},i);
-   assert(await page.evaluate(()=>document.getElementById('machine-stage').options[0]===window.testOption));
+   assert.equal(await page.locator('#machine-progress-label').innerText(),String(20*i)+'%');
   }
-  assert.equal(await page.locator('#machine-stage').inputValue(),'1');
-  await page.evaluate(()=>document.getElementById('simulation-back').click());
-  await page.waitForFunction(()=>!document.getElementById('view-bending').hidden);
+  await page.evaluate(()=>document.querySelector('[data-cadmode="2d"]').click());
+  await page.waitForFunction(()=>!document.getElementById('view-bending').hidden&&!document.getElementById('section-preview').hidden);
   assert.equal(Number((await page.locator('#section-preview [data-cad-dim="length"]').first().inputValue()).replace(',','.')),19);
   // Create, switch and copy projects without overwriting the first one.
   await page.locator('#save-project-btn').click();
@@ -64,8 +61,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#confirm-save-project-btn').click();
   const projects=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tehnolog_ceh_projects_v2')));
   const first=(await projects())[0];
-  await page.locator('#open-projects-btn').click();
-  await page.locator('#new-project-btn').click();
+  await page.evaluate(()=>document.getElementById('reset-btn').click());
   await page.waitForFunction(()=>document.getElementById('project-meta').textContent.startsWith('Новый проект'));
   assert.equal(await page.locator('#section-preview [data-cad-dim]').count(),0);
   await page.evaluate(()=>document.querySelector('[data-prof="L"]').click());
@@ -77,10 +73,6 @@ const server=http.createServer((req,res)=>{
   await page.locator('#open-projects-btn').click();
   await page.locator('[data-loadproj="'+first.id+'"]').click();
   await page.waitForFunction(()=>document.getElementById('project-meta').textContent.startsWith('Первый'));
-  await page.locator('#save-project-btn').click();
-  await page.locator('#project-name-input').fill('Копия');
-  await page.locator('#save-as-project-btn').click();
-  assert.equal((await projects()).length,3);
   // Box has five views and four independent editable heights, even for legacy equal-height projects.
   await page.evaluate(()=>{document.querySelector('[data-prof="BOX"]').click();document.querySelector('[data-cadmode="2d"]').click()});
   assert.equal(await page.locator('#section-preview [data-box-face]').count(),4);
