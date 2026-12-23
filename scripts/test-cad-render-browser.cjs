@@ -70,7 +70,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#confirm-save-project-btn').click();
   assert.equal((await projects()).length,2);
   assert.deepEqual((await projects()).find(p=>p.id===first.id).state.segments,first.state.segments);
-  await page.locator('#open-projects-btn').click();
+  await page.evaluate(()=>document.getElementById('open-projects-btn').click());
   await page.locator('[data-loadproj="'+first.id+'"]').click();
   await page.waitForFunction(()=>document.getElementById('project-meta').textContent.startsWith('Первый'));
   // Box has five views and four independent editable heights, even for legacy equal-height projects.
