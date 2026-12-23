@@ -466,7 +466,7 @@
     @media(max-width:919px){
       .bend-layout{gap:8px}
       .bend-layout .cad-col,.bend-layout .settings-col{display:contents}
-      .cad-primary{order:1}.sheet-card{order:2}.flat-card{order:3}.shape-card{order:4}.tool-card{order:5}.machine-card{order:6}.bend-layout .ai-drawer{order:7}
+      .cad-primary{order:1}.flat-card{order:2}.shape-card{order:3}.sheet-card{order:4}.tool-card{order:5}.machine-card{order:6}.bend-layout .ai-drawer{order:7}
       .topbar{gap:4px;padding-left:8px;padding-right:8px}
       .top-actions{gap:4px}.top-actions .btn{padding:0 7px}
     }
@@ -522,7 +522,7 @@
     .cad-expanded #section-preview,.cad-expanded #view3d-wrap{height:auto;flex:1;min-height:0}
     .nav-btn{min-width:0;padding-left:0;padding-right:0;font-size:10px}
     #view-simulation .machine-card{margin-top:4px} #machine-svg{height:auto;background:#0b1220;border-radius:0} #machine-svg svg{width:100%;height:100%!important} #machine-variants .btn{white-space:normal;text-align:left;justify-content:flex-start;font-size:12px} #machine-deform-angle{width:65%;accent-color:var(--cyan)}
-    @media(min-width:920px){.bend-layout{grid-template-columns:1fr}.bend-layout .cad-col,.bend-layout .settings-col{display:contents}.cad-primary{order:1}.sheet-card{order:2}.flat-card{order:3}.shape-card{order:4}.tool-card{order:5}.bend-layout .ai-drawer{order:7}}
+    @media(min-width:920px){.bend-layout{grid-template-columns:1fr}.bend-layout .cad-col,.bend-layout .settings-col{display:contents}.cad-primary{order:1}.flat-card{order:2}.shape-card{order:3}.sheet-card{order:4}.tool-card{order:5}.bend-layout .ai-drawer{order:7}}
     /* Modals & Toast */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 60;
@@ -547,6 +547,66 @@
     .muted { color: var(--muted); }
     .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .row-gap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    /* Variant 1 slim single-row top bar */
+    .topbar { flex-wrap: nowrap; padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px; min-height: 46px; }
+    .brand-icon { width: 28px; height: 28px; border-radius: 8px; }
+    .brand-icon svg { width: 22px !important; height: 22px !important; }
+    .brand-title { font-size: 14px; letter-spacing: -.01em; white-space: nowrap; }
+    .proj-meta { display: none; }
+    .top-actions { flex-wrap: nowrap; gap: 5px; }
+    .top-actions .btn-slim {
+      min-height: 32px; height: 32px; padding: 0 9px; border-radius: 8px;
+      background: rgba(30,41,59,.72); border: 1px solid var(--border);
+      color: var(--text); font-size: 12px; font-weight: 600;
+    }
+    .top-actions .btn-icon { width: 34px; min-width: 34px; padding: 0; font-size: 15px; }
+    .top-actions #ai-mode-toggle.btn-ai-on {
+      background: rgba(14,116,144,.25); border-color: rgba(56,189,248,.65); color: #bae6fd;
+    }
+    .top-actions #ai-mode-toggle.btn-ai-off {
+      background: rgba(30,41,59,.68); border-color: var(--border); color: var(--muted);
+    }
+    .main-menu summary.btn-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; min-width: 34px; height: 32px; min-height: 32px; padding: 0;
+      border-radius: 8px; font-size: 17px; position: relative;
+      background: rgba(30,41,59,.72); border: 1px solid var(--border); color: var(--text);
+    }
+    .main-menu summary #update-indicator {
+      position: absolute; top: 4px; right: 5px; width: 7px; height: 7px;
+      font-size: 0; border-radius: 999px; background: #f59e0b;
+    }
+    .theme-swatches { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .theme-swatch-row { display: flex; gap: 8px; align-items: center; }
+    .theme-opt.theme-dot {
+      width: 22px !important; height: 22px !important; min-height: 22px !important; padding: 0 !important;
+      border-radius: 999px !important; border: 2px solid rgba(148,163,184,.55) !important;
+      font-size: 0 !important; overflow: hidden;
+    }
+    .theme-opt.theme-dot[data-theme-opt="default"] { background: #1e3a8a !important; }
+    .theme-opt.theme-dot[data-theme-opt="light"] { background: #f8fafc !important; }
+    .theme-opt.theme-dot[data-theme-opt="graphite"] { background: #374151 !important; }
+    .theme-opt.theme-dot.active { border-color: #38bdf8 !important; box-shadow: 0 0 0 2px rgba(56,189,248,.35); }
+    html[data-theme="light"] .top-actions .btn-slim,
+    html[data-theme="light"] .main-menu summary.btn-icon { background: #f1f5f9; color: #0f172a; }
+    .menu-items .btn { justify-content: flex-start; width: 100%; border: none; background: transparent; border-radius: 7px; min-height: 36px; padding: 0 10px; font-size: 13px; }
+    .menu-items .btn:hover { background: rgba(56,189,248,.12); }
+    .menu-sep { height: 1px; background: var(--border); margin: 2px 4px; }
+    #view-bending .flat-card[hidden], #view-bending .settings-col[hidden] { display: none !important; }
+  
+    /* 2D drawing zoom/pan & large project drawing viewer */
+    #section-preview{overflow:hidden;touch-action:none}
+    #section-preview svg{transform-origin:0 0;will-change:transform}
+    .zoom-reset-chip{position:absolute;left:8px;bottom:8px;z-index:6;min-height:26px;padding:2px 8px;font-size:11px;font-family:var(--mono);background:rgba(15,23,42,.82);color:#e2e8f0;border:1px solid var(--border);border-radius:999px;cursor:pointer;backdrop-filter:blur(4px)}
+    .photo-stage{position:relative;width:100%;height:clamp(260px,46vh,460px);overflow:hidden;border:1px solid var(--border);border-radius:10px;background:#0b1220;touch-action:none;cursor:grab}
+    .photo-stage:active{cursor:grabbing}
+    .photo-stage img{position:absolute;left:50%;top:50%;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;transform-origin:center center;user-select:none;-webkit-user-drag:none;pointer-events:none;border-radius:0;border:none;will-change:transform}
+    .photo-stage-full{height:72dvh}
+    .photo-stage-controls{position:absolute;right:8px;bottom:8px;z-index:4;display:flex;gap:4px}
+    .photo-stage-controls .btn{min-height:28px;min-width:28px;padding:0 7px;font-size:12px;background:rgba(15,23,42,.82);backdrop-filter:blur(4px)}
+    .projects-more-btn{width:100%;min-height:32px;font-size:12px;justify-content:center;gap:6px;margin-top:2px}
+
   </style>
 
 <style id="dev3d-style">
@@ -565,31 +625,32 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
 
   <header class="topbar">
     <div class="brand">
-      <div class="brand-icon" aria-hidden="true"><svg viewBox="20 20 68 68" style="width:29px;height:29px" aria-hidden="true"><path fill="#D9E3ED" d="M25 36 H83 V46 H57 V60 L52 65 V46 H31 V68 L25 73 Z"/><path fill="#B4C6D5" d="M25 36 V27 H31 V32 H39 V36 Z M47 36 V32 H52 V27 H58 V36 Z"/><path fill="#536A81" d="M34 37 H49 V47 H34 Z"/><path fill="#D9E3ED" d="M36 39 H47 V44 H36 Z"/><path fill="#142433" d="M60 37 H61.5 V42 H60 Z M65 37 H66.5 V40 H65 Z M70 37 H71.5 V42 H70 Z M75 37 H76.5 V40 H75 Z M80 37 H81.5 V42 H80 Z"/><path fill="none" stroke="#21D0E6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M34 60 H40 Q45 60 45 65 V70 Q45 75 50 75 H79"/></svg></div>
-      <div>
-        <div class="brand-title">Слесарь PRO</div>
-        <div class="proj-meta" id="project-meta">Новый проект · Ручной режим</div>
-      </div>
+      <div class="brand-icon" aria-hidden="true"><svg viewBox="20 20 68 68" style="width:22px;height:22px" aria-hidden="true"><path fill="#D9E3ED" d="M25 36 H83 V46 H57 V60 L52 65 V46 H31 V68 L25 73 Z"/><path fill="#B4C6D5" d="M25 36 V27 H31 V32 H39 V36 Z M47 36 V32 H52 V27 H58 V36 Z"/><path fill="#536A81" d="M34 37 H49 V47 H34 Z"/><path fill="#D9E3ED" d="M36 39 H47 V44 H36 Z"/><path fill="#142433" d="M60 37 H61.5 V42 H60 Z M65 37 H66.5 V40 H65 Z M70 37 H71.5 V42 H70 Z M75 37 H76.5 V40 H75 Z M80 37 H81.5 V42 H80 Z"/><path fill="none" stroke="#21D0E6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M34 60 H40 Q45 60 45 65 V70 Q45 75 50 75 H79"/></svg></div>
+      <div class="brand-title">Слесарь PRO</div>
+      <div class="proj-meta" id="project-meta">Новый проект · Ручной режим</div>
     </div>
     <div class="top-actions">
-      <button type="button" class="btn btn-ai-off" id="ai-mode-toggle" title="Включить или выключить ИИ-агента">
-        <span class="dot-status"></span><span id="ai-mode-label">ИИ: ВЫКЛ</span>
+      <button type="button" class="btn btn-slim btn-ai-off" id="ai-mode-toggle" title="Включить или выключить ИИ-агента">
+        <span class="dot-status"></span><span id="ai-mode-label">ИИ</span>
       </button>
-      <button type="button" class="btn btn-primary" id="save-project-btn">Сохранить</button>
-      <button type="button" class="btn" id="open-projects-btn">Проекты (<span id="projects-count">0</span>)</button>
+      <button type="button" class="btn btn-slim btn-icon" id="save-project-btn" title="Сохранить проект" aria-label="Сохранить проект">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
+      </button>
       <details class="main-menu" id="main-menu">
-        <summary class="btn" aria-label="Главное меню">⋮ <span id="update-indicator" hidden aria-label="Доступно обновление">●</span></summary>
-        <div class="menu-items" style="min-width:225px">
-          <div class="theme-picker" role="group" aria-label="Выбор темы">
-            <div class="theme-picker-label">Тема оформления</div>
-            <div class="theme-picker-row">
-              <button type="button" class="btn theme-opt" data-theme-opt="default">Синяя</button>
-              <button type="button" class="btn theme-opt" data-theme-opt="light">Белая</button>
-              <button type="button" class="btn theme-opt" data-theme-opt="graphite">Графит</button>
+        <summary class="btn btn-icon" aria-label="Меню">☰<span id="update-indicator" hidden aria-label="Доступно обновление"></span></summary>
+        <div class="menu-items" style="min-width:210px;padding:6px">
+          <button type="button" class="btn" id="open-projects-btn">Проекты (<span id="projects-count">0</span>)</button>
+          <button type="button" class="btn" id="reset-btn">Новый проект</button>
+          <div class="menu-sep"></div>
+          <div class="theme-swatches" role="group" aria-label="Выбор темы">
+            <span class="theme-picker-label">Тема</span>
+            <div class="theme-swatch-row">
+              <button type="button" class="btn theme-opt theme-dot" data-theme-opt="default" title="Синяя" aria-label="Синяя тема"></button>
+              <button type="button" class="btn theme-opt theme-dot" data-theme-opt="light" title="Белая" aria-label="Белая тема"></button>
+              <button type="button" class="btn theme-opt theme-dot" data-theme-opt="graphite" title="Графит" aria-label="Графитовая тема"></button>
             </div>
           </div>
           <button type="button" class="btn" id="update-menu-btn">Обновления</button>
-          <button type="button" class="btn" id="reset-btn">Новый проект</button>
         </div>
       </details>
     </div>
@@ -715,12 +776,12 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                 </div>
                 <div id="machine-clearance-note" class="muted" style="font-size:11.5px;margin-top:6px;padding:5px 8px;border-radius:6px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.22)"></div>
               </details>
-              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Дополнительные размеры</summary><div class="form-grid" style="margin-top:6px"><div class="field"><label class="field-label" for="machine-dieAngle">Угол V, °</label><input class="input-plain" id="machine-dieAngle" type="number" step="1"></div>
-<div class="field"><label class="field-label" for="machine-dieWidth">Ширина матрицы, мм</label><input class="input-plain" id="machine-dieWidth" type="number"></div>
-<div class="field"><label class="field-label" for="machine-punchAngle">Угол пуансона, °</label><input class="input-plain" id="machine-punchAngle" type="number"></div>
-<div class="field"><label class="field-label" for="machine-punchWidth">Ширина корпуса, мм</label><input class="input-plain" id="machine-punchWidth" type="number"></div>
-<div class="field"><label class="field-label" for="machine-punchHeight">Высота пуансона, мм</label><input class="input-plain" id="machine-punchHeight" type="number"></div>
-<div class="field"><label class="field-label" for="machine-relief">Смещение шейки, мм</label><input class="input-plain" id="machine-relief" type="number"></div></div></details>
+              <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Дополнительные размеры (оснастка)</summary><div class="form-grid" style="margin-top:6px"><div class="field"><label class="field-label" for="machine-dieAngle">Матрица · угол V, °</label><input class="input-plain" id="machine-dieAngle" type="number" step="1"></div>
+<div class="field"><label class="field-label" for="machine-dieWidth">Матрица · ширина корпуса, мм</label><input class="input-plain" id="machine-dieWidth" type="number"></div>
+<div class="field"><label class="field-label" for="machine-punchAngle">Пуансон · угол носика, °</label><input class="input-plain" id="machine-punchAngle" type="number"></div>
+<div class="field"><label class="field-label" for="machine-punchWidth">Пуансон · ширина корпуса, мм</label><input class="input-plain" id="machine-punchWidth" type="number"></div>
+<div class="field"><label class="field-label" for="machine-punchHeight">Пуансон · высота ножа, мм</label><input class="input-plain" id="machine-punchHeight" type="number"></div>
+<div class="field" id="machine-relief-field" hidden><label class="field-label" for="machine-relief">Гусеобр. · смещение шейки, мм</label><input class="input-plain" id="machine-relief" type="number"></div></div></details>
             </details>
               </div>
             </div>
@@ -960,14 +1021,10 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             </div>
           </div>
 
-          <!-- Accordion 3: Tooling & Blueprint Photo -->
+          <!-- Accordion 3: Project Blueprint Viewer (catalog hidden for future Tools module) -->
           <div class="card tool-card">
-            <button type="button" class="acc-btn" data-acc="acc-tool">
-              <span>Инструмент и чертёж проекта</span>
-              <span class="acc-summary" id="acc-tool-summary">P12/V12 ▾</span>
-            </button>
-            <div class="acc-body" id="acc-tool" hidden>
-              <div class="tool-box">
+            <div class="acc-body" id="acc-tool" style="padding:10px;">
+              <div class="tool-box" hidden aria-hidden="true">
                 <div class="row-between">
                   <strong style="font-size:12.5px;">Каталог матриц / пуансонов</strong>
                   <button type="button" class="btn" id="toggle-add-tool-btn" style="min-height:28px;padding:0 8px;">+ Добавить</button>
@@ -982,22 +1039,28 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                 <div id="tool-detail-note" class="muted" style="font-size:11.5px;"></div>
               </div>
 
-              <div class="tool-box">
-                <div class="row-between">
-                  <strong style="font-size:12.5px;">Чертёж проекта</strong>
-                  <label class="btn btn-primary" for="photo-file-input" style="min-height:30px;">Загрузить чертёж</label>
+              <div class="tool-box" style="gap:8px;">
+                <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+                  <label class="btn btn-amber" for="photo-file-input" style="min-height:40px;flex:1;font-weight:700;">Загрузить чертёж</label>
                   <input type="file" id="photo-file-input" accept="image/*" hidden />
+                  <button type="button" class="btn btn-danger" id="clear-photo-btn" hidden style="min-height:34px;" title="Удалить чертёж">✕</button>
                 </div>
-                <div id="photo-box" hidden class="photo-preview-row">
-                  <img id="photo-thumb" class="photo-thumb" alt="Фото чертежа" />
-                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-                    <div class="row-gap">
-                      <button type="button" class="btn" id="view-photo-btn" style="min-height:30px;">Открыть</button>
-                      <button type="button" class="btn btn-amber" id="send-photo-ai-btn" style="min-height:30px;">Перечитать</button>
-                      <button type="button" class="btn btn-danger" id="clear-photo-btn" style="min-height:30px;">✕</button>
+                <div id="photo-box" hidden style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="photo-stage" id="photo-inline-stage">
+                    <img id="photo-thumb" alt="Чертёж проекта" draggable="false" />
+                    <div class="photo-stage-controls">
+                      <button type="button" class="btn" data-pzoom="out" aria-label="Уменьшить">−</button>
+                      <button type="button" class="btn" data-pzoom="reset" id="photo-inline-zoom-label" title="Сбросить масштаб">100%</button>
+                      <button type="button" class="btn" data-pzoom="in" aria-label="Увеличить">+</button>
+                      <button type="button" class="btn" id="view-photo-btn" aria-label="На весь экран" title="На весь экран">⛶</button>
                     </div>
-<button type="button" class="btn btn-primary" id="photo-build-3d" style="min-height:30px;">ИИ: построить проект</button><span class="muted" id="drawing-photo-info" style="font-size:11px;"></span><details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
                   </div>
+                  <div class="row-gap" style="flex-wrap:wrap;">
+                    <button type="button" class="btn btn-amber" id="send-photo-ai-btn" style="min-height:32px;flex:1;">Перечитать</button>
+                    <button type="button" class="btn btn-primary" id="photo-build-3d" style="min-height:32px;flex:1;">ИИ: построить</button>
+                  </div>
+                  <span class="muted" id="drawing-photo-info" style="font-size:11px;"></span>
+                  <details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
                 </div>
               </div>
             </div>
@@ -1161,7 +1224,27 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
     </button>
   </nav>
 
-  <!-- PROJECTS MODAL -->
+  <!-- SAVE PROJECT MODAL (opened by 💾) -->
+  <div id="save-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" style="max-width:360px;">
+      <div class="card-head">
+        <div class="card-title">Сохранить проект</div>
+        <button type="button" class="btn" id="close-save-btn" style="min-height:30px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label class="field-label" for="project-name-input">Название проекта</label>
+          <input type="text" id="project-name-input" class="input-plain" placeholder="Например: Короб 160×120" />
+        </div>
+        <div class="row-gap" style="margin-top:4px;">
+          <button type="button" class="btn btn-primary" id="confirm-save-project-btn" style="flex:1;">Сохранить</button>
+          <button type="button" class="btn" id="cancel-save-btn">Отмена</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROJECTS LIST MODAL (opened by ☰ → Проекты) -->
   <div id="projects-modal" class="modal-backdrop" hidden>
     <div class="modal-card">
       <div class="card-head">
@@ -1169,18 +1252,12 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         <button type="button" class="btn" id="close-projects-btn" style="min-height:30px;">✕</button>
       </div>
       <div class="modal-body">
-        <div class="row-gap">
-          <input type="text" id="project-name-input" class="input-plain" style="flex:1;" placeholder="Название проекта (напр. Кожух №14)" />
-          <button type="button" class="btn btn-primary" id="confirm-save-project-btn">Сохранить</button>
-        </div>
-        <div class="row-gap">
-          <button type="button" class="btn" id="new-project-btn">Новый проект</button>
-          <button type="button" class="btn" id="save-as-project-btn">Сохранить как</button>
-          <button type="button" class="btn" id="export-json-btn">Экспорт JSON</button>
-          <label class="btn" for="import-json-input">Импорт JSON</label>
+        <div id="projects-list" style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding-right:2px;"></div>
+        <div class="row-gap" style="padding-top:8px;border-top:1px solid var(--border);justify-content:space-between;">
+          <button type="button" class="btn" id="export-json-btn" style="flex:1;min-height:32px;font-size:12px;">Скачать копию</button>
+          <label class="btn" for="import-json-input" style="flex:1;min-height:32px;font-size:12px;">Загрузить копию</label>
           <input type="file" id="import-json-input" accept=".json,application/json" hidden />
         </div>
-        <div id="projects-list" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
     </div>
   </div>
@@ -1213,13 +1290,20 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
     </div></div>
   <!-- PHOTO MODAL -->
   <div id="photo-modal" class="modal-backdrop" hidden>
-    <div class="modal-card" style="max-width:720px;">
+    <div class="modal-card" style="max-width:960px;width:96vw;">
       <div class="card-head">
-        <div class="card-title">Фото чертежа</div>
+        <div class="card-title">Чертёж проекта</div>
         <button type="button" class="btn" id="close-photo-btn" style="min-height:30px;">✕</button>
       </div>
-      <div class="modal-body" style="align-items:center;">
-        <img id="photo-full" alt="Чертёж" style="max-width:100%;max-height:70dvh;border-radius:8px;" />
+      <div class="modal-body" style="padding:8px;">
+        <div class="photo-stage photo-stage-full" id="photo-full-stage">
+          <img id="photo-full" alt="Чертёж" draggable="false" />
+          <div class="photo-stage-controls">
+            <button type="button" class="btn" data-pfzoom="out" aria-label="Уменьшить">−</button>
+            <button type="button" class="btn" data-pfzoom="reset" id="photo-full-zoom-label" title="Сбросить масштаб">100%</button>
+            <button type="button" class="btn" data-pfzoom="in" aria-label="Увеличить">+</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -3023,7 +3107,10 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         const v=stdV.find(x=>x>=Math.max(6,7.5*t))||stdV.at(-1);
         const idx=ids[stageIdx]??0, done=ids.slice(0,stageIdx);
         const punchRadius=Math.max(0.6, Math.min(Number(state.radius)||1, 3));
-        const dieWidth=Math.max(Number(state.machine?.dieWidth)||44, v+28);
+        const dieAngle=state.material==='stainless'?82:state.material==='aluminum'?88:85;
+        const punchAngle=dieAngle;
+        const dieWidth=Math.max(44, Math.ceil((v+28)/4)*4);
+        const punchWidth=Math.max(Math.ceil(punchRadius*2+8), Math.min(36, Math.ceil(v*1.4)));
         const baseDieH=Math.max(30, Math.ceil(v*0.75+24));
         const preset='straight';
         let segLen=Math.ceil(fp.width||state.partWidth||100), segNote='', recommendShape='';
@@ -3043,11 +3130,11 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           const active=otherBent?s2:s1;
           segLen=active.length; punchHeight=active.punchHeight;
           segNote=otherBent?('сегмент <= '+s2.length+' мм (между стенками)'):('длина >= '+s1.span+' мм');
-          return {v, preset, recommendShape, length:segLen, punchHeight, segNote, punchRadius, dieWidth, dieHeight, isSecondStation:otherBent, boxStations:{s1, s2}};
+          return {v, preset, recommendShape, length:segLen, punchHeight, segNote, punchRadius, dieAngle, dieWidth, punchAngle, punchWidth, dieHeight, isSecondStation:otherBent, boxStations:{s1, s2}};
         }
         if(['C','G','OMEGA'].includes(state.profile)) recommendShape='гусеобразный';
         segNote='длина >= '+segLen+' мм';
-        return {v, preset, recommendShape, length:segLen, punchHeight, segNote, punchRadius, dieWidth, dieHeight:baseDieH, isSecondStation:false, boxStations:null};
+        return {v, preset, recommendShape, length:segLen, punchHeight, segNote, punchRadius, dieAngle, dieWidth, punchAngle, punchWidth, dieHeight:baseDieH, isSecondStation:false, boxStations:null};
       }
       let machineRenderDepth=0;
       function renderMachinePanel(fp){
@@ -3068,6 +3155,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         if(library){const selected=library.value,profiles=machineLibrary(),names=JSON.stringify(profiles.map(p=>p.name));if(library.dataset.names!==names){library.replaceChildren(...profiles.map((p,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=p.name;return o;}));library.dataset.names=names;if(profiles[Number(selected)]&&selected!=='')library.value=selected;}const ld=document.getElementById('machine-load'),dl=document.getElementById('machine-delete'),sv=document.getElementById('machine-save');if(ld)ld.disabled=!profiles.length;if(dl)dl.disabled=!profiles.length;if(sv)sv.disabled=!!err;}
         const preset=document.getElementById('machine-preset');if(preset&&document.activeElement!==preset)preset.value=cfg.preset;
         for(const k of MACHINE_KEYS){const el=document.getElementById('machine-'+k);if(el&&document.activeElement!==el)el.value=cfg[k];}
+        const rf=document.getElementById('machine-relief-field');if(rf)rf.hidden=cfg.preset!=='goose';
         const clrEl=document.getElementById('machine-clearance-note');
         if(clrEl){const pg=pressGeom(cfg);clrEl.innerHTML='Свободный просвет над матрицей: <strong style="color:#7dd3fc">'+Math.round(pg.freeClearance)+' мм</strong> ('+Math.round(pg.openH)+' − '+Math.round(pg.dieH)+') · зев '+Math.round(pg.throat)+' мм';}
         const orderBox=document.getElementById('machine-order');if(orderBox&&document.activeElement!==orderBox)orderBox.value=ids.map(i=>i+1).join(', ');
@@ -6250,7 +6338,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         // Header AI manual/agent toggle
         const aiBtn = document.getElementById('ai-mode-toggle');
         aiBtn.className = 'btn ' + (state.aiEnabled ? 'btn-ai-on' : 'btn-ai-off');
-        document.getElementById('ai-mode-label').textContent = state.aiEnabled ? 'ИИ: ВКЛ' : 'ИИ: ВЫКЛ';
+        document.getElementById('ai-mode-label').textContent = 'ИИ';
         document.getElementById('project-meta').textContent = state.projectName + ' · ' + ({bending:'Гибка', simulation:'Симуляция', tolerances:'Допуски', taps:'Метчики'}[state.activeTab] || '') + ' · ' + (state.aiEnabled ? 'ИИ-агент активен' : 'Ручной режим');
         const drawer=document.getElementById('ai-drawer');drawer.hidden=!(state.aiEnabled&&state.aiDrawerOpen&&state.activeTab==='bending');if(drawer.hidden)drawer.classList.remove('ai-expanded');
 
@@ -6295,7 +6383,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
 
         document.getElementById('acc-shape-summary').textContent = (drawingMode?'По чертежу':pDef.label) + ' ▾';
         document.getElementById('acc-sheet-summary').textContent = 't=' + state.thickness + ' · R=' + state.radius + ' · K=' + fmt(effectiveK(state),4) + ' ▾';
-        document.getElementById('acc-tool-summary').textContent = (fp.tool.ok ? fp.tool.name : 'Проверка') + ' ▾';
+        const toolSumEl=document.getElementById('acc-tool-summary');if(toolSumEl)toolSumEl.textContent=(state.photoDataUrl?'Загружен':'Не загружен')+' ▾';
 
         // 2D vs 3D toggle
         document.querySelectorAll('[data-cadmode]').forEach(function (b) {
@@ -6317,6 +6405,8 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         document.getElementById('section-preview').hidden = state.cadMode !== '2d';
         document.getElementById('view3d-wrap').hidden = state.cadMode !== '3d';
         const simWrapEl=document.getElementById('view-sim-wrap');if(simWrapEl)simWrapEl.hidden = state.cadMode !== 'sim';
+        const show2dPanels=state.cadMode==='2d';
+        document.querySelectorAll('#view-bending .flat-card, #view-bending .settings-col').forEach(el=>{el.hidden=!show2dPanels;});
         if (state.cadMode === '2d') {
           renderSketchEditor(fp);
         } else if (state.cadMode === '3d') {
@@ -6357,10 +6447,14 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
 
         // Photo preview
         const pBox = document.getElementById('photo-box');
+        const pClear = document.getElementById('clear-photo-btn');
         pBox.hidden = !state.photoDataUrl;
+        if (pClear) pClear.hidden = !state.photoDataUrl;
         if (state.photoDataUrl) {
-          document.getElementById('photo-thumb').src = state.photoDataUrl;
-          document.getElementById('photo-full').src = state.photoDataUrl;
+          const thumbEl = document.getElementById('photo-thumb');
+          const fullEl = document.getElementById('photo-full');
+          if (thumbEl.src !== state.photoDataUrl) thumbEl.src = state.photoDataUrl;
+          if (fullEl.src !== state.photoDataUrl) fullEl.src = state.photoDataUrl;
         }
 
         const memory=window.TechnoDrawing.memoryFor(state);
@@ -6490,20 +6584,28 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
         if(entry&&window.TechnoDrawing.photoKey(entry.state)===state.drawingMemory.photoKey){entry.state.drawingMemory=state.drawingMemory;saveProjects(list);}
       }
+      let projectsExpanded = false;
       function renderProjectsModal() {
         const list = loadProjects();
         document.getElementById('projects-count').textContent = String(list.length);
-        document.getElementById('confirm-save-project-btn').textContent=state.projectId?'Сохранить текущий':'Сохранить новый';
+        document.getElementById('confirm-save-project-btn').textContent='Сохранить';
         const wrap = document.getElementById('projects-list');
         if (!list.length) {
-          wrap.innerHTML = '<div class="muted" style="font-size:12.5px;">Пока нет сохранённых проектов. Введи название выше и нажми «Сохранить».</div>';
+          wrap.innerHTML = '<div class="muted" style="font-size:12.5px;">Пока нет сохранённых проектов. Нажмите 💾 вверху, чтобы сохранить деталь.</div>';
           return;
         }
-        wrap.innerHTML = list.map(function (p) {
+        const MAX_VISIBLE = 8;
+        const visible = projectsExpanded || list.length <= MAX_VISIBLE ? list : list.slice(0, MAX_VISIBLE);
+        const rows = visible.map(function (p) {
           return '<div class="tool-item"><div><strong>' + escapeHtml(p.name) + '</strong><div class="muted" style="font-size:11px;">' + escapeHtml(p.date) + ' · ' + escapeHtml(p.state.profile) + ((p.state.photoDataUrl||p.state.photoRef) ? ' · Фото' : '') + '</div></div>' +
             '<div class="row-gap"><button type="button" class="btn btn-primary" data-loadproj="' + escapeHtml(p.id) + '" style="min-height:28px;">Открыть</button>' +
             '<button type="button" class="btn btn-danger" data-delproj="' + escapeHtml(p.id) + '" style="min-height:28px;">✕</button></div></div>';
         }).join('');
+        const extra = list.length - MAX_VISIBLE;
+        const toggleBtn = extra > 0
+          ? '<button type="button" class="btn projects-more-btn" data-projtoggle="1">' + (projectsExpanded ? '▴ Свернуть' : '▾ Показать ещё (' + extra + ')') + '</button>'
+          : '';
+        wrap.innerHTML = rows + toggleBtn;
       }
 
       function aiProviderDefault(provider) {
@@ -6692,7 +6794,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           });
         });
         document.getElementById('reset-btn').addEventListener('click',newProject);
-        document.getElementById('new-project-btn').addEventListener('click',newProject);
+        document.getElementById('new-project-btn')?.addEventListener('click',newProject);
 
         // Accordions
         document.querySelectorAll('.acc-btn[data-acc]').forEach(function (btn) {
@@ -6791,6 +6893,205 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         }
         bindFeatureDrag('section-preview');
         bindFeatureDrag('flat-preview');
+
+        // Touch/pointer pan + 2-finger pinch zoom helper for images (#photo-inline-stage, #photo-full-stage)
+        function createPhotoZoom(stageId, imgId, labelId) {
+          const stage = document.getElementById(stageId), img = document.getElementById(imgId), label = document.getElementById(labelId);
+          if (!stage || !img) return { reset(){} };
+          let cam = { scale: 1, x: 0, y: 0 };
+          const ptrs = new Map();
+          let lastPinch = null, lastTap = 0;
+          const apply = () => {
+            img.style.transform = 'translate(calc(-50% + ' + cam.x.toFixed(1) + 'px), calc(-50% + ' + cam.y.toFixed(1) + 'px)) scale(' + cam.scale.toFixed(3) + ')';
+            if (label) label.textContent = Math.round(cam.scale * 100) + '%';
+          };
+          const reset = () => { cam = { scale: 1, x: 0, y: 0 }; apply(); };
+          const zoomBy = (factor) => {
+            cam.scale = Math.max(0.5, Math.min(8, cam.scale * factor));
+            if (Math.abs(cam.scale - 1) < 0.04) { cam.scale = 1; cam.x = 0; cam.y = 0; }
+            apply();
+          };
+          const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+          const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+          stage.addEventListener('pointerdown', e => {
+            if (e.target.closest('button')) return;
+            try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+            ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (ptrs.size === 1) {
+              const now = Date.now();
+              if (now - lastTap < 280) { reset(); lastTap = 0; } else { lastTap = now; }
+            }
+            if (ptrs.size === 2) {
+              const [a, b] = Array.from(ptrs.values());
+              lastPinch = { dist: Math.max(10, dist(a, b)), mid: mid(a, b) };
+            }
+          });
+          stage.addEventListener('pointermove', e => {
+            if (!ptrs.has(e.pointerId)) return;
+            const prev = ptrs.get(e.pointerId);
+            const next = { x: e.clientX, y: e.clientY };
+            ptrs.set(e.pointerId, next);
+            if (ptrs.size === 1) {
+              cam.x += next.x - prev.x;
+              cam.y += next.y - prev.y;
+              apply();
+            } else if (ptrs.size >= 2) {
+              const [a, b] = Array.from(ptrs.values());
+              const d = Math.max(10, dist(a, b)), m = mid(a, b);
+              if (lastPinch) {
+                cam.scale = Math.max(0.5, Math.min(8, cam.scale * (d / lastPinch.dist)));
+                cam.x += m.x - lastPinch.mid.x;
+                cam.y += m.y - lastPinch.mid.y;
+              }
+              lastPinch = { dist: d, mid: m };
+              apply();
+            }
+          });
+          const rel = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) lastPinch = null; };
+          stage.addEventListener('pointerup', rel);
+          stage.addEventListener('pointercancel', rel);
+          stage.addEventListener('wheel', e => {
+            e.preventDefault();
+            zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15);
+          }, { passive: false });
+          return { reset, zoomBy, apply };
+        }
+        const inlinePhotoZoom = createPhotoZoom('photo-inline-stage', 'photo-thumb', 'photo-inline-zoom-label');
+        const fullPhotoZoom = createPhotoZoom('photo-full-stage', 'photo-full', 'photo-full-zoom-label');
+        document.querySelectorAll('[data-pzoom]').forEach(btn => btn.addEventListener('click', () => {
+          const a = btn.dataset.pzoom;
+          if (a === 'in') inlinePhotoZoom.zoomBy(1.25);
+          else if (a === 'out') inlinePhotoZoom.zoomBy(1 / 1.25);
+          else inlinePhotoZoom.reset();
+        }));
+        document.querySelectorAll('[data-pfzoom]').forEach(btn => btn.addEventListener('click', () => {
+          const a = btn.dataset.pfzoom;
+          if (a === 'in') fullPhotoZoom.zoomBy(1.25);
+          else if (a === 'out') fullPhotoZoom.zoomBy(1 / 1.25);
+          else fullPhotoZoom.reset();
+        }));
+        document.getElementById('view-photo-btn')?.addEventListener('click', () => fullPhotoZoom.reset());
+
+        // 2D CAD drawing viewport (#section-preview): pinch-to-zoom, 1-finger pan on empty space, wheel zoom, double-tap reset
+        const cam2d = { scale: 1, x: 0, y: 0 };
+        function apply2dCam() {
+          const wrap = document.getElementById('section-preview');
+          if (!wrap) return;
+          const svg = wrap.querySelector('svg');
+          if (svg) svg.style.transform = (cam2d.scale === 1 && cam2d.x === 0 && cam2d.y === 0)
+            ? ''
+            : ('translate(' + cam2d.x.toFixed(1) + 'px,' + cam2d.y.toFixed(1) + 'px) scale(' + cam2d.scale.toFixed(3) + ')');
+          let chip = wrap.querySelector('.zoom-reset-chip');
+          const dirty = Math.abs(cam2d.scale - 1) > 0.02 || Math.abs(cam2d.x) > 2 || Math.abs(cam2d.y) > 2;
+          if (dirty) {
+            if (!chip) {
+              chip = document.createElement('button');
+              chip.type = 'button';
+              chip.className = 'zoom-reset-chip';
+              chip.title = 'Сбросить масштаб 2D';
+              chip.addEventListener('click', ev => {
+                ev.stopPropagation();
+                cam2d.scale = 1; cam2d.x = 0; cam2d.y = 0;
+                apply2dCam();
+              });
+              wrap.appendChild(chip);
+            }
+            chip.textContent = Math.round(cam2d.scale * 100) + '% ⟲';
+          } else if (chip) {
+            chip.remove();
+          }
+        }
+        (function bind2dViewportZoom() {
+          const wrap = document.getElementById('section-preview');
+          if (!wrap) return;
+          const ptrs = new Map();
+          let lastPinch = null, lastTap = 0, panning = false;
+          const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+          const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+          const zoomAt = (factor, cx, cy) => {
+            const rect = wrap.getBoundingClientRect();
+            const px = cx - rect.left, py = cy - rect.top;
+            const prevScale = cam2d.scale;
+            const nextScale = Math.max(0.5, Math.min(10, prevScale * factor));
+            const ratio = nextScale / prevScale;
+            cam2d.x = px - (px - cam2d.x) * ratio;
+            cam2d.y = py - (py - cam2d.y) * ratio;
+            cam2d.scale = nextScale;
+            if (Math.abs(cam2d.scale - 1) < 0.03 && Math.hypot(cam2d.x, cam2d.y) < 12) {
+              cam2d.scale = 1; cam2d.x = 0; cam2d.y = 0;
+            }
+            apply2dCam();
+          };
+          wrap.addEventListener('pointerdown', e => {
+            if (e.target.closest('button, input, select, [data-cad-dim]')) return;
+            ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (ptrs.size >= 2) {
+              panning = false;
+              const [a, b] = Array.from(ptrs.values());
+              lastPinch = { dist: Math.max(10, dist(a, b)), mid: mid(a, b) };
+              try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
+              e.preventDefault();
+              return;
+            }
+            if (sketchEditor.tool !== 'select') return;
+            if (e.target.closest('[data-drag-face], [data-node]')) return;
+            const now = Date.now();
+            if (now - lastTap < 280) {
+              cam2d.scale = 1; cam2d.x = 0; cam2d.y = 0;
+              lastTap = 0;
+              apply2dCam();
+              return;
+            }
+            lastTap = now;
+            panning = true;
+            try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
+          });
+          wrap.addEventListener('pointermove', e => {
+            if (!ptrs.has(e.pointerId)) return;
+            const prev = ptrs.get(e.pointerId);
+            const next = { x: e.clientX, y: e.clientY };
+            ptrs.set(e.pointerId, next);
+            if (ptrs.size >= 2) {
+              const [a, b] = Array.from(ptrs.values());
+              const d = Math.max(10, dist(a, b)), m = mid(a, b);
+              if (lastPinch) {
+                const factor = d / lastPinch.dist;
+                const rect = wrap.getBoundingClientRect();
+                const px = m.x - rect.left, py = m.y - rect.top;
+                const nextScale = Math.max(0.5, Math.min(10, cam2d.scale * factor));
+                const ratio = nextScale / cam2d.scale;
+                cam2d.x = px - (px - cam2d.x) * ratio + (m.x - lastPinch.mid.x);
+                cam2d.y = py - (py - cam2d.y) * ratio + (m.y - lastPinch.mid.y);
+                cam2d.scale = nextScale;
+              }
+              lastPinch = { dist: d, mid: m };
+              apply2dCam();
+              e.preventDefault();
+              return;
+            }
+            if (panning && ptrs.size === 1) {
+              cam2d.x += next.x - prev.x;
+              cam2d.y += next.y - prev.y;
+              apply2dCam();
+              e.preventDefault();
+            }
+          });
+          const rel = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) lastPinch = null; if (ptrs.size === 0) panning = false; };
+          wrap.addEventListener('pointerup', rel);
+          wrap.addEventListener('pointercancel', rel);
+          wrap.addEventListener('wheel', e => {
+            if (state.cadMode !== '2d') return;
+            e.preventDefault();
+            zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
+          }, { passive: false });
+          // Re-apply zoom transform whenever renderSketchEditor replaces innerHTML
+          if (typeof MutationObserver !== 'undefined') {
+            new MutationObserver(() => {
+              const svg = wrap.querySelector('svg');
+              if (svg && !svg.style.transform && (cam2d.scale !== 1 || cam2d.x !== 0 || cam2d.y !== 0)) apply2dCam();
+            }).observe(wrap, { childList: true });
+          }
+        })();
 
         document.getElementById('simulation-back')?.addEventListener('click',()=>{state.activeTab='bending';state.cadMode='2d';renderAll();});
         document.getElementById('simulation-3d')?.addEventListener('click',()=>{state.activeTab='bending';state.cadMode='3d';renderAll();});
@@ -7063,6 +7364,10 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           state.machine.v = rec.v;
           state.machine.preset = 'straight';
           state.machine.length = rec.length;
+          state.machine.dieAngle = rec.dieAngle;
+          state.machine.dieWidth = rec.dieWidth;
+          state.machine.punchAngle = rec.punchAngle;
+          state.machine.punchWidth = rec.punchWidth;
           state.machine.punchHeight = rec.punchHeight;
           state.machine.punchRadius = rec.punchRadius;
           state.machineFlipsManual = {};
@@ -7830,16 +8135,26 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           } catch (e) {}
         });
 
-        // Projects modal
+        // Save modal (💾) & Projects list modal (☰ → Проекты)
+        function closeMainMenu(){const mm=document.getElementById('main-menu');if(mm)mm.open=false;}
         document.getElementById('open-projects-btn').addEventListener('click', function () {
-          document.getElementById('project-name-input').value = state.projectName === 'Новый проект' ? '' : state.projectName;
+          closeMainMenu();
+          projectsExpanded = false;
           renderProjectsModal();
           document.getElementById('projects-modal').hidden = false;
         });
         document.getElementById('save-project-btn').addEventListener('click', function () {
-          document.getElementById('project-name-input').value = state.projectName === 'Новый проект' ? '' : state.projectName;
-          renderProjectsModal();
-          document.getElementById('projects-modal').hidden = false;
+          closeMainMenu();
+          const inp=document.getElementById('project-name-input');
+          inp.value = state.projectName === 'Новый проект' ? '' : state.projectName;
+          document.getElementById('save-modal').hidden = false;
+          setTimeout(()=>{try{inp.focus();}catch(_){}},40);
+        });
+        document.getElementById('close-save-btn').addEventListener('click', function () {
+          document.getElementById('save-modal').hidden = true;
+        });
+        document.getElementById('cancel-save-btn').addEventListener('click', function () {
+          document.getElementById('save-modal').hidden = true;
         });
         document.getElementById('close-projects-btn').addEventListener('click', function () {
           document.getElementById('projects-modal').hidden = true;
@@ -7847,12 +8162,19 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         function saveCurrentFromDialog(copy){
           const name=document.getElementById('project-name-input').value.trim();
           if(!saveCurrentProject(name,copy))return;
-          renderProjectsModal();renderAll();document.getElementById('projects-modal').hidden=true;
+          renderProjectsModal();renderAll();
+          document.getElementById('save-modal').hidden=true;
+          document.getElementById('projects-modal').hidden=true;
           showToast('Проект «'+state.projectName+'» сохранён');
         }
         document.getElementById('confirm-save-project-btn').addEventListener('click',()=>saveCurrentFromDialog(false));
-        document.getElementById('save-as-project-btn').addEventListener('click',()=>saveCurrentFromDialog(true));
+        document.getElementById('save-as-project-btn')?.addEventListener('click',()=>saveCurrentFromDialog(true));
         document.getElementById('projects-list').addEventListener('click', async function (e) {
+          if (e.target.closest('[data-projtoggle]')) {
+            projectsExpanded = !projectsExpanded;
+            renderProjectsModal();
+            return;
+          }
           const lb = e.target.closest('[data-loadproj]');
           if (lb) {
             if(!canLeaveProject())return;
@@ -7976,9 +8298,13 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
     if(forms) forms.open = false;
     var th = getCurTheme();
     var targetSrc = 'sketch3d.html?theme=' + encodeURIComponent(th);
-    if(!fr.dataset.loaded){
-      fr.setAttribute('src', targetSrc);
-      fr.dataset.loaded = '1';
+    if(fr.getAttribute('src') !== targetSrc){
+      if(!fr.dataset.loaded){
+        fr.setAttribute('src', targetSrc);
+        fr.dataset.loaded = '1';
+      } else {
+        try{ fr.contentWindow.postMessage({ type: 'theme', value: th }, '*'); }catch(_){}
+      }
     } else {
       try{ fr.contentWindow.postMessage({ type: 'theme', value: th }, '*'); }catch(_){}
     }
@@ -7986,6 +8312,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
   }
   window.openRazrabotka3D = openDev3D;
   if(back) back.addEventListener('click', function(){ if(ov) ov.hidden = true; });
+  // Intercept clicking «Разработка 3D» (CUSTOM) inside #profiles-grid in «Формы ▾»
   document.addEventListener('click', function(e){
     var pBtn = e.target.closest && e.target.closest('#profiles-grid [data-profile="CUSTOM"], #profiles-grid button');
     if(!pBtn) return;
@@ -7996,6 +8323,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
       openDev3D();
     }
   }, true);
+  // Sync theme live whenever theme attribute changes on <html>
   var mo = new MutationObserver(function(){
     if(fr && fr.dataset.loaded){
       try{ fr.contentWindow.postMessage({ type: 'theme', value: getCurTheme() }, '*'); }catch(_){}

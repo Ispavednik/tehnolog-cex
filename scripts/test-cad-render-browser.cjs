@@ -46,14 +46,17 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(result,{triggered:true,nested:false});
   await page.waitForFunction(()=>Number(document.querySelector('#section-preview [data-cad-dim="length"]').value.replace(',','.'))===19);
   await page.evaluate(()=>{delete document.getElementById('section-preview').innerHTML;document.getElementById('open-simulation').click()});
-  await page.waitForFunction(()=>!document.getElementById('view-sim-wrap').hidden&&!document.getElementById('machine-next').disabled);
-  await page.locator('#machine-next').click();
+  await page.waitForFunction(()=>!document.getElementById('view-simulation').hidden&&document.getElementById('machine-stage').options.length>1);
+  await page.evaluate(()=>{const s=document.getElementById('machine-stage');window.testOption=s.options[0];s.focus();});
+  await page.locator('#machine-stage').selectOption('1');
+  await page.waitForFunction(()=>document.getElementById('machine-stage').value==='1');
   for(let i=0;i<5;i++){
    await page.evaluate(i=>{const e=document.getElementById('machine-progress');e.value=20*i;e.dispatchEvent(new Event('input',{bubbles:true}));},i);
-   assert.equal(await page.locator('#machine-progress-label').innerText(),String(20*i)+'%');
+   assert(await page.evaluate(()=>document.getElementById('machine-stage').options[0]===window.testOption));
   }
-  await page.evaluate(()=>document.querySelector('[data-cadmode="2d"]').click());
-  await page.waitForFunction(()=>!document.getElementById('view-bending').hidden&&!document.getElementById('section-preview').hidden);
+  assert.equal(await page.locator('#machine-stage').inputValue(),'1');
+  await page.evaluate(()=>document.getElementById('simulation-back').click());
+  await page.waitForFunction(()=>!document.getElementById('view-bending').hidden);
   assert.equal(Number((await page.locator('#section-preview [data-cad-dim="length"]').first().inputValue()).replace(',','.')),19);
   // Create, switch and copy projects without overwriting the first one.
   await page.locator('#save-project-btn').click();

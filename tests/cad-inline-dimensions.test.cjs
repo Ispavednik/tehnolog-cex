@@ -32,7 +32,7 @@ assert.equal(fp.angles[0],90);
 assert.equal(fp.geom.straightPaths[1].length,60);
 assert(!a.cadMoveVertex(a.cadNominalVertices(fp),1,{x:0,y:0}));
 assert(!a.renderFlatSvg(fp).includes('min-width:460px'));
-assert(html.includes('.cad-primary{order:1}.sheet-card{order:2}.flat-card{order:3}'));
+assert(html.includes('.cad-primary{order:1}.flat-card{order:2}.shape-card{order:3}.sheet-card{order:4}'));
 assert.equal((html.match(/id="prev-step"/g)||[]).length,1);
 assert(html.includes('data-cad-dim="'));
 // A change emitted during native removal must not enter the active renderer.
