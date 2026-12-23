@@ -1,0 +1,2912 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>Слесарь PRO — Эскиз и 3D (v3)</title>
+<style>
+  :root{
+    --bg:#0b1220;--bg-card:#111b2e;--bg-elev:#18253d;--border:#263754;
+    --text:#e6edf7;--muted:#8fa3c0;--cyan:#06b6d4;--cyan-hi:#67e8f9;
+    --amber:#f59e0b;--red:#f87171;--green:#34d399;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  .app{display:flex;flex-direction:column;height:100vh;height:100dvh;width:100vw}
+
+  .top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:var(--bg-card);border-bottom:1px solid var(--border);flex:none}
+  .brand{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;white-space:nowrap}
+  .brand-dot{width:8px;height:8px;border-radius:50%;background:var(--cyan)}
+  .mode-tabs{display:flex;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:2px;gap:2px}
+  .mode-tab{border:0;background:transparent;color:var(--muted);padding:6px 12px;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .mode-tab.active{background:rgba(6,182,212,.22);color:var(--cyan-hi)}
+  .top-actions{display:flex;gap:5px}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:34px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .btn:active{transform:scale(.97)}
+  .btn.active,.btn-cyan{background:rgba(6,182,212,.2);border-color:var(--cyan);color:var(--cyan-hi)}
+  .btn-amber{background:rgba(245,158,11,.18);border-color:var(--amber);color:#fcd34d}
+  .btn-red{background:rgba(248,113,113,.15);border-color:rgba(248,113,113,.5);color:#fca5a5}
+  .btn-green{background:rgba(52,211,153,.16);border-color:var(--green);color:#6ee7b7}
+  .btn-icon{min-width:34px;padding:0;font-size:16px}
+  .btn:disabled{opacity:.4;pointer-events:none}
+
+  .tb-wrap{background:var(--bg-card);border-bottom:1px solid var(--border);flex:none}
+  .tb-wrap[hidden]{display:none!important}
+  .toolbar{display:flex;flex-wrap:wrap;gap:3px;padding:4px 6px;align-items:center;justify-content:flex-start}
+  .toolbar[hidden]{display:none!important}
+  .tbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;height:36px;padding:2px 5px;border:1px solid transparent;border-radius:8px;background:var(--bg-elev);color:var(--text);cursor:pointer;flex:none}
+  .tbtn span.ico{font-size:13.5px;line-height:1.05}
+  .tbtn span.lbl{font-size:8.5px;color:var(--muted);margin-top:1px;white-space:nowrap}
+  .tb-toggle-row{display:flex;align-items:center;justify-content:space-between;padding:2px 8px;background:rgba(15,23,42,.55);border-top:1px solid rgba(148,163,184,.12)}
+  .tb-toggle-btn{background:none;border:0;color:var(--muted);font-size:10.5px;font-weight:600;padding:2px 4px;cursor:pointer;display:flex;align-items:center;gap:4px}
+  .tb-toggle-btn:hover{color:var(--cyan-hi)}
+  .tbtn.active{background:rgba(6,182,212,.24);border-color:var(--cyan);color:var(--cyan-hi)}
+  .tbtn.active span.lbl{color:var(--cyan-hi)}
+  .tbtn.bend-on{background:rgba(248,113,113,.2);border-color:var(--red);color:#fca5a5}
+  .tbtn.bend-on span.lbl{color:#fca5a5}
+  .sep{width:1px;background:var(--border);margin:4px 2px;flex:none}
+
+  .stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--bg)}
+  #canvas2d,#canvas3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #canvas2d[hidden],#canvas3d[hidden]{display:none!important}
+
+  .hud-tl{position:absolute;left:8px;top:8px;z-index:5;display:flex;gap:5px;flex-wrap:wrap;pointer-events:none}
+  .hud-tl > *{pointer-events:auto}
+  .pill{font-size:11px;font-family:var(--mono);padding:4px 9px;border-radius:999px;background:rgba(15,23,42,.88);border:1px solid var(--border);color:var(--muted)}
+  .pill strong{color:var(--cyan-hi)}
+  .hud-tr{position:absolute;right:8px;top:8px;z-index:5;display:flex;gap:5px}
+
+  .layers-panel{position:absolute;right:8px;top:48px;z-index:12;width:min(280px,calc(100vw - 16px));max-height:56vh;display:flex;flex-direction:column;background:rgba(17,27,46,.97);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.55);overflow:hidden}
+  .layers-panel[hidden]{display:none}
+  .layers-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--border);font-size:12.5px;font-weight:700}
+  .layers-list{overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:4px}
+  .layer-row{display:flex;align-items:center;gap:6px;padding:6px 7px;border:1px solid var(--border);border-radius:8px;background:var(--bg);cursor:pointer;font-size:12px}
+  .layer-row.sel{border-color:var(--cyan);background:rgba(6,182,212,.14)}
+  .layer-row.hidden-item{opacity:.48}
+  .layer-ico{width:22px;text-align:center;font-size:14px;flex:none}
+  .layer-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+  .layer-op{min-width:26px;height:24px;padding:0 5px;border:1px solid var(--border);border-radius:6px;background:var(--bg-elev);color:var(--text);font-size:11px;font-weight:700;cursor:pointer}
+  .layer-op.add{color:var(--cyan-hi);border-color:rgba(6,182,212,.5)}
+  .layer-op.sub{color:#fca5a5;border-color:rgba(248,113,113,.5)}
+
+  .bottom{flex:none;background:var(--bg-card);border-top:1px solid var(--border);padding:7px 8px calc(7px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px}
+  .bottom[hidden]{display:none!important}
+  .row{display:flex;align-items:center;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .row::-webkit-scrollbar{display:none}
+  .field-inline{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:3px 6px;font-size:11.5px;color:var(--muted);flex:none}
+  .field-inline input{width:52px;background:transparent;border:0;color:var(--text);font-family:var(--mono);font-size:12.5px;font-weight:700;text-align:right;outline:none;padding:2px 0;user-select:text;-webkit-user-select:text}
+  .field-inline input.narrow{width:38px}
+  .fold-bar{display:flex;align-items:center;gap:8px}
+  .fold-bar input[type="range"]{flex:1;min-width:0;accent-color:var(--cyan);height:28px}
+  .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:30;padding:7px 14px;border-radius:999px;background:rgba(15,23,42,.95);border:1px solid var(--cyan);color:var(--cyan-hi);font-size:12.5px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .18s}
+  .toast.show{opacity:1}
+  .hint-line{font-size:11.5px;color:var(--muted);white-space:nowrap}
+
+  .preset-menu{position:fixed;left:8px;top:98px;z-index:25;width:min(260px,calc(100vw - 16px));background:rgba(17,27,46,.98);border:1px solid var(--border);border-radius:12px;padding:6px;box-shadow:0 14px 36px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:4px;max-height:68vh;overflow-y:auto}
+  .preset-menu[hidden]{display:none!important}
+  .preset-grp{font-size:10.5px;color:var(--muted);padding:4px 8px 2px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+  .preset-item{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:1px solid transparent;border-radius:8px;background:var(--bg-elev);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;text-align:left}
+  .preset-item:hover,.preset-item:active{border-color:var(--cyan);background:rgba(6,182,212,.18);color:var(--cyan-hi)}
+  .preset-item span.sub{margin-left:auto;font-size:10.5px;color:var(--muted);font-weight:500}
+  .r-slider{width:110px;accent-color:var(--amber);height:26px}
+  .tp-panel{position:absolute;left:8px;top:48px;z-index:13;width:min(310px,calc(100vw - 16px));max-height:58vh;display:flex;flex-direction:column;background:rgba(17,27,46,.97);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.55);overflow:hidden}
+  .tp-panel[hidden]{display:none!important}
+  .tp-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--border);font-size:12.5px;font-weight:700}
+  .tp-list{overflow-y:auto;padding:7px;display:flex;flex-direction:column;gap:5px;font-size:11.5px}
+  .tp-item{padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:rgba(11,18,32,.72);line-height:1.35}
+  .tp-item b{color:#67e8f9}
+  .tp-item .tp-dim{color:#fde68a;font-family:var(--mono);font-size:11px}
+  .row-3d-sub{display:flex;align-items:center;gap:5px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .row-3d-sub::-webkit-scrollbar{display:none}
+  .field-inline.hi{color:#fde68a;font-weight:700}
+  .field-inline.hi input{border-color:rgba(245,158,11,.7)}
+
+.assy-dpad{position:absolute;right:10px;bottom:10px;z-index:12;display:flex;flex-direction:column;gap:4px;align-items:center;background:rgba(15,23,42,.82);backdrop-filter:blur(6px);border:1px solid rgba(103,232,249,.28);border-radius:12px;padding:6px;user-select:none;-webkit-user-select:none;touch-action:none}
+.assy-dpad[hidden]{display:none!important}
+.assy-dpad-row{display:flex;gap:4px;align-items:center}
+.dpad-btn{min-width:34px;min-height:30px;padding:0 6px;border-radius:8px;border:1px solid rgba(148,163,184,.32);background:rgba(30,41,59,.92);color:#e2e8f0;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:none}
+.dpad-btn:active{background:rgba(6,182,212,.38);border-color:#67e8f9;color:#fff}
+.dpad-btn.ybtn{font-size:10.5px;min-width:38px;color:#fde68a;border-color:rgba(251,191,36,.35)}
+.dpad-btn.rbtn{font-size:10px;min-width:40px;color:#67e8f9;border-color:rgba(56,189,248,.35)}
+.dpad-tabs{display:flex;gap:3px;width:100%}
+.dpad-tab{flex:1;min-height:22px;padding:0 5px;border-radius:6px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.8);color:#94a3b8;font-size:10px;font-weight:700;cursor:pointer}
+.dpad-tab.active{background:rgba(6,182,212,.28);border-color:#67e8f9;color:#e0f2fe}
+.dpad-readout{font-size:9.5px;font-family:var(--mono);color:#cbd5e1;text-align:center;padding:1px 2px;letter-spacing:.01em}
+.dpad-grid[hidden]{display:none!important}
+.dpad-head{display:flex;align-items:center;justify-content:space-between;width:100%;gap:4px;cursor:grab;padding-bottom:2px;touch-action:none}
+.dpad-head:active{cursor:grabbing}
+.dpad-grip{font-size:12px;line-height:1;color:#94a3b8;letter-spacing:1px;padding:1px 3px;user-select:none}
+.dpad-min{background:none;border:0;color:#94a3b8;font-size:12px;font-weight:700;padding:0 3px;cursor:pointer;line-height:1}
+.dpad-min:hover{color:#67e8f9}
+.assy-dpad.collapsed{padding:0;width:36px;height:36px;border-radius:10px;justify-content:center;align-items:center;cursor:grab}
+.assy-dpad.collapsed .dpad-body,.assy-dpad.collapsed .dpad-min{display:none!important}
+.assy-dpad.collapsed .dpad-head{padding:0;justify-content:center;width:100%;height:100%}
+.assy-dpad.collapsed .dpad-grip{font-size:16px;color:#67e8f9;letter-spacing:0}
+.dpad-body{display:flex;flex-direction:column;gap:4px;align-items:center;width:100%}
+
+html[data-theme="light"]{
+  --bg:#f1f5f9;--bg-card:#ffffff;--bg-elev:#e2e8f0;--border:rgba(15,23,42,.15);
+  --text:#0f172a;--muted:#475569;--cyan:#0284c7;--cyan-hi:#0369a1;--amber:#d97706;--red:#dc2626;--green:#059669;
+}
+html[data-theme="light"] .toolbar,html[data-theme="light"] .tb-wrap,html[data-theme="light"] .bottom,html[data-theme="light"] .topbar{background:#ffffff;color:#0f172a}
+html[data-theme="light"] .tb-toggle-row{background:#f1f5f9}
+html[data-theme="light"] .pill,html[data-theme="light"] .assy-dpad,html[data-theme="light"] .layers-panel,html[data-theme="light"] .tp-panel{background:rgba(255,255,255,.94);color:#0f172a;border-color:rgba(15,23,42,.16)}
+html[data-theme="light"] .dpad-btn{background:#e2e8f0;color:#0f172a;border-color:rgba(15,23,42,.2)}
+html[data-theme="light"] .dpad-tab{background:#f1f5f9;color:#475569}
+html[data-theme="light"] .dpad-tab.active{background:rgba(2,132,199,.16);color:#0369a1;border-color:#0284c7}
+html[data-theme="light"] .dpad-readout{color:#334155}
+html[data-theme="light"] .layer-row,html[data-theme="light"] .tp-item{background:#f8fafc;color:#0f172a}
+html[data-theme="light"] .field-inline input{background:#ffffff;color:#0f172a;border-color:rgba(15,23,42,.22)}
+
+html[data-theme="graphite"]{
+  --bg:#15171b;--bg-card:#1e2127;--bg-elev:#272b33;--border:rgba(255,255,255,.12);
+  --text:#f3f4f6;--muted:#9ca3af;--cyan:#f59e0b;--cyan-hi:#fbbf24;--amber:#f59e0b;--red:#f87171;--green:#34d399;
+}
+html[data-theme="graphite"] .dpad-tab.active{background:rgba(245,158,11,.2);color:#fbbf24;border-color:#f59e0b}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="brand-dot"></span>Разработка 3D</div>
+    <div class="mode-tabs">
+      <button type="button" class="mode-tab active" data-mode="2d">2D Эскиз</button>
+      <button type="button" class="mode-tab" data-mode="3d">3D Модель</button>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn btn-icon" id="undo-btn" title="Назад">↶</button>
+      <button type="button" class="btn btn-icon" id="redo-btn" title="Вперёд">↷</button>
+    </div>
+  </header>
+
+  <div class="tb-wrap" id="toolbar-wrap">
+    <div class="toolbar" id="toolbar-2d">
+      <button type="button" class="tbtn active" data-tool="select"><span class="ico">↖</span><span class="lbl">Курсор</span></button>
+      <button type="button" class="tbtn" data-tool="rect"><span class="ico">▭</span><span class="lbl">Прямоуг.</span></button>
+      <button type="button" class="tbtn" data-tool="circle"><span class="ico">◯</span><span class="lbl">Круг</span></button>
+      <button type="button" class="tbtn" data-tool="hole"><span class="ico">⊖</span><span class="lbl">Отверст.</span></button>
+      <button type="button" class="tbtn" data-tool="slot"><span class="ico">⬭</span><span class="lbl">Паз</span></button>
+      <button type="button" class="tbtn" data-tool="poly"><span class="ico">╱</span><span class="lbl">Ломаная</span></button>
+      <button type="button" class="tbtn" data-tool="fillet"><span class="ico">╭</span><span class="lbl">Скругл. R</span></button>
+      <button type="button" class="tbtn" data-tool="bend"><span class="ico">⌵</span><span class="lbl">Гиб</span></button>
+      <button type="button" class="tbtn" id="btn-snap"><span class="ico">⊞</span><span class="lbl" id="snap-lbl">Шаг 5</span></button>
+      <button type="button" class="tbtn" id="btn-clear"><span class="ico">🗑</span><span class="lbl">Очистить</span></button>
+    </div>
+    <div class="tb-toggle-row">
+      <button type="button" class="tb-toggle-btn" id="tb-collapse-btn">▲ Свернуть инструменты</button>
+    </div>
+  </div>
+
+  <main class="stage" id="stage">
+    <canvas id="canvas2d"></canvas>
+    <canvas id="canvas3d" hidden></canvas>
+
+    <div class="hud-tl">
+      <div class="pill" id="hud-info">Курсор</div>
+      <button type="button" class="btn" id="reset-view-btn" style="min-height:26px;padding:0 8px;font-size:11px;border-radius:999px">100% ⟲</button>
+    </div>
+
+    <div class="hud-tr">
+      <button type="button" class="btn" id="tp-toggle-btn" style="min-height:30px;padding:0 9px;font-size:12px">Техпроцесс</button>
+      <button type="button" class="btn" id="layers-toggle-btn" style="min-height:30px;padding:0 9px;font-size:12px">Слои (0)</button>
+    </div>
+
+        <aside class="tp-panel" id="tp-panel" hidden>
+      <div class="tp-head">
+        <span>Техпроцесс (по деталям)</span>
+        <button type="button" class="btn btn-icon" id="tp-close-btn" style="min-height:26px;min-width:26px;font-size:12px">✕</button>
+      </div>
+      <div class="tp-list" id="tp-list"></div>
+    </aside>
+    <aside class="layers-panel" id="layers-panel" hidden>
+      <div class="layers-head">
+        <span>Слои детали</span>
+        <button type="button" class="btn btn-icon" id="layers-close-btn" style="min-height:26px;min-width:26px;font-size:12px">✕</button>
+      </div>
+      <div class="layers-list" id="layers-list"></div>
+    </aside>
+    <div class="assy-dpad" id="assy-dpad" hidden>
+      <div class="dpad-head" id="dpad-head" title="Перетащи джойстик · тап — свернуть/развернуть">
+        <span class="dpad-grip" id="dpad-grip">⠿</span>
+        <button type="button" class="dpad-min" id="dpad-min-btn" title="Свернуть в квадратик">−</button>
+      </div>
+      <div class="dpad-body">
+      <div class="dpad-tabs">
+        <button type="button" class="dpad-tab active" data-dmode="move">↕ Сдвиг</button>
+        <button type="button" class="dpad-tab" data-dmode="rot">↻ Поворот</button>
+      </div>
+      <div class="dpad-grid" id="dpad-move-grid">
+        <div class="assy-dpad-row" style="margin-bottom:3px">
+          <button type="button" class="dpad-btn ybtn" data-nudge="0,-1,0" title="Вглубь (Y−)">Y−</button>
+          <button type="button" class="dpad-btn" data-nudge="0,0,1" title="Вверх (Z+)">▲</button>
+          <button type="button" class="dpad-btn ybtn" data-nudge="0,1,0" title="На себя / выдвинуть (Y+)">Y+</button>
+        </div>
+        <div class="assy-dpad-row">
+          <button type="button" class="dpad-btn" data-nudge="-1,0,0" title="Влево (X−)">◀</button>
+          <button type="button" class="dpad-btn" data-nudge="0,0,-1" title="Вниз (Z−)">▼</button>
+          <button type="button" class="dpad-btn" data-nudge="1,0,0" title="Вправо (X+)">▶</button>
+        </div>
+      </div>
+      <div class="dpad-grid" id="dpad-rot-grid" hidden>
+        <div class="assy-dpad-row" style="margin-bottom:3px">
+          <button type="button" class="dpad-btn rbtn" data-rot="-1,0,0" title="RX−">RX−</button>
+          <button type="button" class="dpad-btn rbtn" data-rot="0,-1,0" title="RY−">RY−</button>
+          <button type="button" class="dpad-btn rbtn" data-rot="0,0,-1" title="RZ−">RZ−</button>
+        </div>
+        <div class="assy-dpad-row">
+          <button type="button" class="dpad-btn rbtn" data-rot="1,0,0" title="RX+">RX+</button>
+          <button type="button" class="dpad-btn rbtn" data-rot="0,1,0" title="RY+">RY+</button>
+          <button type="button" class="dpad-btn rbtn" data-rot="0,0,1" title="RZ+">RZ+</button>
+        </div>
+      </div>
+      <div class="dpad-readout" id="dpad-readout">X0 Y0 Z0</div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="bottom" id="bottom-2d">
+    <div class="row" id="inspector-row"></div>
+  </footer>
+
+  <footer class="bottom" id="bottom-3d" hidden>
+    <div id="b3d-bend-wrap">
+      <div class="fold-bar">
+        <button type="button" class="btn btn-cyan btn-icon" id="fold-play-btn">▶</button>
+        <span style="font-family:var(--mono);font-size:12px;min-width:36px;text-align:center" id="fold-pct">100%</span>
+        <input type="range" id="fold-slider" min="0" max="100" value="100" />
+        <label class="field-inline">t <input type="number" id="sheet-t" class="narrow" value="2" min="0.5" max="20" step="0.5" />мм</label>
+        <button type="button" class="btn btn-amber" id="btn-to-assy" style="min-height:28px;font-size:11px;padding:0 8px">3D Сборка</button>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-top:4px">
+        <span class="hint-line">1 палец — вращать · 2 — зум · 2× тап — сброс</span>
+        <button type="button" class="btn" id="btn-3d-explode" style="min-height:26px;font-size:11px">Развернуть 0%</button>
+      </div>
+    </div>
+    <div id="b3d-assy-wrap" hidden>
+      <div class="row-3d-sub" id="assy-props-row"></div>
+      <div class="row-3d-sub" id="assy-xform-row" style="margin-top:4px"></div>
+    </div>
+  </footer>
+</div>
+
+  <button type="button" class="preset-item" data-preset="demo">★ Кронштейн □+○ <span class="sub">1 гиб</span></button>
+  <button type="button" class="preset-item" data-preset="chair">🪑 Стул (1 лист) <span class="sub">4 гиба</span></button>
+  <button type="button" class="preset-item" data-preset="table">▭ Стол <span class="sub">4 ножки</span></button>
+  <button type="button" class="preset-item" data-preset="cabinet">🗄 Шкаф / короб <span class="sub">4 борта</span></button>
+  <button type="button" class="preset-item" data-preset="house">🏠 Крыша / дом <span class="sub">4 гиба</span></button>
+  <div class="preset-grp">Вальцовка (тела вращения)</div>
+  <button type="button" class="preset-item" data-preset="tank">🛢 Бак цилиндрический <span class="sub">обечайка</span></button>
+  <button type="button" class="preset-item" data-preset="cone">△ Конус (воронка) <span class="sub">развёртка</span></button>
+  <button type="button" class="preset-item" data-preset="ckt">🍺 ЦКТ (бак + конус) <span class="sub">3 ножки</span></button>
+  <button type="button" class="preset-item" data-preset="cross4">✚ Крест (4 трубы) <span class="sub">Ø100/50×300</span></button>
+  <button type="button" class="preset-item" data-preset="cross5">✚ Крест (5 квадратов) <span class="sub">по центрам</span></button>
+</div>
+<div class="toast" id="toast"></div>
+<div id="err-banner" hidden style="position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#7f1d1d;color:#fee2e2;padding:8px 12px;border-radius:8px;font:12px monospace;white-space:pre-wrap"></div>
+
+<script>
+
+(function(){
+  function applyTheme(t){
+    if(t === 'light' || t === 'graphite') document.documentElement.setAttribute('data-theme', t);
+    else document.documentElement.removeAttribute('data-theme');
+  }
+  try{
+    var m = (location.search || '').match(/[?&]theme=(light|graphite|default)/);
+    if(m) applyTheme(m[1]);
+  }catch(_){}
+  window.addEventListener('message', function(e){
+    if(e && e.data && e.data.type === 'theme'){
+      applyTheme(e.data.value);
+      if(typeof renderAll === 'function') renderAll();
+    }
+  });
+})();
+
+(function(){
+'use strict';
+
+window.addEventListener('error', function(ev){
+  var b = document.getElementById('err-banner');
+  if(b){ b.hidden = false; b.textContent = 'ERR: ' + (ev.message || ev.error) + ' @' + (ev.lineno || ''); }
+});
+
+var nextId = 1;
+var state = {
+  mode: '2d',
+  tool: 'select',
+  snap: 5,
+  thickness: 2,
+  foldPct: 100,
+  mergedView: false,
+  shapes: [],
+  bends: [],
+  selected: null,
+  selectedCorner: null, // {shapeId, idx}
+  revolve: null,
+  assyMode: false,
+  welded: false,
+  showFlat2D: false,
+  assyDragMode: 'move', // 'move' | 'rot'
+  assySelId: 0,
+  polyDraft: [],
+  hoverPt: null,
+  cam2d: { x: 0, y: 0, scale: 1.8 },
+  cam3d: { yaw: -0.58, pitch: 0.48, zoom: 1.0, panX: 0, panY: 0 },
+  undo: [],
+  redo: []
+};
+
+var stage = document.getElementById('stage');
+var c2d = document.getElementById('canvas2d');
+var c3d = document.getElementById('canvas3d');
+var preview = null; // {tool, a, b}
+
+var toastTimer = 0;
+function toast(msg){
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 1800);
+}
+
+
+function shapeCenter(s){
+  if(s.kind === 'circle') return { x: s.x, y: s.y };
+  if(s.kind === 'rect') return { x: s.x + s.w / 2, y: s.y + s.h / 2 };
+  var pts = s.points || [];
+  if(!pts.length) return { x: 0, y: 0 };
+  var sx = 0, sy = 0; pts.forEach(function(p){ sx += p.x; sy += p.y; });
+  return { x: sx / pts.length, y: sy / pts.length };
+}
+function pointInBase(px, py, b){
+  if(b.kind === 'circle') return Math.hypot(px - b.x, py - b.y) <= b.r + 2;
+  if(b.kind === 'rect') return px >= b.x - 2 && px <= b.x + b.w + 2 && py >= b.y - 2 && py <= b.y + b.h + 2;
+  return false;
+}
+function findParentBaseShape(s){
+  var c = shapeCenter(s);
+  var bases = state.shapes.filter(function(q){ return q.visible && q.op === 'add' && q.id !== s.id; });
+  if(!bases.length) return null;
+  // Prefer enclosing base first (smallest enclosing area)
+  var enc = bases.filter(function(b){ return pointInBase(c.x, c.y, b); });
+  if(enc.length){
+    enc.sort(function(a,b){
+      var aa = a.kind==='circle' ? Math.PI*a.r*a.r : (a.w||1)*(a.h||1);
+      var ab = b.kind==='circle' ? Math.PI*b.r*b.r : (b.w||1)*(b.h||1);
+      return aa - ab;
+    });
+    return enc[0];
+  }
+  // Otherwise nearest base center
+  bases.sort(function(a,b){
+    var ca = shapeCenter(a), cb = shapeCenter(b);
+    return Math.hypot(ca.x-c.x, ca.y-c.y) - Math.hypot(cb.x-c.x, cb.y-c.y);
+  });
+  return bases[0];
+}
+function weldGroupFromShape(s){
+  if(!s) return [];
+  var gid = nextGroupId++;
+  function boxesTouch(a, b){
+    var ba = shapeBounds(a), bb = shapeBounds(b), tol = 3;
+    return !(ba.x1 + tol < bb.x0 || bb.x1 + tol < ba.x0 || ba.y1 + tol < bb.y0 || bb.y1 + tol < ba.y0);
+  }
+  var queue = [s], visited = {}; visited[s.id] = 1;
+  var members = [s];
+  while(queue.length){
+    var cur = queue.shift();
+    state.shapes.forEach(function(q){
+      if(!q.visible || visited[q.id]) return;
+      if(boxesTouch(cur, q) || (cur.groupId && q.groupId === cur.groupId)){
+        visited[q.id] = 1; queue.push(q); members.push(q);
+      }
+    });
+  }
+  members.forEach(function(m){ m.groupId = gid; });
+  return members;
+}
+function shiftGroupPeers(s, dx, dy){
+  if(!s.groupId || (!dx && !dy)) return;
+  state.shapes.forEach(function(q){
+    if(q.id === s.id || q.groupId !== s.groupId) return;
+    if(q.kind === 'poly' && q.points){
+      q.points = q.points.map(function(pt){ return { x: pt.x + dx, y: pt.y + dy }; });
+    } else {
+      q.x += dx; q.y += dy;
+    }
+  });
+}
+function ownedSubs(base){
+  var subs = state.shapes.filter(function(q){ return q.visible && q.op === 'sub'; });
+  return subs.filter(function(sub){
+    if(base.groupId && sub.groupId === base.groupId) return true;
+    var c = shapeCenter(sub);
+    return pointInBase(c.x, c.y, base);
+  });
+}
+var nextGroupId = 1;
+
+function fmt(n){
+  if(!isFinite(n)) return '0';
+  return Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1);
+}
+
+function snapVal(v){
+  return state.snap > 0 ? Math.round(v / state.snap) * state.snap : Math.round(v * 2) / 2;
+}
+
+function snapshot(){
+  return JSON.stringify({ shapes: state.shapes, bends: state.bends, mergedView: state.mergedView });
+}
+
+function pushUndo(){
+  state.undo.push(snapshot());
+  if(state.undo.length > 40) state.undo.shift();
+  state.redo.length = 0;
+  updateUndoBtns();
+}
+
+function updateUndoBtns(){
+  document.getElementById('undo-btn').disabled = !state.undo.length;
+  document.getElementById('redo-btn').disabled = !state.redo.length;
+}
+
+function restoreSnap(str){
+  var d = JSON.parse(str);
+  state.shapes = d.shapes;
+  state.bends = d.bends;
+  state.mergedView = false;
+  state.selected = null;
+  renderAll();
+}
+
+function fit2D(){
+  var w = stage.clientWidth || 360, h = stage.clientHeight || 420;
+  state.cam2d = { x: 0, y: 0, scale: Math.max(0.8, Math.min(w / 260, h / 200, 2.8)) };
+}
+
+
+
+function resetCommon(){
+  state.mergedView = false;
+  state.selected = null;
+  state.selectedCorner = null;
+  state.polyDraft = [];
+  state.revolve = null;
+  state.foldPct = 100;
+  document.getElementById('fold-slider').value = 100;
+  document.getElementById('fold-pct').textContent = '100%';
+  state.undo = []; state.redo = [];
+  updateUndoBtns();
+}
+function loadTable(){
+  state.shapes = [
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Столешница 120×70', visible: true, x: -60, y: -35, w: 120, h: 70, radii: [0,0,0,0] },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Ножка левая', visible: true, x: -112, y: -33, w: 54, h: 66, radii: [8,0,0,8] },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Ножка правая', visible: true, x: 58, y: -33, w: 54, h: 66, radii: [0,8,8,0] },
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Вырез слева', visible: true, x: -118, y: -18, w: 40, h: 36, r: 8 },
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Вырез справа', visible: true, x: 78, y: -18, w: 40, h: 36, r: 8 }
+  ];
+  state.bends = [
+    { id: nextId++, name: 'Левая −90°', visible: true, x1: -60, y1: -38, x2: -60, y2: 38, angle: 90, dir: -1 },
+    { id: nextId++, name: 'Правая −90°', visible: true, x1: 60, y1: 38, x2: 60, y2: -38, angle: 90, dir: -1 }
+  ];
+  resetCommon();
+  state.cam2d = { x: 0, y: 0, scale: Math.max(0.7, Math.min((stage.clientWidth||360)/270, (stage.clientHeight||420)/180, 2.2)) };
+  state.cam3d = { yaw: -0.58, pitch: 0.42, zoom: 1.0, panX: 0, panY: 0 };
+}
+function loadCabinet(){
+  state.shapes = [
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Задняя стенка', visible: true, x: -45, y: -55, w: 90, h: 110, r: 0 },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Левая боковина', visible: true, x: -87, y: -53, w: 44, h: 106, radii: [6,0,0,6] },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Правая боковина', visible: true, x: 43, y: -53, w: 44, h: 106, radii: [0,6,6,0] },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Верхняя полка', visible: true, x: -43, y: -97, w: 86, h: 44, radii: [6,6,0,0] },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Дно шкафа', visible: true, x: -43, y: 53, w: 86, h: 44, radii: [0,0,6,6] },
+    { id: nextId++, kind: 'circle', op: 'sub', name: 'Ввод кабеля Ø18', visible: true, x: 0, y: -25, r: 9 }
+  ];
+  state.bends = [
+    { id: nextId++, name: 'Верх +90°', visible: true, x1: 48, y1: -55, x2: -48, y2: -55, angle: 90, dir: 1 },
+    { id: nextId++, name: 'Низ +90°', visible: true, x1: -48, y1: 55, x2: 48, y2: 55, angle: 90, dir: 1 },
+    { id: nextId++, name: 'Лево +90°', visible: true, x1: -45, y1: -58, x2: -45, y2: 58, angle: 90, dir: 1 },
+    { id: nextId++, name: 'Право +90°', visible: true, x1: 45, y1: 58, x2: 45, y2: -58, angle: 90, dir: 1 }
+  ];
+  resetCommon();
+  state.cam2d = { x: 0, y: 0, scale: Math.max(0.7, Math.min((stage.clientWidth||360)/250, (stage.clientHeight||420)/250, 2.1)) };
+  state.cam3d = { yaw: -0.62, pitch: 0.44, zoom: 1.0, panX: 0, panY: 0 };
+}
+function loadHouse(){
+  state.shapes = [
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Основание / пол', visible: true, x: -45, y: -40, w: 90, h: 80, r: 0 },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Левая стена', visible: true, x: -95, y: -38, w: 52, h: 76, r: 0 },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Правая стена', visible: true, x: 43, y: -38, w: 52, h: 76, r: 0 },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Скат 1', visible: true, x: -135, y: -38, w: 42, h: 76, r: 0 },
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Скат 2', visible: true, x: 93, y: -38, w: 42, h: 76, r: 0 },
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Окно', visible: true, x: -80, y: -12, w: 22, h: 24, r: 3 },
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Дверь', visible: true, x: 54, y: -14, w: 30, h: 26, r: 2 }
+  ];
+  state.bends = [
+    { id: nextId++, name: 'Стена Л +90°', visible: true, x1: -45, y1: -42, x2: -45, y2: 42, angle: 90, dir: 1 },
+    { id: nextId++, name: 'Скат Л +45°', visible: true, x1: -95, y1: -42, x2: -95, y2: 42, angle: 48, dir: 1 },
+    { id: nextId++, name: 'Стена П +90°', visible: true, x1: 45, y1: 42, x2: 45, y2: -42, angle: 90, dir: 1 },
+    { id: nextId++, name: 'Скат П +45°', visible: true, x1: 95, y1: 42, x2: 95, y2: -42, angle: 48, dir: 1 }
+  ];
+  resetCommon();
+  state.cam2d = { x: 0, y: 0, scale: Math.max(0.65, Math.min((stage.clientWidth||360)/310, (stage.clientHeight||420)/160, 2.0)) };
+  state.cam3d = { yaw: -0.52, pitch: 0.34, zoom: 0.95, panX: 0, panY: 0 };
+}
+function loadRevolve(kind){
+  resetCommon();
+  state.shapes = []; state.bends = [];
+  if(kind === 'tank'){
+    state.revolve = { kind: 'tank', label: 'Бак Ø300×400', D: 300, H: 400 };
+  } else if(kind === 'cone'){
+    state.revolve = { kind: 'cone', label: 'Конус Ø300→Ø80, В=240', D1: 300, D2: 80, H: 240 };
+  } else {
+    state.revolve = { kind: 'ckt', label: 'ЦКТ 60° (Ø360)', D: 360, cylH: 380, coneH: 310, dBot: 40 };
+  }
+  state.mode = '3d';
+  state.cam3d = { yaw: -0.45, pitch: 0.24, zoom: 1.0, panX: 0, panY: 0 };
+}
+
+function renderRevolve3D(){
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = stage.clientWidth || 360, h = stage.clientHeight || 420;
+  c3d.width = Math.round(w * dpr); c3d.height = Math.round(h * dpr);
+  var ctx = c3d.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  var rv = state.revolve;
+  var segs = 28;
+  var rings = []; // array of {r, z, cap}
+  var totalH = 400;
+  if(rv.kind === 'tank'){
+    totalH = rv.H;
+    rings = [{ r: rv.D/2, z: -rv.H/2 }, { r: rv.D/2, z: rv.H/2 }];
+  } else if(rv.kind === 'cone'){
+    totalH = rv.H;
+    rings = [{ r: rv.D2/2, z: -rv.H/2 }, { r: rv.D1/2, z: rv.H/2 }];
+  } else {
+    totalH = rv.cylH + rv.coneH;
+    var zBot = -totalH/2, zMid = zBot + rv.coneH, zTop = zMid + rv.cylH;
+    rings = [
+      { r: rv.dBot/2, z: zBot },
+      { r: rv.D/2, z: zMid },
+      { r: rv.D/2, z: zTop }
+    ];
+  }
+  var span = Math.max(totalH, (rv.D || rv.D1) * 1.1);
+  var sc = (Math.min(w, h) * 0.68) / span * state.cam3d.zoom;
+  var faces = [];
+  for(var ri = 0; ri < rings.length - 1; ri++){
+    var r0 = rings[ri], r1 = rings[ri + 1];
+    for(var i = 0; i < segs; i++){
+      var a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+      var am = (a0 + a1) / 2;
+      var pts3 = [
+        { x: Math.cos(a0)*r0.r, y: Math.sin(a0)*r0.r, z: r0.z },
+        { x: Math.cos(a1)*r0.r, y: Math.sin(a1)*r0.r, z: r0.z },
+        { x: Math.cos(a1)*r1.r, y: Math.sin(a1)*r1.r, z: r1.z },
+        { x: Math.cos(a0)*r1.r, y: Math.sin(a0)*r1.r, z: r1.z }
+      ];
+      var pr = pts3.map(function(p){ return project3D(p, w, h, sc); });
+      var light = 0.5 + 0.5 * Math.cos(am - state.cam3d.yaw - 0.7);
+      var l = Math.round(30 + light * 36);
+      faces.push({
+        depth: (pr[0].depth + pr[1].depth + pr[2].depth + pr[3].depth) / 4,
+        poly: pr,
+        fill: 'hsl(204, 38%, ' + l + '%)',
+        stroke: 'rgba(103,232,249,.22)'
+      });
+    }
+  }
+  // Top elliptical lid
+  var topRing = rings[rings.length - 1];
+  var lid = [];
+  for(var li = 0; li < segs; li++){
+    var la = (li / segs) * Math.PI * 2;
+    lid.push(project3D({ x: Math.cos(la)*topRing.r, y: Math.sin(la)*topRing.r, z: topRing.z }, w, h, sc));
+  }
+  var lidD = lid.reduce(function(a,b){ return a+b.depth; }, 0) / lid.length;
+  faces.push({ depth: lidD, poly: lid, fill: 'rgba(56,189,248,.34)', stroke: 'rgba(103,232,249,.75)' });
+  // Draw 3 legs for CKT
+  var legs = [];
+  if(rv.kind === 'ckt'){
+    var zLTop = -totalH/2 + rv.coneH + 40, zLBot = -totalH/2 - 90;
+    for(var lg = 0; lg < 3; lg++){
+      var lAng = (lg / 3) * Math.PI * 2 + 0.4;
+      var lx = Math.cos(lAng) * (rv.D/2 + 6), ly = Math.sin(lAng) * (rv.D/2 + 6);
+      legs.push([project3D({ x: lx, y: ly, z: zLTop }, w, h, sc), project3D({ x: lx, y: ly, z: zLBot }, w, h, sc)]);
+    }
+  }
+  faces.sort(function(a, b){ return b.depth - a.depth; });
+  legs.forEach(function(seg){
+    ctx.beginPath(); ctx.moveTo(seg[0].x, seg[0].y); ctx.lineTo(seg[1].x, seg[1].y);
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4.5; ctx.lineCap = 'round'; ctx.stroke();
+  });
+  faces.forEach(function(f){
+    ctx.beginPath();
+    f.poly.forEach(function(p, idx){ if(idx===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+    ctx.closePath();
+    ctx.fillStyle = f.fill; ctx.fill();
+    ctx.strokeStyle = f.stroke; ctx.lineWidth = 0.8; ctx.stroke();
+  });
+  document.getElementById('hud-info').innerHTML = '<strong>' + rv.label + '</strong> · вальцовка (3D)';
+}
+
+function loadChair(){
+  state.shapes = [
+    // Сиденье (80×80) + скругление
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Сиденье 80×80', visible: true, x: -40, y: -40, w: 80, h: 80, r: 0 },
+    // Спинка (вверх на 75 мм)
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Спинка 76×75', visible: true, x: -38, y: -115, w: 76, h: 78, radii: [20, 20, 0, 0] },
+    // Левая ножка (вниз на 70 мм)
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Ножка левая', visible: true, x: -108, y: -38, w: 71, h: 76, r: 6 },
+    // Правая ножка (вниз на 70 мм)
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Ножка правая', visible: true, x: 37, y: -38, w: 71, h: 76, r: 6 },
+    // Передняя опора (вниз на 70 мм)
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Передняя ножка', visible: true, x: -38, y: 37, w: 76, h: 71, r: 6 },
+    // Вырез-ручка в спинке
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Ручка (спинка)', visible: true, x: -18, y: -102, w: 36, h: 12, r: 5 },
+    // Арка в передней опоре (чтобы получились 2 ножки)
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Проём спереди', visible: true, x: -22, y: 66, w: 44, h: 52, r: 12 },
+    // Арки в боковых опорах (чтобы получились 4 отдельные ножки)
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Проём слева', visible: true, x: -118, y: -22, w: 50, h: 44, r: 12 },
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Проём справа', visible: true, x: 68, y: -22, w: 50, h: 44, r: 12 },
+    // Отверстие-вентиляция/ручка на сиденье
+    { id: nextId++, kind: 'circle', op: 'sub', name: 'Отверстие Ø18', visible: true, x: 0, y: 0, r: 9 }
+  ];
+  state.bends = [
+    // Ориентируем каждый гиб так, чтобы гнулась только соответствующая полка:
+    { id: nextId++, name: 'Спинка +95°', visible: true, x1: 42, y1: -40, x2: -42, y2: -40, angle: 95, dir: 1 },
+    { id: nextId++, name: 'Левая ножка −90°', visible: true, x1: -40, y1: -42, x2: -40, y2: 42, angle: 90, dir: -1 },
+    { id: nextId++, name: 'Правая ножка −90°', visible: true, x1: 40, y1: 42, x2: 40, y2: -42, angle: 90, dir: -1 },
+    { id: nextId++, name: 'Передняя ножка −90°', visible: true, x1: -42, y1: 40, x2: 42, y2: 40, angle: 90, dir: -1 }
+  ];
+  resetCommon();
+  state.cam2d = { x: 0, y: 0, scale: Math.max(0.7, Math.min((stage.clientWidth || 360) / 270, (stage.clientHeight || 420) / 270, 2.2)) };
+  state.cam3d = { yaw: -0.62, pitch: 0.42, zoom: 1.05, panX: 0, panY: 0 };
+  state.foldPct = 100;
+  document.getElementById('fold-slider').value = 100;
+  document.getElementById('fold-pct').textContent = '100%';
+  state.undo = []; state.redo = [];
+  updateUndoBtns();
+}
+
+function loadDemo(){
+  state.shapes = [
+    { id: nextId++, kind: 'rect', op: 'add', name: 'Пластина', visible: true, x: -70, y: -40, w: 140, h: 80, r: 10 },
+    { id: nextId++, kind: 'circle', op: 'add', name: 'Ухо Ø64', visible: true, x: -70, y: 0, r: 32 },
+    { id: nextId++, kind: 'circle', op: 'sub', name: 'Отверстие Ø22', visible: true, x: -70, y: 0, r: 11 },
+    { id: nextId++, kind: 'rect', op: 'sub', name: 'Паз', visible: true, x: 32, y: -12, w: 22, h: 24, r: 5 }
+  ];
+  state.bends = [
+    { id: nextId++, name: 'Гиб 90°', visible: true, x1: 10, y1: -55, x2: 10, y2: 55, angle: 90, dir: 1 }
+  ];
+  resetCommon();
+  fit2D();
+  state.cam3d = { yaw: -0.58, pitch: 0.48, zoom: 1.0, panX: 0, panY: 0 };
+  state.foldPct = 100;
+  document.getElementById('fold-slider').value = 100;
+  document.getElementById('fold-pct').textContent = '100%';
+  state.undo = []; state.redo = [];
+  updateUndoBtns();
+}
+
+// ---------- GEOMETRY HELPERS ----------
+function getCornerRadii(s){
+  var n = s.kind === 'rect' ? 4 : (s.points ? s.points.length : 0);
+  if(!n) return [];
+  if(Array.isArray(s.radii) && s.radii.length === n) return s.radii;
+  var r = s.r || 0, arr = [];
+  for(var i = 0; i < n; i++) arr.push(r);
+  return arr;
+}
+function ensureCornerRadii(s){
+  if(!Array.isArray(s.radii)) s.radii = getCornerRadii(s).slice();
+  return s.radii;
+}
+// Quadrant-aware per-corner rounded rectangle SDF (order: 0=NW, 1=NE, 2=SE, 3=SW)
+function roundedRectSDF(px, py, cx, cy, hw, hh, radii){
+  var lx = px - cx, ly = py - cy;
+  var rad = 0;
+  if(Array.isArray(radii)){
+    if(lx < 0 && ly < 0) rad = radii[0] || 0;
+    else if(lx >= 0 && ly < 0) rad = radii[1] || 0;
+    else if(lx >= 0 && ly >= 0) rad = radii[2] || 0;
+    else rad = radii[3] || 0;
+  } else {
+    rad = radii || 0;
+  }
+  rad = Math.max(0, Math.min(rad, hw, hh));
+  var dx = Math.abs(lx) - (hw - rad);
+  var dy = Math.abs(ly) - (hh - rad);
+  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - rad;
+}
+
+function pointInPoly(px, py, pts){
+  var inside = false;
+  for(var i = 0, j = pts.length - 1; i < pts.length; j = i++){
+    var xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+    if(((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi + 1e-12) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+function distToSeg(px, py, ax, ay, bx, by){
+  var vx = bx - ax, vy = by - ay;
+  var len2 = vx * vx + vy * vy;
+  if(len2 < 1e-9) return Math.hypot(px - ax, py - ay);
+  var t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / len2));
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+}
+
+function shapeSDF(s, px, py){
+  if(s.kind === 'rect') return roundedRectSDF(px, py, s.x + s.w / 2, s.y + s.h / 2, s.w / 2, s.h / 2, getCornerRadii(s));
+  if(s.kind === 'circle') return Math.hypot(px - s.x, py - s.y) - s.r;
+  if(s.kind === 'poly' && s.points && s.points.length >= 3){
+    var minD = Infinity;
+    for(var i = 0; i < s.points.length; i++){
+      var a = s.points[i], b = s.points[(i + 1) % s.points.length];
+      var d = distToSeg(px, py, a.x, a.y, b.x, b.y);
+      if(d < minD) minD = d;
+    }
+    return pointInPoly(px, py, s.points) ? -minD : minD;
+  }
+  return 1e6;
+}
+
+function shapeBounds(s){
+  if(s.kind === 'rect') return { x0: s.x, y0: s.y, x1: s.x + s.w, y1: s.y + s.h };
+  if(s.kind === 'circle') return { x0: s.x - s.r, y0: s.y - s.r, x1: s.x + s.r, y1: s.y + s.r };
+  if(s.kind === 'poly' && s.points && s.points.length){
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for(var i = 0; i < s.points.length; i++){
+      var p = s.points[i];
+      if(p.x < x0) x0 = p.x; if(p.y < y0) y0 = p.y;
+      if(p.x > x1) x1 = p.x; if(p.y > y1) y1 = p.y;
+    }
+    return { x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+  return { x0: 0, y0: 0, x1: 0, y1: 0 };
+}
+
+function sceneSDF(px, py, includeSubs){
+  var d = Infinity;
+  for(var i = 0; i < state.shapes.length; i++){
+    var s = state.shapes[i];
+    if(s.visible && s.op === 'add') d = Math.min(d, shapeSDF(s, px, py));
+  }
+  if(includeSubs && d < Infinity){
+    for(var j = 0; j < state.shapes.length; j++){
+      var u = state.shapes[j];
+      if(u.visible && u.op === 'sub') d = Math.max(d, -shapeSDF(u, px, py));
+    }
+  }
+  return d;
+}
+
+function filletPoly(pts, radius){
+  var n = pts.length;
+  if(n < 3) return pts;
+  var isArr = Array.isArray(radius);
+  if(!isArr && (!radius || radius <= 0)) return pts;
+  if(isArr && !radius.some(function(v){ return v > 0; })) return pts;
+  var out = [];
+  for(var i = 0; i < n; i++){
+    var cr = isArr ? (radius[i] || 0) : radius;
+    var cur = pts[i];
+    if(cr <= 0){ out.push(cur); continue; }
+    var prev = pts[(i - 1 + n) % n], next = pts[(i + 1) % n];
+    var v1x = prev.x - cur.x, v1y = prev.y - cur.y, l1 = Math.hypot(v1x, v1y);
+    var v2x = next.x - cur.x, v2y = next.y - cur.y, l2 = Math.hypot(v2x, v2y);
+    if(l1 < 1e-3 || l2 < 1e-3){ out.push(cur); continue; }
+    var rr = Math.min(cr, l1 * 0.48, l2 * 0.48);
+    var u1x = v1x / l1, u1y = v1y / l1, u2x = v2x / l2, u2y = v2y / l2;
+    var dot = Math.max(-1, Math.min(1, u1x * u2x + u1y * u2y));
+    var ang = Math.acos(dot);
+    if(ang > Math.PI - 0.05 || ang < 0.05){ out.push(cur); continue; }
+    var d = Math.min(rr / Math.tan(ang / 2), l1 * 0.45, l2 * 0.45);
+    var p1x = cur.x + u1x * d, p1y = cur.y + u1y * d;
+    var p2x = cur.x + u2x * d, p2y = cur.y + u2y * d;
+    for(var k = 0; k <= 6; k++){
+      var t = k / 6, mt = 1 - t;
+      out.push({
+        x: mt * mt * p1x + 2 * mt * t * cur.x + t * t * p2x,
+        y: mt * mt * p1y + 2 * mt * t * cur.y + t * t * p2y
+      });
+    }
+  }
+  return out;
+}
+
+function shapeToPolygon(s, segs){
+  segs = segs || 40;
+  if(s.kind === 'circle'){
+    var pts = [];
+    for(var i = 0; i < segs; i++){
+      var a = (i / segs) * Math.PI * 2;
+      pts.push({ x: s.x + Math.cos(a) * s.r, y: s.y + Math.sin(a) * s.r });
+    }
+    return pts;
+  }
+  if(s.kind === 'rect'){
+    var raw = [{ x: s.x, y: s.y }, { x: s.x + s.w, y: s.y }, { x: s.x + s.w, y: s.y + s.h }, { x: s.x, y: s.y + s.h }];
+    return filletPoly(raw, getCornerRadii(s));
+  }
+  if(s.kind === 'poly') return filletPoly(s.points, getCornerRadii(s));
+  return [];
+}
+
+function polyArea(pts){
+  var a = 0;
+  for(var i = 0; i < pts.length; i++){
+    var p = pts[i], q = pts[(i + 1) % pts.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+function simplifyLoop(pts, tol){
+  if(pts.length <= 12) return pts;
+  var out = [pts[0]];
+  for(var i = 1; i < pts.length - 1; i++){
+    var prev = out[out.length - 1], cur = pts[i], next = pts[i + 1];
+    if(distToSeg(cur.x, cur.y, prev.x, prev.y, next.x, next.y) > tol) out.push(cur);
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function extractContours(includeSubs, res){
+  res = res || 72;
+  var adds = state.shapes.filter(function(s){ return s.visible && s.op === 'add'; });
+  if(!adds.length) return [];
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for(var a = 0; a < adds.length; a++){
+    var b = shapeBounds(adds[a]);
+    if(b.x0 < x0) x0 = b.x0; if(b.y0 < y0) y0 = b.y0;
+    if(b.x1 > x1) x1 = b.x1; if(b.y1 > y1) y1 = b.y1;
+  }
+  var span = Math.max(20, x1 - x0, y1 - y0);
+  var pad = Math.max(6, span * 0.08);
+  x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  var w = x1 - x0, h = y1 - y0;
+  var cell = Math.max(w, h) / res;
+  var nx = Math.ceil(w / cell) + 1, ny = Math.ceil(h / cell) + 1;
+  var grid = new Float32Array(nx * ny);
+  for(var j = 0; j < ny; j++){
+    var y = y0 + j * cell;
+    for(var i = 0; i < nx; i++){
+      grid[j * nx + i] = sceneSDF(x0 + i * cell, y, includeSubs);
+    }
+  }
+  function interp(ax, ay, av, bx, by, bv){
+    var t = Math.abs(bv - av) < 1e-6 ? 0.5 : Math.max(0, Math.min(1, -av / (bv - av)));
+    return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t };
+  }
+  var segs = [];
+  for(var j2 = 0; j2 < ny - 1; j2++){
+    var yy = y0 + j2 * cell, yy2 = yy + cell;
+    for(var i2 = 0; i2 < nx - 1; i2++){
+      var xx = x0 + i2 * cell, xx2 = xx + cell;
+      var v0 = grid[j2 * nx + i2], v1 = grid[j2 * nx + i2 + 1];
+      var v2 = grid[(j2 + 1) * nx + i2 + 1], v3 = grid[(j2 + 1) * nx + i2];
+      var m = (v0 < 0 ? 1 : 0) | (v1 < 0 ? 2 : 0) | (v2 < 0 ? 4 : 0) | (v3 < 0 ? 8 : 0);
+      if(m === 0 || m === 15) continue;
+      if(m === 1) segs.push([interp(xx, yy, v0, xx, yy2, v3), interp(xx, yy, v0, xx2, yy, v1)]);
+      else if(m === 2) segs.push([interp(xx, yy, v0, xx2, yy, v1), interp(xx2, yy, v1, xx2, yy2, v2)]);
+      else if(m === 3) segs.push([interp(xx, yy, v0, xx, yy2, v3), interp(xx2, yy, v1, xx2, yy2, v2)]);
+      else if(m === 4) segs.push([interp(xx2, yy, v1, xx2, yy2, v2), interp(xx, yy2, v3, xx2, yy2, v2)]);
+      else if(m === 5){ segs.push([interp(xx, yy, v0, xx, yy2, v3), interp(xx, yy, v0, xx2, yy, v1)]); segs.push([interp(xx2, yy, v1, xx2, yy2, v2), interp(xx, yy2, v3, xx2, yy2, v2)]); }
+      else if(m === 6) segs.push([interp(xx, yy, v0, xx2, yy, v1), interp(xx, yy2, v3, xx2, yy2, v2)]);
+      else if(m === 7) segs.push([interp(xx, yy, v0, xx, yy2, v3), interp(xx, yy2, v3, xx2, yy2, v2)]);
+      else if(m === 8) segs.push([interp(xx, yy2, v3, xx2, yy2, v2), interp(xx, yy, v0, xx, yy2, v3)]);
+      else if(m === 9) segs.push([interp(xx, yy2, v3, xx2, yy2, v2), interp(xx, yy, v0, xx2, yy, v1)]);
+      else if(m === 10){ segs.push([interp(xx, yy, v0, xx2, yy, v1), interp(xx2, yy, v1, xx2, yy2, v2)]); segs.push([interp(xx, yy2, v3, xx2, yy2, v2), interp(xx, yy, v0, xx, yy2, v3)]); }
+      else if(m === 11) segs.push([interp(xx, yy2, v3, xx2, yy2, v2), interp(xx2, yy, v1, xx2, yy2, v2)]);
+      else if(m === 12) segs.push([interp(xx2, yy, v1, xx2, yy2, v2), interp(xx, yy, v0, xx, yy2, v3)]);
+      else if(m === 13) segs.push([interp(xx2, yy, v1, xx2, yy2, v2), interp(xx, yy, v0, xx2, yy, v1)]);
+      else if(m === 14) segs.push([interp(xx, yy, v0, xx2, yy, v1), interp(xx, yy, v0, xx, yy2, v3)]);
+    }
+  }
+  function key(p){ return Math.round(p.x * 100) + ',' + Math.round(p.y * 100); }
+  var startMap = new Map();
+  for(var sIdx = 0; sIdx < segs.length; sIdx++){
+    var k = key(segs[sIdx][0]);
+    if(!startMap.has(k)) startMap.set(k, []);
+    startMap.get(k).push(sIdx);
+  }
+  var used = new Uint8Array(segs.length), loops = [];
+  for(var q = 0; q < segs.length; q++){
+    if(used[q]) continue;
+    used[q] = 1;
+    var loop = [segs[q][0], segs[q][1]], cur = segs[q][1];
+    for(var st = 0; st < segs.length + 2; st++){
+      var list = startMap.get(key(cur));
+      var nxt = -1;
+      if(list){ for(var c = 0; c < list.length; c++){ if(!used[list[c]]){ nxt = list[c]; break; } } }
+      if(nxt === -1) break;
+      used[nxt] = 1;
+      cur = segs[nxt][1];
+      if(Math.hypot(cur.x - loop[0].x, cur.y - loop[0].y) < cell * 0.25) break;
+      loop.push(cur);
+    }
+    if(loop.length >= 6) loops.push(simplifyLoop(loop, cell * 0.14));
+  }
+  return loops;
+}
+
+function clipPolyHalfPlane(pts, o, n){
+  if(!pts.length) return [];
+  var out = [];
+  for(var i = 0; i < pts.length; i++){
+    var a = pts[i], b = pts[(i + 1) % pts.length];
+    var da = (a.x - o.x) * n.x + (a.y - o.y) * n.y;
+    var db = (b.x - o.x) * n.x + (b.y - o.y) * n.y;
+    if(da >= 0){
+      out.push(a);
+      if(db < 0){ var t = da / (da - db); out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); }
+    } else if(db >= 0){
+      var t2 = da / (da - db);
+      out.push({ x: a.x + (b.x - a.x) * t2, y: a.y + (b.y - a.y) * t2 });
+    }
+  }
+  return out;
+}
+
+// ---------- COORDINATE & HIT-TEST ----------
+function screenToWorld(cx, cy){
+  var rect = c2d.getBoundingClientRect();
+  return {
+    x: (cx - rect.left - rect.width / 2 - state.cam2d.x) / state.cam2d.scale,
+    y: (cy - rect.top - rect.height / 2 - state.cam2d.y) / state.cam2d.scale
+  };
+}
+
+function worldToScreen(wx, wy){
+  var w = stage.clientWidth || 360, h = stage.clientHeight || 420;
+  return { x: w / 2 + state.cam2d.x + wx * state.cam2d.scale, y: h / 2 + state.cam2d.y + wy * state.cam2d.scale };
+}
+
+function hitTestHandle(wpt){
+  if(!state.selected) return null;
+  var tol = 14 / state.cam2d.scale;
+  if(state.selected.type === 'shape'){
+    var s = state.shapes.find(function(x){ return x.id === state.selected.id; });
+    if(!s || !s.visible) return null;
+    if(s.kind === 'rect'){
+      var cs = [
+        { id: 'nw', x: s.x, y: s.y }, { id: 'ne', x: s.x + s.w, y: s.y },
+        { id: 'se', x: s.x + s.w, y: s.y + s.h }, { id: 'sw', x: s.x, y: s.y + s.h }
+      ];
+      for(var i = 0; i < cs.length; i++){ if(Math.hypot(wpt.x - cs[i].x, wpt.y - cs[i].y) <= tol) return { type: 'handle', id: cs[i].id, shape: s }; }
+    } else if(s.kind === 'circle'){
+      if(Math.hypot(wpt.x - (s.x + s.r), wpt.y - s.y) <= tol) return { type: 'handle', id: 'r', shape: s };
+    } else if(s.kind === 'poly'){
+      for(var j = 0; j < s.points.length; j++){
+        if(Math.hypot(wpt.x - s.points[j].x, wpt.y - s.points[j].y) <= tol) return { type: 'handle', id: 'v:' + j, shape: s };
+      }
+    }
+  } else if(state.selected.type === 'bend'){
+    var b = state.bends.find(function(x){ return x.id === state.selected.id; });
+    if(!b || !b.visible) return null;
+    if(Math.hypot(wpt.x - b.x1, wpt.y - b.y1) <= tol) return { type: 'bhandle', which: '1', bend: b };
+    if(Math.hypot(wpt.x - b.x2, wpt.y - b.y2) <= tol) return { type: 'bhandle', which: '2', bend: b };
+  }
+  return null;
+}
+
+function hitTestBend(wpt){
+  var tol = 11 / state.cam2d.scale;
+  for(var i = state.bends.length - 1; i >= 0; i--){
+    var b = state.bends[i];
+    if(b.visible && distToSeg(wpt.x, wpt.y, b.x1, b.y1, b.x2, b.y2) <= tol) return b;
+  }
+  return null;
+}
+
+function hitTestShape(wpt){
+  // Prefer cutouts/top shapes first so holes inside plates are easy to grab!
+  for(var i = state.shapes.length - 1; i >= 0; i--){
+    var s = state.shapes[i];
+    if(s.visible && shapeSDF(s, wpt.x, wpt.y) <= 4 / state.cam2d.scale) return s;
+  }
+  return null;
+}
+
+function hitTestFilletCorner(wpt){
+  var tol = 16 / state.cam2d.scale;
+  for(var i = state.shapes.length - 1; i >= 0; i--){
+    var s = state.shapes[i];
+    if(!s.visible || (s.kind !== 'rect' && s.kind !== 'poly')) continue;
+    var verts = s.kind === 'rect'
+      ? [{ x: s.x, y: s.y }, { x: s.x + s.w, y: s.y }, { x: s.x + s.w, y: s.y + s.h }, { x: s.x, y: s.y + s.h }]
+      : s.points;
+    for(var j = 0; j < verts.length; j++){
+      if(Math.hypot(wpt.x - verts[j].x, wpt.y - verts[j].y) <= tol) return { shape: s, idx: j };
+    }
+  }
+  return null;
+}
+
+// ---------- 2D CANVAS RENDER ----------
+function drawPolyCtx(ctx, pts){
+  if(!pts.length) return;
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for(var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+}
+
+function render2D(){
+  var _dp3 = document.getElementById('assy-dpad'); if(_dp3) _dp3.hidden = true;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = stage.clientWidth || 360, h = stage.clientHeight || 420;
+  c2d.width = Math.round(w * dpr);
+  c2d.height = Math.round(h * dpr);
+  var ctx = c2d.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  var cx = w / 2 + state.cam2d.x, cy = h / 2 + state.cam2d.y, sc = state.cam2d.scale;
+
+  if(state.revolve){
+    ctx.fillStyle = '#e6edf7'; ctx.font = 'bold 15px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(state.revolve.label, w/2, h/2 - 22);
+    ctx.fillStyle = '#8fa3c0'; ctx.font = '13px system-ui,sans-serif';
+    var info = state.revolve.kind === 'tank'
+      ? 'Развёртка обечайки: ' + Math.round(Math.PI * state.revolve.D) + ' × ' + state.revolve.H + ' мм'
+      : state.revolve.kind === 'cone'
+        ? 'Коническая развёртка (сектор): D₁=' + state.revolve.D1 + ' → D₂=' + state.revolve.D2 + ' мм'
+        : 'Обечайка ' + Math.round(Math.PI * state.revolve.D) + '×' + state.revolve.cylH + ' мм + конус 60° (H=' + state.revolve.coneH + ')';
+    ctx.fillText(info, w/2, h/2 + 6);
+    ctx.fillStyle = '#67e8f9'; ctx.fillText('Переключись в «3D Модель», чтобы крутить вальцовку', w/2, h/2 + 34);
+    document.getElementById('hud-info').innerHTML = '<strong>' + state.revolve.label + '</strong> · развёртка';
+    return;
+  }
+  // Background grid
+  var step = state.snap >= 5 ? state.snap : 10;
+  var minorPx = step * sc;
+  var gridStep = minorPx < 14 ? step * 5 : minorPx < 24 ? step * 2 : step;
+  var majorStep = gridStep * 5;
+  var wx0 = -cx / sc, wy0 = -cy / sc, wx1 = (w - cx) / sc, wy1 = (h - cy) / sc;
+  for(var gx = Math.floor(wx0 / gridStep) * gridStep; gx <= wx1; gx += gridStep){
+    var sx = cx + gx * sc;
+    ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h);
+    var _lt = document.documentElement.getAttribute('data-theme')==='light'; ctx.strokeStyle = Math.abs(gx) < 1e-4 ? (_lt?'rgba(2,132,199,.45)':'rgba(6,182,212,.4)') : (Math.abs(gx % majorStep) < 1e-4 ? (_lt?'rgba(15,23,42,.14)':'rgba(148,163,184,.18)') : (_lt?'rgba(15,23,42,.06)':'rgba(148,163,184,.08)'));
+    ctx.lineWidth = Math.abs(gx) < 1e-4 ? 1.2 : 0.8;
+    ctx.stroke();
+  }
+  for(var gy = Math.floor(wy0 / gridStep) * gridStep; gy <= wy1; gy += gridStep){
+    var sy = cy + gy * sc;
+    ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+    var _ltY = document.documentElement.getAttribute('data-theme')==='light'; ctx.strokeStyle = Math.abs(gy) < 1e-4 ? (_ltY?'rgba(2,132,199,.45)':'rgba(6,182,212,.4)') : (Math.abs(gy % majorStep) < 1e-4 ? (_ltY?'rgba(15,23,42,.14)':'rgba(148,163,184,.18)') : (_ltY?'rgba(15,23,42,.06)':'rgba(148,163,184,.08)'));
+    ctx.lineWidth = Math.abs(gy) < 1e-4 ? 1.2 : 0.8;
+    ctx.stroke();
+  }
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(sc, sc);
+
+  // Fused boolean silhouette (⊕ − ⊖)
+  if(false && state.mergedView && state.shapes.some(function(s){ return s.visible && s.op === 'add'; })){
+    var loops = extractContours(true, 72);
+    if(loops.length){
+      ctx.beginPath();
+      for(var li = 0; li < loops.length; li++) drawPolyCtx(ctx, loops[li]);
+      ctx.fillStyle = 'rgba(6,182,212,.22)';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.9 / sc;
+      ctx.stroke();
+    }
+  }
+
+  // Individual shapes
+  for(var si = 0; si < state.shapes.length; si++){
+    var s = state.shapes[si];
+    if(!s.visible) continue;
+    var sel = state.selected && state.selected.type === 'shape' && state.selected.id === s.id;
+    var pts = shapeToPolygon(s, 40);
+    ctx.beginPath();
+    drawPolyCtx(ctx, pts);
+    if(!state.mergedView){
+      ctx.fillStyle = s.op === 'sub' ? 'rgba(248,113,113,.16)' : 'rgba(6,182,212,.16)';
+      ctx.fill();
+    }
+    ctx.setLineDash([]);
+    ctx.strokeStyle = sel ? '#fbbf24' : (s.groupId ? '#34d399' : (s.op === 'sub' ? '#f87171' : (state.mergedView ? 'rgba(148,163,184,.42)' : '#38bdf8')));
+    ctx.lineWidth = (sel ? 2.4 : 1.3) / sc;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if(sel){
+      var hr = 5.5 / sc;
+      ctx.font = 'bold ' + (11 / sc) + 'px ui-monospace,monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a';
+      if(s.kind === 'rect'){
+        var corners = [[s.x, s.y], [s.x + s.w, s.y], [s.x + s.w, s.y + s.h], [s.x, s.y + s.h]];
+        for(var ci = 0; ci < corners.length; ci++){
+          ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8 / sc;
+          ctx.fillRect(corners[ci][0] - hr, corners[ci][1] - hr, hr * 2, hr * 2);
+          ctx.strokeRect(corners[ci][0] - hr, corners[ci][1] - hr, hr * 2, hr * 2);
+        }
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(fmt(s.w) + '×' + fmt(s.h), s.x + s.w / 2, s.y - 8 / sc);
+      } else if(s.kind === 'circle'){
+        ctx.beginPath(); ctx.arc(s.x + s.r, s.y, hr, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8 / sc; ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText('Ø' + fmt(s.r * 2), s.x, s.y - s.r - 8 / sc);
+      } else if(s.kind === 'poly'){
+        for(var vi = 0; vi < s.points.length; vi++){
+          ctx.beginPath(); ctx.arc(s.points[vi].x, s.points[vi].y, hr, 0, Math.PI * 2);
+          ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8 / sc; ctx.stroke();
+        }
+      }
+    }
+
+    if(state.tool === 'fillet' && (s.kind === 'rect' || s.kind === 'poly')){
+      var verts = s.kind === 'rect'
+        ? [{ x: s.x, y: s.y }, { x: s.x + s.w, y: s.y }, { x: s.x + s.w, y: s.y + s.h }, { x: s.x, y: s.y + s.h }]
+        : s.points;
+      var rrArr = getCornerRadii(s);
+      for(var fi = 0; fi < verts.length; fi++){
+        var isSelC = state.selectedCorner && state.selectedCorner.shapeId === s.id && state.selectedCorner.idx === fi;
+        ctx.beginPath(); ctx.arc(verts[fi].x, verts[fi].y, (isSelC ? 8.5 : 6.5) / sc, 0, Math.PI * 2);
+        ctx.fillStyle = isSelC ? '#f59e0b' : 'rgba(245,158,11,.25)'; ctx.fill();
+        ctx.strokeStyle = isSelC ? '#fffbeb' : '#fbbf24'; ctx.lineWidth = (isSelC ? 2.2 : 1.4) / sc; ctx.stroke();
+        if(rrArr[fi] > 0 || isSelC){
+          ctx.fillStyle = isSelC ? '#fde68a' : '#f59e0b';
+          ctx.font = 'bold ' + (10 / sc) + 'px ui-monospace,monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('R' + fmt(rrArr[fi] || 0), verts[fi].x, verts[fi].y - 10 / sc);
+        }
+      }
+    }
+  }
+
+  // Bend lines
+  for(var bi = 0; bi < state.bends.length; bi++){
+    var b = state.bends[bi];
+    if(!b.visible) continue;
+    var bsel = state.selected && state.selected.type === 'bend' && state.selected.id === b.id;
+    ctx.beginPath();
+    ctx.setLineDash([7 / sc, 4 / sc]);
+    ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2);
+    ctx.strokeStyle = bsel ? '#fbbf24' : '#f87171';
+    ctx.lineWidth = (bsel ? 2.8 : 2) / sc;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    var mx = (b.x1 + b.x2) / 2, my = (b.y1 + b.y2) / 2;
+    ctx.fillStyle = 'rgba(15,23,42,.9)';
+    ctx.strokeStyle = bsel ? '#fbbf24' : '#f87171';
+    ctx.lineWidth = 1 / sc;
+    ctx.fillRect(mx - 22 / sc, my - 9 / sc, 44 / sc, 17 / sc);
+    ctx.strokeRect(mx - 22 / sc, my - 9 / sc, 44 / sc, 17 / sc);
+    ctx.fillStyle = bsel ? '#fde68a' : '#fca5a5';
+    ctx.font = 'bold ' + (10 / sc) + 'px ui-monospace,monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText((b.dir < 0 ? '−' : '+') + fmt(b.angle) + '°', mx, my + 3 / sc);
+    if(bsel){
+      var bhr = 5.5 / sc;
+      [[b.x1, b.y1], [b.x2, b.y2]].forEach(function(pt){
+        ctx.beginPath(); ctx.arc(pt[0], pt[1], bhr, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8 / sc; ctx.stroke();
+      });
+    }
+  }
+
+  // Polygon draft
+  if(state.polyDraft.length){
+    ctx.beginPath();
+    ctx.setLineDash([5 / sc, 3 / sc]);
+    ctx.moveTo(state.polyDraft[0].x, state.polyDraft[0].y);
+    for(var pi = 1; pi < state.polyDraft.length; pi++) ctx.lineTo(state.polyDraft[pi].x, state.polyDraft[pi].y);
+    if(state.hoverPt && state.tool === 'poly') ctx.lineTo(state.hoverPt.x, state.hoverPt.y);
+    ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 1.8 / sc; ctx.stroke();
+    ctx.setLineDash([]);
+    for(var pj = 0; pj < state.polyDraft.length; pj++){
+      ctx.beginPath(); ctx.arc(state.polyDraft[pj].x, state.polyDraft[pj].y, (pj === 0 ? 6.5 : 4) / sc, 0, Math.PI * 2);
+      ctx.fillStyle = pj === 0 ? '#34d399' : '#67e8f9'; ctx.fill();
+    }
+  }
+
+  // Active rubber-band preview while drawing
+  // Live 2D flat-pattern preview in WORLD coordinates beside any extruded cylinder or cone!
+  (state.showFlat2D ? state.shapes.filter(function(s){ return s.visible && s.op === 'add' && s.kind === 'circle' && (Number(s.extH) > 16 || (s.taper !== undefined && Number(s.taper) !== 100)); }) : []).forEach(function(s){
+    var H = Math.max(2, Number(s.extH) || 10), tap = (s.taper !== undefined ? Number(s.taper) : 100) / 100;
+    var D1 = s.r * 2, D2 = D1 * tap;
+    var ox = s.x + s.r + 18, oy = s.y;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56,189,248,.85)'; ctx.fillStyle = 'rgba(6,182,212,.14)';
+    ctx.lineWidth = 1.4 / sc; ctx.setLineDash([4 / sc, 3 / sc]);
+    if(Math.abs(D1 - D2) < 1){
+      var len = Math.PI * D1;
+      var rw = Math.min(180, len * 0.42), rh = Math.min(110, H * 0.85);
+      ctx.beginPath(); ctx.rect(ox, oy - rh / 2, rw, rh); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#67e8f9'; ctx.font = 'bold ' + (10.5 / sc) + 'px system-ui,sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('Развёртка цил.: ' + Math.round(len) + ' × ' + Math.round(H) + ' мм', ox, oy - rh / 2 - 5 / sc);
+      ctx.fillStyle = 'rgba(148,163,184,.95)'; ctx.font = (9.5 / sc) + 'px ui-monospace,monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(Math.round(len) + ' мм', ox + rw / 2, oy + rh / 2 + 12 / sc);
+    } else {
+      var r1 = Math.max(D1, D2) / 2, r2 = Math.min(D1, D2) / 2, dr = Math.max(0.5, r1 - r2);
+      var L = Math.sqrt(dr * dr + H * H), Rout = (r1 * L) / dr, Rin = Math.max(0, Rout - L), angDeg = Math.min(355, (360 * r1) / Rout);
+      var ang = angDeg * Math.PI / 180, scC = Math.min(62 / Math.max(1, Rout), 0.75);
+      var rO = Rout * scC, rI = Rin * scC, a0 = -Math.PI / 2 - ang / 2, a1 = -Math.PI / 2 + ang / 2;
+      var sx = ox + rO * 0.95, sy = oy + rO * 0.45;
+      ctx.beginPath(); ctx.arc(sx, sy, rO, a0, a1); if(rI > 1) ctx.arc(sx, sy, rI, a1, a0, true); else ctx.lineTo(sx, sy); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold ' + (10.5 / sc) + 'px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Сектор α=' + fmt(angDeg) + '° · L=' + Math.round(L) + ' мм', sx, sy + 14 / sc);
+    }
+    ctx.restore();
+  });
+  if(preview){
+    var a = preview.a, pvB = preview.b;
+    ctx.lineWidth = 2 / sc;
+    ctx.font = 'bold ' + (11 / sc) + 'px ui-monospace,monospace';
+    ctx.textAlign = 'center';
+    if(preview.tool === 'rect'){
+      var rx = Math.min(a.x, pvB.x), ry = Math.min(a.y, pvB.y), rw = Math.abs(pvB.x - a.x), rh = Math.abs(pvB.y - a.y);
+      ctx.fillStyle = 'rgba(6,182,212,.22)'; ctx.strokeStyle = '#67e8f9';
+      ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
+      ctx.fillStyle = '#67e8f9'; ctx.fillText(fmt(rw) + '×' + fmt(rh), rx + rw / 2, ry - 6 / sc);
+    } else if(preview.tool === 'slot'){
+      var sx = Math.min(a.x, pvB.x), sy = Math.min(a.y, pvB.y), sw = Math.max(4, Math.abs(pvB.x - a.x)), sh = Math.max(4, Math.abs(pvB.y - a.y)), sr = Math.min(sw, sh) / 2;
+      ctx.fillStyle = 'rgba(248,113,113,.22)'; ctx.strokeStyle = '#f87171';
+      ctx.beginPath();
+      ctx.moveTo(sx + sr, sy); ctx.lineTo(sx + sw - sr, sy);
+      ctx.arcTo(sx + sw, sy, sx + sw, sy + sr, sr); ctx.lineTo(sx + sw, sy + sh - sr);
+      ctx.arcTo(sx + sw, sy + sh, sx + sw - sr, sy + sh, sr); ctx.lineTo(sx + sr, sy + sh);
+      ctx.arcTo(sx, sy + sh, sx, sy + sh - sr, sr); ctx.lineTo(sx, sy + sr);
+      ctx.arcTo(sx, sy, sx + sr, sy, sr); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f87171'; ctx.fillText('Паз ' + fmt(sw) + '×' + fmt(sh), sx + sw / 2, sy - 6 / sc);
+    } else if(preview.tool === 'circle' || preview.tool === 'hole'){
+      var rad = Math.max(2, Math.hypot(pvB.x - a.x, pvB.y - a.y));
+      var col = preview.tool === 'hole' ? '#f87171' : '#67e8f9';
+      ctx.beginPath(); ctx.arc(a.x, a.y, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = col; ctx.stroke();
+      ctx.fillStyle = col; ctx.fillText('Ø' + fmt(rad * 2), a.x, a.y - rad - 6 / sc);
+    } else if(preview.tool === 'bend'){
+      ctx.beginPath(); ctx.setLineDash([6 / sc, 3 / sc]);
+      ctx.moveTo(a.x, a.y); ctx.lineTo(pvB.x, pvB.y);
+      ctx.strokeStyle = '#f87171'; ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  ctx.restore();
+
+  c2d.style.cursor = state.tool === 'select' ? 'default' : (state.tool === 'fillet' ? 'pointer' : 'crosshair');
+  var addC = state.shapes.filter(function(s){ return s.op === 'add' && s.visible; }).length;
+  var subC = state.shapes.filter(function(s){ return s.op === 'sub' && s.visible; }).length;
+  var tNames = { select:'Курсор', rect:'Прямоуг. (тяни)', circle:'Круг (тяни)', hole:'Отверстие (тяни)', poly:'Ломаная (клики)', fillet:'Скругл. R (угол)', bend:'Гиб (тяни)' };
+  document.getElementById('hud-info').innerHTML = '<strong>' + (tNames[state.tool] || '') + '</strong> · ' + addC + ' конт. · ' + subC + ' выр. · ' + state.bends.filter(function(b){ return b.visible; }).length + ' гиб.';
+  document.getElementById('layers-toggle-btn').textContent = 'Слои (' + (state.shapes.length + state.bends.length) + ')';
+  var _bu = document.getElementById('btn-union'); if(_bu) _bu.classList.toggle('active', state.mergedView);
+}
+
+// ---------- 3D FOLDING SHEET-METAL RENDERER ----------
+function rotateVecAroundAxis(v, axis, angle){
+  var c = Math.cos(angle), s = Math.sin(angle);
+  var dot = v.x * axis.x + v.y * axis.y + v.z * axis.z;
+  var cx = axis.y * v.z - axis.z * v.y;
+  var cy = axis.z * v.x - axis.x * v.z;
+  var cz = axis.x * v.y - axis.y * v.x;
+  return { x: v.x * c + cx * s + axis.x * dot * (1 - c), y: v.y * c + cy * s + axis.y * dot * (1 - c), z: v.z * c + cz * s + axis.z * dot * (1 - c) };
+}
+
+function project3D(p, w, h, scale){
+  var cy = Math.cos(state.cam3d.yaw), sy = Math.sin(state.cam3d.yaw);
+  var cp = Math.cos(state.cam3d.pitch), sp = Math.sin(state.cam3d.pitch);
+  var x1 = p.x * cy - p.y * sy, y1 = p.x * sy + p.y * cy, z1 = p.z;
+  var y2 = y1 * cp - z1 * sp, z2 = y1 * sp + z1 * cp;
+  var persp = 560 / Math.max(80, 560 + y2);
+  return { x: w / 2 + state.cam3d.panX + x1 * scale * persp, y: h / 2 + state.cam3d.panY - z2 * scale * persp, depth: y2 };
+}
+
+
+// ---------- TECH PROCESS (ПО ДЕТАЛЯМ НА ПОЛОЧКЕ) ----------
+function renderTechProcess(){
+  var list = document.getElementById('tp-list');
+  if(!list) return;
+  var addShapes = state.shapes.filter(function(s){ return s.visible && s.op === 'add'; });
+  var subShapes = state.shapes.filter(function(s){ return s.visible && s.op === 'sub'; });
+  if(!addShapes.length && !subShapes.length){
+    list.innerHTML = '<div style="color:var(--muted);padding:6px">Нарисуй детали в 2D — здесь появится техпроцесс с размерами.</div>';
+    return;
+  }
+  var sheetT = Number(state.thickness || 2);
+  var html = '<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;margin:0 0 8px;cursor:pointer"><input type="checkbox" id="tp-show-flat2d"' + (state.showFlat2D ? ' checked' : '') + '/> Показать развёртки на 2D-холсте</label>';
+  html += '<div style="font-size:10.5px;font-weight:700;color:#67e8f9;text-transform:uppercase;letter-spacing:.04em;margin:2px 0 4px">Изделие (3D результат)</div>';
+  addShapes.forEach(function(s, idx){
+    var H = Number(s.extH) > 0 ? Number(s.extH) : sheetT;
+    var tap = (s.taper !== undefined && s.taper !== null) ? Number(s.taper) : 100;
+    var subs = ownedSubs(s);
+    var lockMark = s.snappedTo ? ' · <span style="color:#fbbf24">🧲</span>' : (s.groupId ? ' · <span style="color:#34d399">🔗</span>' : '');
+    if(s.kind === 'circle'){
+      var D1 = s.r * 2, D2 = D1 * (tap / 100);
+      if(H <= 16){
+        var innerTxt = subs.length ? subs.map(function(sb){ return sb.kind === 'circle' ? ('Ø' + fmt(sb.r*2)) : (fmt(sb.w)+'×'+fmt(sb.h)); }).join(', ') : '';
+        if(innerTxt){
+          html += '<div class="tp-item" style="cursor:pointer" data-tpid="' + s.id + '"><b>' + (idx+1) + '. Кольцо / фланец</b>' + lockMark + '<br/><span class="tp-dim">Ø' + fmt(D1) + ' / ' + innerTxt + ' · t=' + fmt(H) + ' мм</span></div>';
+        } else {
+          html += '<div class="tp-item" style="cursor:pointer" data-tpid="' + s.id + '"><b>' + (idx+1) + '. Диск</b>' + lockMark + '<br/><span class="tp-dim">Ø' + fmt(D1) + ' мм · t=' + fmt(H) + ' мм</span></div>';
+        }
+      } else if(Math.abs(D1 - D2) < 1){
+        html += '<div class="tp-item" style="cursor:pointer" data-tpid="' + s.id + '"><b>' + (idx+1) + '. Цилиндр / труба</b>' + lockMark + '<br/><span class="tp-dim">Ø' + fmt(D1) + ' × В=' + fmt(H) + ' · t=' + fmt(sheetT) + ' мм<br/>Развёртка: ' + Math.round(Math.PI*D1) + ' × ' + Math.round(H) + ' мм</span><div style="margin-top:4px"><button type="button" class="btn btn-cyan" data-mkflat="' + s.id + '" style="min-height:24px;font-size:10.5px;padding:0 7px">📐 В развёртку (2D лист)</button></div></div>';
+      } else {
+        var r1 = Math.max(D1, D2)/2, r2 = Math.min(D1, D2)/2, dr = Math.max(0.5, r1 - r2);
+        var L = Math.sqrt(dr*dr + H*H), Rout = (r1*L)/dr, Rin = Math.max(0, Rout - L), ang = (360*r1)/Rout;
+        html += '<div class="tp-item" style="cursor:pointer" data-tpid="' + s.id + '"><b>' + (idx+1) + '. Конус (вальцовка)</b>' + lockMark + '<br/><span class="tp-dim">Ø' + fmt(D1) + ' → Ø' + fmt(D2) + ', В=' + fmt(H) + ' · t=' + fmt(sheetT) + ' мм<br/>Сектор: R=' + Math.round(Rout) + '/' + Math.round(Rin) + ', L=' + Math.round(L) + ', α=' + fmt(ang) + '°</span><div style="margin-top:4px"><button type="button" class="btn btn-amber" data-mkflat="' + s.id + '" style="min-height:24px;font-size:10.5px;padding:0 7px">📐 Сектор в 2D</button></div></div>';
+      }
+    } else {
+      var label = s.kind === 'rect' ? ('Пластина / короб</b>' + lockMark + '<br/><span class="tp-dim">Ш' + fmt(s.w) + ' × Д' + fmt(s.h) + ' × В=' + fmt(H) + ' мм</span>') : ('Контур (ломаная)</b>' + lockMark + '<br/><span class="tp-dim">' + ((s.points||[]).length) + ' точек · В=' + fmt(H) + ' мм</span>');
+      var subHtml = '';
+      subs.forEach(function(sb){
+        if(sb.kind === 'circle') subHtml += '<br/><span class="tp-dim" style="color:#fda4af">↳ ⊖ Отверстие Ø' + fmt(sb.r*2) + ' мм</span>';
+        else if(sb.isSlot) subHtml += '<br/><span class="tp-dim" style="color:#fda4af">↳ ⊖ Паз ' + fmt(sb.w) + ' × ' + fmt(sb.h) + ' мм</span>';
+        else if(sb.kind === 'rect') subHtml += '<br/><span class="tp-dim" style="color:#fda4af">↳ ⊖ Вырез ' + fmt(sb.w) + ' × ' + fmt(sb.h) + ' мм</span>';
+      });
+      html += '<div class="tp-item" style="cursor:pointer" data-tpid="' + s.id + '"><b>' + (idx+1) + '. ' + label + subHtml + '</div>';
+    }
+  });
+  state.bends.filter(function(b){ return b.visible; }).forEach(function(b, i){
+    html += '<div class="tp-item"><b>⌵ Гиб ' + (i+1) + '</b><br/><span class="tp-dim">Угол ' + fmt(b.angle) + '° (' + (b.dir < 0 ? 'вниз' : 'вверх') + ')</span></div>';
+  });
+
+  // Collapsible 2D source sketch section
+  html += '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:4px 0">Эскиз (исходное в 2D: ' + (addShapes.length + subShapes.length) + ')</summary><div style="margin-top:4px">';
+  addShapes.forEach(function(s){
+    var dim = s.kind === 'circle' ? ('Ø' + fmt(s.r*2) + ' мм') : (s.kind === 'rect' ? (fmt(s.w) + '×' + fmt(s.h) + ' мм') : (((s.points||[]).length) + ' т.'));
+    html += '<div class="tp-item" style="cursor:pointer;opacity:.85" data-tpid="' + s.id + '"><b>⊕ ' + (s.name || s.kind) + '</b> <span class="tp-dim">' + dim + '</span></div>';
+  });
+  subShapes.forEach(function(s){
+    var dim = s.kind === 'circle' ? ('Ø' + fmt(s.r*2) + ' мм') : (fmt(s.w) + '×' + fmt(s.h) + ' мм');
+    html += '<div class="tp-item" style="cursor:pointer;opacity:.85" data-tpid="' + s.id + '"><b>⊖ ' + (s.isSlot ? 'Паз' : (s.kind === 'circle' ? 'Отверстие' : 'Вырез')) + '</b> <span class="tp-dim">' + dim + '</span></div>';
+  });
+  html += '</div></details>';
+  list.innerHTML = html;
+  var cb = document.getElementById('tp-show-flat2d');
+  if(cb) cb.addEventListener('change', function(){ state.showFlat2D = !!cb.checked; render2D(); });
+  list.querySelectorAll('[data-mkflat]').forEach(function(btn){
+    btn.addEventListener('click', function(e){
+      e.stopPropagation();
+      var sid = Number(btn.dataset.mkflat);
+      var sh = state.shapes.find(function(x){ return x.id === sid; });
+      if(!sh) return;
+      createFlatPatternForShape(sh);
+    });
+  });
+}
+function createFlatPatternForShape(s){
+  if(!s || s.kind !== 'circle') return;
+  var H = Math.max(2, Number(s.extH) || 10);
+  var tap = (s.taper !== undefined && s.taper !== null) ? Number(s.taper) : 100;
+  var D1 = s.r * 2, D2 = D1 * (tap / 100);
+  var maxX = -Infinity, cy = s.y || 0;
+  state.shapes.forEach(function(q){
+    if(!q.visible) return;
+    var b = shapeBounds(q);
+    if(b.x1 > maxX) maxX = b.x1;
+  });
+  var startX = isFinite(maxX) ? maxX + 35 : 0;
+  pushUndo();
+  var nid = state.nextId || (state.shapes.reduce(function(m,q){ return Math.max(m, q.id||0); }, 0) + 1);
+  state.nextId = nid + 1;
+  var created;
+  if(Math.abs(D1 - D2) < 1){
+    var len = Math.round(Math.PI * D1);
+    var hh = Math.round(H);
+    created = {
+      id: nid, name: 'Развёртка ' + (s.name || ('Ø'+Math.round(D1))) + ' (' + len + '×' + hh + ')',
+      kind: 'rect', op: 'add', visible: true,
+      x: Math.round(startX), y: Math.round(cy - hh / 2),
+      w: len, h: hh, cr: [0,0,0,0], extH: Number(state.thickness || 2), taper: 100,
+      isFlatPattern: true
+    };
+    toast('Создан лист развёртки цилиндра: ' + len + ' × ' + hh + ' мм');
+  } else {
+    var r1 = Math.max(D1, D2) / 2, r2 = Math.min(D1, D2) / 2, dr = Math.max(0.5, r1 - r2);
+    var L = Math.sqrt(dr * dr + H * H), Rout = (r1 * L) / dr, Rin = Math.max(0, Rout - L);
+    var angDeg = Math.min(355, (360 * r1) / Rout), ang = angDeg * Math.PI / 180;
+    var segs = 28, pts = [];
+    var cxS = startX + Rout, cyS = cy;
+    for(var i = 0; i <= segs; i++){
+      var a = -Math.PI/2 - ang/2 + (ang * i / segs);
+      pts.push({ x: Math.round((cxS + Math.cos(a) * Rout) * 10) / 10, y: Math.round((cyS + Math.sin(a) * Rout) * 10) / 10 });
+    }
+    if(Rin > 1){
+      for(var j = segs; j >= 0; j--){
+        var a2 = -Math.PI/2 - ang/2 + (ang * j / segs);
+        pts.push({ x: Math.round((cxS + Math.cos(a2) * Rin) * 10) / 10, y: Math.round((cyS + Math.sin(a2) * Rin) * 10) / 10 });
+      }
+    } else {
+      pts.push({ x: Math.round(cxS * 10) / 10, y: Math.round(cyS * 10) / 10 });
+    }
+    created = {
+      id: nid, name: 'Сектор ' + (s.name || 'конуса') + ' (α=' + fmt(angDeg) + '°)',
+      kind: 'poly', op: 'add', visible: true,
+      points: pts, cr: pts.map(function(){ return 0; }),
+      extH: Number(state.thickness || 2), taper: 100,
+      isFlatPattern: true
+    };
+    toast('Создан сектор конуса: R=' + Math.round(Rout) + '/' + Math.round(Rin) + ', α=' + fmt(angDeg) + '°');
+  }
+  state.shapes.push(created);
+  state.mode = '2d';
+  state.selected = { type: 'shape', id: created.id };
+  var cb2 = shapeCenter(created);
+  state.cam2d.x = -cb2.x * state.cam2d.scale;
+  state.cam2d.y = -cb2.y * state.cam2d.scale;
+  renderAll();
+}
+
+function loadCross4(){
+  pushUndo();
+  state.revolve = null; state.bends = []; state.selected = null; state.welded = false;
+  var ro = 50, ri = 25, len = 300;
+  var specs = [
+    { name: 'Труба +X', rx: 0, ry: 90, rz: 0, snappedTo: null, snapMode: null },
+    { name: 'Труба −X', rx: 0, ry: -90, rz: 0, snappedTo: 1, snapMode: 'center' },
+    { name: 'Труба +Z', rx: 0, ry: 0, rz: 0, snappedTo: 1, snapMode: 'center' },
+    { name: 'Труба −Z', rx: 180, ry: 0, rz: 0, snappedTo: 1, snapMode: 'center' }
+  ];
+  state.shapes = [];
+  var nid = 1;
+  specs.forEach(function(sp, idx){
+    var ox = idx * 140 - 210;
+    var baseId = nid++;
+    var holeId = nid++;
+    var gid = 'grp_' + baseId;
+    state.shapes.push({ id: baseId, name: sp.name, kind: 'circle', op: 'add', visible: true, x: ox, y: 0, r: ro, extH: len, taper: 100, px: 0, py: 0, pz: 0, rx: sp.rx, ry: sp.ry, rz: sp.rz, snappedTo: sp.snappedTo === 1 ? 1 : null, snapMode: sp.snapMode, groupId: gid });
+    state.shapes.push({ id: holeId, name: 'Отв. ' + sp.name, kind: 'circle', op: 'sub', visible: true, x: ox, y: 0, r: ri, groupId: gid });
+  });
+  state.nextId = nid;
+  state.assySelId = 1;
+  state.cam3d = { yaw: -0.55, pitch: 0.35, zoom: 0.9, panX: 0, panY: 0 };
+}
+function loadCross5(){
+  pushUndo();
+  state.revolve = null; state.bends = []; state.selected = null; state.welded = false;
+  var sz = 100, h = 20;
+  var specs = [
+    { name: 'Центр', px: 0, py: 0, pz: 0 },
+    { name: 'Правый', px: 100, py: 0, pz: 0 },
+    { name: 'Левый', px: -100, py: 0, pz: 0 },
+    { name: 'Верхний', px: 0, py: 0, pz: 100 },
+    { name: 'Нижний', px: 0, py: 0, pz: -100 }
+  ];
+  state.shapes = specs.map(function(sp, idx){
+    var ox = (idx - 2) * 120;
+    return { id: idx + 1, name: sp.name, kind: 'rect', op: 'add', visible: true, x: ox - sz/2, y: -sz/2, w: sz, h: sz, cr: [0,0,0,0], extH: h, taper: 100, px: sp.px, py: sp.py, pz: sp.pz, rx: 0, ry: 0, rz: 0, snappedTo: null, snapMode: null };
+  });
+  state.nextId = 6;
+  state.assySelId = 1;
+  state.cam3d = { yaw: -0.35, pitch: 0.32, zoom: 1.0, panX: 0, panY: 0 };
+}
+
+// ---------- 3D ASSEMBLY OF USER'S OWN 2D SHAPES ----------
+function ensureAssyProps(s){
+  if(s.extH === undefined) s.extH = s.kind === 'circle' ? 60 : Number(state.thickness || 10);
+  if(s.taper === undefined) s.taper = 100;
+  if(s.px === undefined) s.px = s.kind === 'circle' ? s.x : (s.kind === 'rect' ? s.x + s.w/2 : 0);
+  if(s.py === undefined) s.py = 0; // All parts start statically parallel in the same depth plane (Y=0)
+  if(s.pz === undefined) s.pz = 0;
+  if(s.rx === undefined) s.rx = 0;
+  if(s.ry === undefined) s.ry = 0;
+  if(s.rz === undefined) s.rz = 0;
+  if(s.snappedTo === undefined) s.snappedTo = null;
+  if(s.snapMode === undefined) s.snapMode = null; // 'rim' (coaxial end-to-end) | 'center' (shared center, keeps own angle + ox/oy/oz offset)
+  if(s.ox === undefined) s.ox = 0;
+  if(s.oy === undefined) s.oy = 0;
+  if(s.oz === undefined) s.oz = 0;
+}
+function syncSnappedChildren(){
+  var byId = {};
+  var adds = [];
+  state.shapes.forEach(function(q){
+    if(q.visible && q.op === 'add'){ ensureAssyProps(q); byId[q.id] = q; adds.push(q); }
+  });
+  var maxPasses = adds.length + 2;
+  for(var pass = 0; pass < maxPasses; pass++){
+    var changed = false;
+    for(var i = 0; i < adds.length; i++){
+      var q = adds[i];
+      if(!q.snappedTo) continue;
+      var tgt = byId[q.snappedTo];
+      if(!tgt || tgt.id === q.id){ q.snappedTo = null; q.snapMode = null; changed = true; continue; }
+      var nx, ny, nz, nrx, nry, nrz;
+      if(q.snapMode === 'center'){
+        nx = tgt.px + (Number(q.ox)||0); ny = tgt.py + (Number(q.oy)||0); nz = tgt.pz + (Number(q.oz)||0);
+        nrx = q.rx || 0; nry = q.ry || 0; nrz = q.rz || 0; // preserve own angle + local slide offset!
+      } else {
+        var topVec = rotPt3(0, 0, Math.max(2, Number(tgt.extH) || 10), tgt.rx, tgt.ry, tgt.rz);
+        nx = tgt.px + topVec.x; ny = tgt.py + topVec.y; nz = tgt.pz + topVec.z;
+        nrx = tgt.rx || 0; nry = tgt.ry || 0; nrz = tgt.rz || 0;
+      }
+      if(Math.abs(q.px - nx) > 1e-4 || Math.abs(q.py - ny) > 1e-4 || Math.abs(q.pz - nz) > 1e-4 || q.rx !== nrx || q.ry !== nry || q.rz !== nrz){
+        q.px = nx; q.py = ny; q.pz = nz; q.rx = nrx; q.ry = nry; q.rz = nrz;
+        changed = true;
+      }
+    }
+    if(!changed) break;
+  }
+}
+function rotPt3(x, y, z, rxDeg, ryDeg, rzDeg){
+  var rx = (rxDeg||0)*Math.PI/180, ry = (ryDeg||0)*Math.PI/180, rz = (rzDeg||0)*Math.PI/180;
+  // X
+  var cy = Math.cos(rx), sy = Math.sin(rx);
+  var y1 = y*cy - z*sy, z1 = y*sy + z*cy, x1 = x;
+  // Y
+  cy = Math.cos(ry); sy = Math.sin(ry);
+  var x2 = x1*cy + z1*sy, z2 = -x1*sy + z1*cy, y2 = y1;
+  // Z
+  cy = Math.cos(rz); sy = Math.sin(rz);
+  return { x: x2*cy - y2*sy, y: x2*sy + y2*cy, z: z2 };
+}
+var assyHitBoxes = [];
+var assyScale = 1;
+var assyHeightHandle = null; // {id, x, y}
+function renderAssy3D(){
+  var _dp = document.getElementById('assy-dpad'); if(_dp) _dp.hidden = false;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = stage.clientWidth || 360, h = stage.clientHeight || 420;
+  c3d.width = Math.round(w * dpr); c3d.height = Math.round(h * dpr);
+  var ctx = c3d.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  var parts = state.shapes.filter(function(s){ return s.visible && s.op === 'add'; });
+  if(!parts.length){
+    ctx.fillStyle = '#8fa3c0'; ctx.font = '13px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Нарисуй фигуры в 2D Эскиз — здесь их можно вытянуть (H), сузить в конус и повернуть на 360°', w/2, h/2);
+    return;
+  }
+  parts.forEach(ensureAssyProps);
+  syncSnappedChildren();
+  if(!state.assySelId || !parts.find(function(s){ return s.id === state.assySelId; })) state.assySelId = parts[0].id;
+
+  // Compute scene bounding span
+  var maxSpan = 160;
+  parts.forEach(function(p){
+    var sz = p.kind === 'circle' ? p.r*2 : p.kind === 'rect' ? Math.max(p.w, p.h) : 100;
+    maxSpan = Math.max(maxSpan, Math.abs(p.px)+sz, Math.abs(p.py)+sz, Math.abs(p.pz)+p.extH);
+  });
+  var sc = (Math.min(w, h) * 0.56) / maxSpan * state.cam3d.zoom;
+  assyScale = sc;
+  assyHitBoxes = [];
+
+  var faces = [], segs = 28;
+  parts.forEach(function(p){
+    var isSel = !state.welded && p.id === state.assySelId;
+    var H = Math.max(2, Number(p.extH) || 10);
+    var tap = Math.max(0, Math.min(250, Number(p.taper) || 100)) / 100;
+    var hue = state.welded ? 160 : (p.kind === 'circle' ? 200 : 212);
+    var sat = state.welded ? 48 : 42;
+    var stroke = isSel ? '#fbbf24' : (state.welded ? 'rgba(110,231,183,.38)' : 'rgba(103,232,249,.26)');
+    var bminX=1e9, bmaxX=-1e9, bminY=1e9, bmaxY=-1e9, avgD=0, cntD=0;
+    function xf(lx, ly, lz){
+      var r = rotPt3(lx, ly, lz, p.rx, p.ry, p.rz);
+      var pr = project3D({ x: r.x + p.px, y: r.y + p.py, z: r.z + p.pz }, w, h, sc);
+      bminX = Math.min(bminX, pr.x); bmaxX = Math.max(bmaxX, pr.x);
+      bminY = Math.min(bminY, pr.y); bmaxY = Math.max(bmaxY, pr.y);
+      avgD += pr.depth; cntD++;
+      return pr;
+    }
+
+    if(p.kind === 'circle'){
+      var r0 = Math.max(2, p.r), r1 = Math.max(0, p.r * tap);
+      for(var i=0; i<segs; i++){
+        var a0=(i/segs)*Math.PI*2, a1=((i+1)/segs)*Math.PI*2, am=(a0+a1)/2;
+        var pr = [xf(Math.cos(a0)*r0,Math.sin(a0)*r0,0), xf(Math.cos(a1)*r0,Math.sin(a1)*r0,0),
+                  xf(Math.cos(a1)*r1,Math.sin(a1)*r1,H), xf(Math.cos(a0)*r1,Math.sin(a0)*r1,H)];
+        var light = 0.5 + 0.5 * Math.cos(am - state.cam3d.yaw - 0.7);
+        faces.push({ pid:p.id, sub:2, depth:(pr[0].depth+pr[1].depth+pr[2].depth+pr[3].depth)/4, poly:pr, fill:'hsl('+hue+','+sat+'%,'+Math.round(28+light*36)+'%)', stroke:stroke });
+      }
+      var top = [], bot = [];
+      for(var li=0; li<segs; li++){
+        var la=(li/segs)*Math.PI*2;
+        top.push(xf(Math.cos(la)*r1, Math.sin(la)*r1, H));
+        bot.push(xf(Math.cos(la)*r0, Math.sin(la)*r0, 0));
+      }
+      var pBaseC = shapeCenter(p);
+      var mySubs = ownedSubs(p);
+      var topHoles = [], botHoles = [];
+      mySubs.forEach(function(sb){
+        var sc2 = shapeCenter(sb);
+        var ox2 = sc2.x - pBaseC.x, oy2 = sc2.y - pBaseC.y;
+        var hPtsT = [], hPtsB = [];
+        if(sb.kind === 'circle'){
+          for(var hi=0; hi<16; hi++){
+            var ha = (hi/16)*Math.PI*2;
+            hPtsT.push(xf(ox2 + Math.cos(ha)*sb.r, oy2 + Math.sin(ha)*sb.r, H));
+            hPtsB.push(xf(ox2 + Math.cos(ha)*sb.r, oy2 + Math.sin(ha)*sb.r, 0));
+          }
+        } else if(sb.kind === 'rect'){
+          var hsw = sb.w/2, hsh = sb.h/2;
+          [[ox2-hsw,oy2-hsh],[ox2+hsw,oy2-hsh],[ox2+hsw,oy2+hsh],[ox2-hsw,oy2+hsh]].forEach(function(pt){
+            hPtsT.push(xf(pt[0], pt[1], H)); hPtsB.push(xf(pt[0], pt[1], 0));
+          });
+        }
+        if(hPtsT.length >= 3){
+          topHoles.push(hPtsT); botHoles.push(hPtsB);
+          for(var wi=0; wi<hPtsT.length; wi++){
+            var wn = (wi+1)%hPtsT.length;
+            faces.push({ pid:p.id, sub:1, depth:(hPtsB[wi].depth+hPtsB[wn].depth+hPtsT[wn].depth+hPtsT[wi].depth)/4, poly:[hPtsB[wi],hPtsB[wn],hPtsT[wn],hPtsT[wi]], fill:'rgba(15,23,42,.92)', stroke:'rgba(248,113,113,.45)' });
+          }
+        }
+      });
+      var topD = top.reduce(function(a,b){return a+b.depth;},0)/top.length;
+      var botD = bot.reduce(function(a,b){return a+b.depth;},0)/bot.length;
+      faces.push({ pid:p.id, sub:(topD <= botD ? 3 : 0), depth: topD, poly:top, holes:topHoles, fill:isSel?'hsl(42, 72%, 52%)':'hsl('+hue+','+sat+'%,54%)', stroke:stroke });
+      faces.push({ pid:p.id, sub:(botD < topD ? 3 : 0), depth: botD, poly:bot, holes:botHoles, fill:'hsl('+hue+','+sat+'%,28%)', stroke:stroke });
+    } else {
+      var hw = (p.kind === 'rect' ? p.w : 80)/2, hh = (p.kind === 'rect' ? p.h : 80)/2;
+      var hw1 = hw * tap, hh1 = hh * tap;
+      var V = [xf(-hw,-hh,0),xf(hw,-hh,0),xf(hw,hh,0),xf(-hw,hh,0), xf(-hw1,-hh1,H),xf(hw1,-hh1,H),xf(hw1,hh1,H),xf(-hw1,hh1,H)];
+      var pBaseR = shapeCenter(p);
+      var mySubsR = ownedSubs(p);
+      var rTopH = [], rBotH = [];
+      mySubsR.forEach(function(sb){
+        var sc2 = shapeCenter(sb), ox2 = sc2.x - pBaseR.x, oy2 = sc2.y - pBaseR.y;
+        var hPtsT = [], hPtsB = [];
+        if(sb.kind === 'circle'){
+          for(var hi=0; hi<16; hi++){
+            var ha = (hi/16)*Math.PI*2;
+            hPtsT.push(xf(ox2+Math.cos(ha)*sb.r, oy2+Math.sin(ha)*sb.r, H));
+            hPtsB.push(xf(ox2+Math.cos(ha)*sb.r, oy2+Math.sin(ha)*sb.r, 0));
+          }
+        } else if(sb.kind === 'rect'){
+          var hsw = sb.w/2, hsh = sb.h/2;
+          [[ox2-hsw,oy2-hsh],[ox2+hsw,oy2-hsh],[ox2+hsw,oy2+hsh],[ox2-hsw,oy2+hsh]].forEach(function(pt){
+            hPtsT.push(xf(pt[0], pt[1], H)); hPtsB.push(xf(pt[0], pt[1], 0));
+          });
+        }
+        if(hPtsT.length >= 3){
+          rTopH.push(hPtsT); rBotH.push(hPtsB);
+          for(var wi=0; wi<hPtsT.length; wi++){
+            var wn = (wi+1)%hPtsT.length;
+            faces.push({ pid:p.id, sub:1, depth:(hPtsB[wi].depth+hPtsB[wn].depth+hPtsT[wn].depth+hPtsT[wi].depth)/4, poly:[hPtsB[wi],hPtsB[wn],hPtsT[wn],hPtsT[wi]], fill:'rgba(15,23,42,.92)', stroke:'rgba(248,113,113,.45)' });
+          }
+        }
+      });
+      [[0,1,5,4,38],[1,2,6,5,48],[2,3,7,6,32],[3,0,4,7,44]].forEach(function(q){
+        faces.push({ pid:p.id, sub:2, depth:(V[q[0]].depth+V[q[1]].depth+V[q[2]].depth+V[q[3]].depth)/4, poly:[V[q[0]],V[q[1]],V[q[2]],V[q[3]]], fill:'hsl('+hue+','+sat+'%,'+q[4]+'%)', stroke:stroke });
+      });
+      var rTopD = (V[4].depth+V[5].depth+V[6].depth+V[7].depth)/4;
+      var rBotD = (V[0].depth+V[3].depth+V[2].depth+V[1].depth)/4;
+      faces.push({ pid:p.id, sub:(rTopD <= rBotD ? 3 : 0), depth: rTopD, poly:[V[4],V[5],V[6],V[7]], holes:rTopH, fill:isSel?'hsl(42, 72%, 52%)':'hsl('+hue+','+sat+'%,54%)', stroke:stroke });
+      faces.push({ pid:p.id, sub:(rBotD < rTopD ? 3 : 0), depth: rBotD, poly:[V[0],V[3],V[2],V[1]], holes:rBotH, fill:'hsl('+hue+','+sat+'%,26%)', stroke:stroke });
+    }
+    assyHitBoxes.push({ id: p.id, minX: bminX-8, maxX: bmaxX+8, minY: bminY-8, maxY: bmaxY+8, depth: cntD ? avgD/cntD : 0 });
+  });
+
+  var partDepth = {};
+  parts.forEach(function(p){
+    var ctr = rotPt3(0, 0, (Number(p.extH)||10)/2, p.rx, p.ry, p.rz);
+    partDepth[p.id] = project3D({ x: ctr.x + p.px, y: ctr.y + p.py, z: ctr.z + p.pz }, w, h, sc).depth;
+  });
+  faces.sort(function(a,b){
+    if(a.pid !== b.pid){
+      var pdA = (a.pid in partDepth) ? partDepth[a.pid] : a.depth;
+      var pdB = (b.pid in partDepth) ? partDepth[b.pid] : b.depth;
+      if(Math.abs(pdB - pdA) > 0.01) return pdB - pdA;
+    }
+    if(a.sub !== b.sub) return (a.sub||0) - (b.sub||0);
+    return b.depth - a.depth;
+  });
+  faces.forEach(function(f){
+    ctx.beginPath();
+    f.poly.forEach(function(q,i){ if(i===0) ctx.moveTo(q.x,q.y); else ctx.lineTo(q.x,q.y); });
+    ctx.closePath();
+    if(f.holes && f.holes.length){
+      f.holes.forEach(function(hl){
+        if(hl.length < 3) return;
+        hl.forEach(function(q,i){ if(i===0) ctx.moveTo(q.x,q.y); else ctx.lineTo(q.x,q.y); });
+        ctx.closePath();
+      });
+      ctx.fillStyle = f.fill; ctx.fill('evenodd');
+    } else {
+      ctx.fillStyle = f.fill; ctx.fill();
+    }
+    ctx.strokeStyle = f.stroke; ctx.lineWidth = 0.85; ctx.stroke();
+  });
+
+  assyHeightHandle = null;
+  var sel = parts.find(function(s){ return s.id === state.assySelId; });
+  if(sel && !state.welded){
+    var sh = Math.max(2, Number(sel.extH) || 10);
+    var topR = rotPt3(0, 0, sh, sel.rx, sel.ry, sel.rz);
+    var botR = rotPt3(0, 0, 0, sel.rx, sel.ry, sel.rz);
+    var hp = project3D({ x: topR.x + sel.px, y: topR.y + sel.py, z: topR.z + sel.pz }, w, h, sc);
+    var bp = project3D({ x: botR.x + sel.px, y: botR.y + sel.py, z: botR.z + sel.pz }, w, h, sc);
+    var hx = hp.x, hy = hp.y - 18;
+    // Guide shaft
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bp.x, bp.y); ctx.lineTo(hp.x, hp.y); ctx.lineTo(hx, hy); ctx.stroke();
+    // Yellow draggable knob
+    ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(hx, hy, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0b1220'; ctx.font = 'bold 11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('▲', hx, hy - 0.5);
+    // Label beside knob
+    ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12px system-ui,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('В=' + Math.round(sh) + ' мм', hx + 14, hy);
+    assyHeightHandle = { id: sel.id, x: hx, y: hy };
+  }
+  document.getElementById('hud-pill') && null;
+  document.getElementById('hud-info').innerHTML = (state.welded ? '<strong>Сшитая сборка</strong> · ' : '<strong>3D Сборка</strong> · ') + parts.length + ' дет.' + (sel ? (' · В=' + Math.round(sel.extH) + ' мм') : '');
+  renderAssyInspector();
+  if(window._updateDpadReadout && sel) window._updateDpadReadout(sel);
+}
+
+var lastAssyKey = '';
+function renderAssyInspector(force){
+  var r1 = document.getElementById('assy-props-row'), r2 = document.getElementById('assy-xform-row');
+  if(!r1 || !r2) return;
+  var p = state.shapes.find(function(s){ return s.id === state.assySelId && s.op === 'add' && s.visible; });
+  var key = (p ? p.id : 0) + ':' + (state.welded ? 1 : 0) + ':' + (p && p.snappedTo ? p.snappedTo : 0) + ':' + (p && p.snapMode ? p.snapMode : '') + ':' + state.assyDragMode;
+  if(!force && key === lastAssyKey && (r1.contains(document.activeElement) || r2.contains(document.activeElement))) return;
+  lastAssyKey = key;
+  if(!p){ r1.innerHTML = '<span class="hint-line">Нарисуй деталь в 2D</span>'; r2.innerHTML = ''; return; }
+  ensureAssyProps(p);
+  var dimBadges = p.kind === 'circle'
+    ? ('<span class="pill" style="font-size:10.5px">Ø' + fmt(p.r*2) + '</span>')
+    : (p.kind === 'rect' ? ('<span class="pill" style="font-size:10.5px">Ш' + fmt(p.w) + '×Д' + fmt(p.h) + '</span>') : '');
+  r1.innerHTML = '<button type="button" class="btn" id="btn-to-bend" style="min-height:26px;font-size:11px;padding:0 7px">Гибка 2D</button>' + dimBadges +
+    '<label class="field-inline hi">В <input data-ap="extH" inputmode="decimal" type="number" min="2" step="10" class="narrow" value="' + fmt(p.extH) + '"/></label>' +
+    '<label class="field-inline">Верх% <input data-ap="taper" inputmode="decimal" type="number" min="0" max="200" step="10" class="narrow" value="' + fmt(p.taper) + '"/></label>' +
+    '<button type="button" class="btn ' + (p.snappedTo && p.snapMode!=='center' ? 'btn-amber' : '') + '" id="assy-snap-btn" style="min-height:26px;font-size:11px;padding:0 7px" title="Соосно прижать торец к торцу">' + (p.snappedTo && p.snapMode!=='center' ? '🧲 Отжать' : '🧲 Торец') + '</button>' +
+    '<button type="button" class="btn ' + (p.snappedTo && p.snapMode==='center' ? 'btn-cyan' : '') + '" id="assy-center-btn" style="min-height:26px;font-size:11px;padding:0 7px" title="Свести по центрам (крест / Т-стык) с сохранением своего угла">' + (p.snappedTo && p.snapMode==='center' ? '⊕ Отжать' : '⊕ В центр') + '</button>' +
+    '<button type="button" class="btn ' + (state.assyDragMode==='rot'?'btn-cyan':'') + '" id="assy-rotmode-btn" style="min-height:26px;font-size:11px;padding:0 7px">' + (state.assyDragMode==='rot'?'🔄 Крутить деталь':'✋ Двигать деталь') + '</button>' +
+    '<button type="button" class="btn btn-green" id="assy-weld-btn" style="min-height:26px;font-size:11px;padding:0 7px">' + (state.welded ? '✓ Сшито' : '🔗 Сшить') + '</button>';
+  r2.innerHTML = '';
+  function bind(c){
+    c.querySelectorAll('[data-ap]').forEach(function(inp){
+      inp.addEventListener('input', function(){
+        var v = Number(inp.value); if(!isFinite(v)) return;
+        p[inp.dataset.ap] = v;
+        renderAssy3D(); renderTechProcess();
+      });
+    });
+  }
+  bind(r1); bind(r2);
+  document.getElementById('btn-to-bend').addEventListener('click', function(){ state.assyMode = false; renderAll(); });
+  function pickClosestTarget(){
+    var others = state.shapes.filter(function(q){ return q.visible && q.op === 'add' && q.id !== p.id && q.snappedTo !== p.id; });
+    if(!others.length) return null;
+    others.forEach(ensureAssyProps);
+    others.sort(function(a,b){
+      return Math.hypot(a.px-p.px, a.py-p.py, a.pz-p.pz) - Math.hypot(b.px-p.px, b.py-p.py, b.pz-p.pz);
+    });
+    return others[0];
+  }
+  document.getElementById('assy-snap-btn').addEventListener('click', function(){
+    if(p.snappedTo && p.snapMode !== 'center'){
+      p.snappedTo = null; p.snapMode = null;
+      toast('Магнит снят — деталь свободна');
+      renderAssyInspector(true); renderAssy3D();
+      return;
+    }
+    var tgt = pickClosestTarget();
+    if(!tgt){ toast('Нужно минимум 2 детали'); return; }
+    p.snappedTo = tgt.id; p.snapMode = 'rim';
+    syncSnappedChildren();
+    toast('Торец к торцу с «' + (tgt.name||'детали') + '»');
+    renderAssyInspector(true); renderAssy3D();
+  });
+  document.getElementById('assy-center-btn').addEventListener('click', function(){
+    if(p.snappedTo && p.snapMode === 'center'){
+      p.snappedTo = null; p.snapMode = null;
+      toast('Отжато из центра — деталь свободна');
+      renderAssyInspector(true); renderAssy3D();
+      return;
+    }
+    var tgt = pickClosestTarget();
+    if(!tgt){ toast('Нужно минимум 2 детали'); return; }
+    p.snappedTo = tgt.id; p.snapMode = 'center'; p.ox = 0; p.oy = 0; p.oz = 0;
+    syncSnappedChildren();
+    toast('Сведено по центру с «' + (tgt.name||'детали') + '» (угол сохранён)');
+    renderAssyInspector(true); renderAssy3D();
+  });
+  document.getElementById('assy-rotmode-btn').addEventListener('click', function(){
+    state.assyDragMode = state.assyDragMode === 'rot' ? 'move' : 'rot';
+    toast(state.assyDragMode === 'rot' ? 'Тяни деталь — она крутится на 360°' : 'Тяни деталь — она двигается');
+    renderAssyInspector(true);
+  });
+
+  document.getElementById('assy-weld-btn').addEventListener('click', function(){
+    state.welded = !state.welded;
+    toast(state.welded ? 'Детали сшиты в одну модель!' : 'Сборка разобрана');
+    renderAssyInspector(true); renderAssy3D();
+  });
+}
+
+function shapeToExactLoop(s){
+  if(s.kind === 'circle'){
+    var pts = [], n = 40;
+    for(var i = 0; i < n; i++){
+      var a = (i / n) * Math.PI * 2;
+      pts.push({ x: s.x + Math.cos(a) * s.r, y: s.y + Math.sin(a) * s.r });
+    }
+    return pts;
+  }
+  if(s.kind === 'rect'){
+    var base = [
+      { x: s.x, y: s.y }, { x: s.x + s.w, y: s.y },
+      { x: s.x + s.w, y: s.y + s.h }, { x: s.x, y: s.y + s.h }
+    ];
+    var cr = getCornerRadii(s);
+    return (cr && cr.some(function(v){ return v > 0; })) ? filletPoly(base, cr) : base;
+  }
+  if(s.kind === 'poly' && s.points && s.points.length >= 3){
+    var crP = Array.isArray(s.cr) ? s.cr : (s.r ? s.points.map(function(){ return s.r; }) : null);
+    return (crP && crP.some(function(v){ return v > 0; })) ? filletPoly(s.points, crP) : s.points.slice();
+  }
+  return [];
+}
+function render3D(){
+  if(state.assyMode){ renderAssy3D(); return; }
+  var _dp2 = document.getElementById('assy-dpad'); if(_dp2) _dp2.hidden = true;
+  if(state.revolve){ renderRevolve3D(); return; }
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = stage.clientWidth || 360, h = stage.clientHeight || 420;
+  c3d.width = Math.round(w * dpr);
+  c3d.height = Math.round(h * dpr);
+  var ctx = c3d.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  var outerLoops = [], holeLoops = [];
+  state.shapes.forEach(function(s){
+    if(!s.visible) return;
+    var lp = shapeToExactLoop(s);
+    if(lp.length < 3) return;
+    if(s.op === 'sub') holeLoops.push(lp);
+    else outerLoops.push(lp);
+  });
+  if(!outerLoops.length){
+    ctx.fillStyle = '#8fa3c0'; ctx.font = '14px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Нарисуй деталь в 2D Эскизе', w / 2, h / 2);
+    return;
+  }
+
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  outerLoops.forEach(function(lp){ lp.forEach(function(p){ if(p.x < x0) x0 = p.x; if(p.y < y0) y0 = p.y; if(p.x > x1) x1 = p.x; if(p.y > y1) y1 = p.y; }); });
+  var cx0 = (x0 + x1) / 2, cy0 = (y0 + y1) / 2;
+  var baseScale = (Math.min(w, h) * 0.62) / Math.max(60, x1 - x0, y1 - y0) * state.cam3d.zoom;
+  var bends = state.bends.filter(function(b){ return b.visible; });
+  var foldT = state.foldPct / 100;
+
+  var panels = outerLoops.map(function(lp){
+    var myHoles = holeLoops.filter(function(hl){
+      return hl.length >= 3 && pointInPoly(hl[0].x, hl[0].y, lp);
+    });
+    return {
+      pts: lp.map(function(p){ return { x: p.x - cx0, y: p.y - cy0 }; }),
+      holes: myHoles.map(function(hl){ return hl.map(function(p){ return { x: p.x - cx0, y: p.y - cy0 }; }); }),
+      transforms: []
+    };
+  });
+
+  bends.forEach(function(b){
+    var o = { x: b.x1 - cx0, y: b.y1 - cy0 };
+    var dx = b.x2 - b.x1, dy = b.y2 - b.y1, len = Math.hypot(dx, dy);
+    if(len < 1) return;
+    var axis = { x: dx / len, y: dy / len, z: 0 };
+    var nPos = { x: -axis.y, y: axis.x }, nNeg = { x: axis.y, y: -axis.x };
+    var ang = (b.angle * Math.PI / 180) * (b.dir < 0 ? -1 : 1) * foldT;
+    var next = [];
+    panels.forEach(function(pan){
+      var a = clipPolyHalfPlane(pan.pts, o, nNeg);
+      var c = clipPolyHalfPlane(pan.pts, o, nPos);
+      if(a.length >= 3) next.push({ pts: a, holes: pan.holes.map(function(hl){ return clipPolyHalfPlane(hl, o, nNeg); }).filter(function(hl){ return hl.length >= 3; }), transforms: pan.transforms });
+      if(c.length >= 3) next.push({ pts: c, holes: pan.holes.map(function(hl){ return clipPolyHalfPlane(hl, o, nPos); }).filter(function(hl){ return hl.length >= 3; }), transforms: [{ o: o, axis: axis, angle: ang }].concat(pan.transforms) });
+    });
+    panels = next;
+  });
+
+  function lift(pt, trs, z){
+    var p = { x: pt.x, y: pt.y, z: z };
+    for(var i = 0; i < trs.length; i++){
+      var tr = trs[i];
+      var r = rotateVecAroundAxis({ x: p.x - tr.o.x, y: p.y - tr.o.y, z: p.z }, tr.axis, tr.angle);
+      p = { x: tr.o.x + r.x, y: tr.o.y + r.y, z: r.z };
+    }
+    return p;
+  }
+
+  var t = Math.max(0.5, state.thickness), faces = [];
+  panels.forEach(function(pan){
+    if(!pan.pts || pan.pts.length < 3) return;
+    var top3 = pan.pts.map(function(pt){ return lift(pt, pan.transforms, t / 2); });
+    var bot3 = pan.pts.map(function(pt){ return lift(pt, pan.transforms, -t / 2); });
+    var safeHoles = (pan.holes || []).filter(function(hl){ return hl && hl.length >= 3; });
+    var topH = safeHoles.map(function(hl){ return hl.map(function(pt){ return lift(pt, pan.transforms, t / 2); }); });
+    var botH = safeHoles.map(function(hl){ return hl.map(function(pt){ return lift(pt, pan.transforms, -t / 2); }); });
+    var u = { x: top3[1].x - top3[0].x, y: top3[1].y - top3[0].y, z: top3[1].z - top3[0].z };
+    var v = { x: top3[2].x - top3[0].x, y: top3[2].y - top3[0].y, z: top3[2].z - top3[0].z };
+    var nx = u.y * v.z - u.z * v.y, ny = u.z * v.x - u.x * v.z, nz = u.x * v.y - u.y * v.x;
+    var nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    var dVal = Math.abs(nx * 0.45 + ny * -0.5 + nz * 0.74);
+    var col = 'hsl(204, 62%, ' + Math.round(32 + dVal * 34) + '%)';
+    var pT = top3.map(function(p){ return project3D(p, w, h, baseScale); });
+    var pB = bot3.map(function(p){ return project3D(p, w, h, baseScale); });
+    var dT = pT.reduce(function(a, b){ return a + b.depth; }, 0) / pT.length;
+    var dB = pB.reduce(function(a, b){ return a + b.depth; }, 0) / pB.length;
+    var pTopH = topH.map(function(hl){ return hl.map(function(p){ return project3D(p, w, h, baseScale); }); });
+    var pBotH = botH.map(function(hl){ return hl.map(function(p){ return project3D(p, w, h, baseScale); }); });
+    for(var hi = 0; hi < pTopH.length; hi++){
+      var th = pTopH[hi], bh = pBotH[hi];
+      if(th.length < 3 || bh.length !== th.length) continue;
+      for(var hk = 0; hk < th.length; hk++){
+        var hn = (hk + 1) % th.length;
+        var hq = [th[hk], th[hn], bh[hn], bh[hk]];
+        faces.push({ depth: (hq[0].depth + hq[1].depth + hq[2].depth + hq[3].depth) / 4, poly: hq, holes: [], fill: '#0f172a', stroke: 'rgba(248,113,113,.45)' });
+      }
+    }
+    faces.push({ depth: dT, poly: pT, holes: pTopH, fill: col, stroke: 'rgba(103,232,249,.65)' });
+    faces.push({ depth: dB, poly: pB, holes: pBotH, fill: col, stroke: 'rgba(56,189,248,.45)' });
+    var step = pan.pts.length > 60 ? 2 : 1;
+    for(var i = 0; i < pan.pts.length; i += step){
+      var j = (i + step) % pan.pts.length;
+      var q = [pT[i], pT[j], pB[j], pB[i]];
+      faces.push({ depth: (q[0].depth + q[1].depth + q[2].depth + q[3].depth) / 4, poly: q, holes: [], fill: '#1e3a5f', stroke: 'rgba(103,232,249,.28)' });
+    }
+  });
+  faces.sort(function(a, b){ return b.depth - a.depth; });
+  faces.forEach(function(f){
+    ctx.beginPath();
+    f.poly.forEach(function(p, i){ if(i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.closePath();
+    f.holes.forEach(function(hl){ hl.forEach(function(p, i){ if(i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }); ctx.closePath(); });
+    ctx.fillStyle = f.fill; ctx.fill('evenodd');
+    ctx.strokeStyle = f.stroke; ctx.lineWidth = 0.85; ctx.stroke();
+  });
+  bends.forEach(function(b){
+    var p1 = project3D({ x: b.x1 - cx0, y: b.y1 - cy0, z: 0 }, w, h, baseScale);
+    var p2 = project3D({ x: b.x2 - cx0, y: b.y2 - cy0, z: 0 }, w, h, baseScale);
+    ctx.beginPath(); ctx.setLineDash([5, 4]); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+    ctx.strokeStyle = '#f87171'; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
+  });
+  document.getElementById('hud-info').innerHTML = '3D · <strong>' + panels.length + '</strong> гран. · t=<strong>' + fmt(t) + '</strong> мм · <strong>' + state.foldPct + '%</strong>';
+}
+
+// ---------- LAYERS & INSPECTOR ----------
+function renderLayers(){
+  var wrap = document.getElementById('layers-list');
+  var items = state.bends.map(function(b){ return { type: 'bend', obj: b }; })
+    .concat(state.shapes.slice().reverse().map(function(s){ return { type: 'shape', obj: s }; }));
+  if(!items.length){
+    wrap.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px">Список пуст — нарисуй фигуру</div>';
+    return;
+  }
+  wrap.innerHTML = items.map(function(it){
+    var t = it.type, o = it.obj;
+    var sel = state.selected && state.selected.type === t && state.selected.id === o.id;
+    var ico = t === 'bend' ? '⌵' : (o.kind === 'rect' ? '▭' : (o.kind === 'circle' ? '◯' : '⬠'));
+    var opBtn = t === 'shape'
+      ? '<button type="button" class="layer-op ' + (o.op === 'add' ? 'add' : 'sub') + '" data-lop="' + o.id + '">' + (o.op === 'add' ? '+' : '−') + '</button>'
+      : '<span class="layer-op sub">' + fmt(o.angle) + '°</span>';
+    return '<div class="layer-row ' + (sel ? 'sel' : '') + ' ' + (o.visible ? '' : 'hidden-item') + '" data-lsel="' + t + ':' + o.id + '">' +
+      '<span class="layer-ico">' + ico + '</span><span class="layer-name">' + o.name + '</span>' + opBtn +
+      '<button type="button" class="layer-op" data-leye="' + t + ':' + o.id + '">' + (o.visible ? '👁' : '🚫') + '</button>' +
+      '<button type="button" class="layer-op" data-ldel="' + t + ':' + o.id + '">✕</button></div>';
+  }).join('');
+}
+
+var lastInspKey = '';
+function renderInspector(force){
+  var row = document.getElementById('inspector-row');
+  var key = (state.tool === 'fillet' && state.selectedCorner) ? ('c:'+state.selectedCorner.shapeId+':'+state.selectedCorner.idx) : (state.selected ? (state.selected.type+':'+state.selected.id) : ('n:'+state.tool+':'+state.polyDraft.length));
+  if(!force && key === lastInspKey && row.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  lastInspKey = key;
+  if(state.tool === 'fillet' && state.selectedCorner){
+    var cs = state.shapes.find(function(x){ return x.id === state.selectedCorner.shapeId; });
+    if(cs){
+      var cArr = ensureCornerRadii(cs), ci = state.selectedCorner.idx, curR = cArr[ci] || 0;
+      row.innerHTML = '<span class="pill" style="color:#fde68a;border-color:#f59e0b">Угол ' + (ci + 1) + '</span>' +
+        '<input type="range" class="r-slider" id="corner-r-slider" min="0" max="40" step="1" value="' + Math.min(40, curR) + '"/>' +
+        '<label class="field-inline">R <input id="corner-r-inp" type="number" min="0" max="100" step="1" class="narrow" value="' + fmt(curR) + '"/></label>' +
+        '<button type="button" class="btn" data-cr="0">0</button>' +
+        '<button type="button" class="btn" data-cr="8">8</button>' +
+        '<button type="button" class="btn" data-cr="18">18</button>' +
+        '<button type="button" class="btn btn-amber" id="corner-r-all">Все углы</button>';
+      var setR = function(val){
+        var nv = Math.max(0, Math.min(100, Number(val) || 0));
+        cArr[ci] = nv;
+        document.getElementById('corner-r-slider').value = Math.min(40, nv);
+        document.getElementById('corner-r-inp').value = fmt(nv);
+        render2D();
+      };
+      document.getElementById('corner-r-slider').addEventListener('input', function(e){ setR(e.target.value); });
+      document.getElementById('corner-r-inp').addEventListener('change', function(e){ pushUndo(); setR(e.target.value); });
+      row.querySelectorAll('[data-cr]').forEach(function(b){ b.addEventListener('click', function(){ pushUndo(); setR(b.dataset.cr); }); });
+      document.getElementById('corner-r-all').addEventListener('click', function(){
+        pushUndo(); var v = cArr[ci] || 0;
+        for(var k = 0; k < cArr.length; k++) cArr[k] = v;
+        toast('Все углы: R' + fmt(v) + ' мм');
+        render2D();
+      });
+      return;
+    }
+  }
+  if(!state.selected){
+    if(state.tool === 'poly' && state.polyDraft.length){
+      row.innerHTML = '<span class="hint-line">Точек: ' + state.polyDraft.length + '</span>' +
+        '<button type="button" class="btn btn-green" id="poly-close-btn">✓ Замкнуть</button>' +
+        '<button type="button" class="btn btn-red" id="poly-cancel-btn">Отмена</button>';
+      document.getElementById('poly-close-btn').addEventListener('click', closePolyDraft);
+      document.getElementById('poly-cancel-btn').addEventListener('click', function(){ state.polyDraft = []; renderAll(); });
+      return;
+    }
+    var hints = {
+      select: 'Нажми на фигуру, чтобы двигать · по фону — сдвиг · 2 пальца / колесо — зум',
+      rect: 'Зажми ЛКМ или палец и проведи — нарисуешь прямоугольник',
+      slot: 'Зажми и проведи — нарисуешь овальный паз',
+      circle: 'Зажми ЛКМ или палец и проведи от центра — нарисуешь круг',
+      hole: 'Зажми ЛКМ или палец и проведи — вырежешь отверстие',
+      poly: 'Ставь точки кликами · нажми на зелёную первую точку для замыкания',
+      fillet: 'Нажми на жёлтый угол фигуры — скруглить радиус R',
+      bend: 'Проведи линию поперёк детали — создастся гиб 90°'
+    };
+    row.innerHTML = '<span class="hint-line">' + (hints[state.tool] || '') + '</span>';
+    return;
+  }
+  if(state.selected.type === 'shape'){
+    var s = state.shapes.find(function(x){ return x.id === state.selected.id; });
+    if(!s){ state.selected = null; renderInspector(); return; }
+    var fields = '';
+    if(s.kind === 'rect'){
+      fields = '<label class="field-inline">X <input data-inp="x" type="number" step="1" value="' + fmt(s.x) + '"/></label>' +
+        '<label class="field-inline">Y <input data-inp="y" type="number" step="1" value="' + fmt(s.y) + '"/></label>' +
+        '<label class="field-inline">Ш <input data-inp="w" type="number" min="4" step="1" value="' + fmt(s.w) + '"/></label>' +
+        '<label class="field-inline">Д <input data-inp="h" type="number" min="4" step="1" value="' + fmt(s.h) + '"/></label>' +
+        '<label class="field-inline">R <input data-inp="r" type="number" min="0" step="1" class="narrow" value="' + fmt(s.r || 0) + '"/></label>';
+    } else if(s.kind === 'circle'){
+      fields = '<label class="field-inline">X <input data-inp="x" type="number" step="1" value="' + fmt(s.x) + '"/></label>' +
+        '<label class="field-inline">Y <input data-inp="y" type="number" step="1" value="' + fmt(s.y) + '"/></label>' +
+        '<label class="field-inline">Ø <input data-inp="d" type="number" min="2" step="1" value="' + fmt(s.r * 2) + '"/></label>';
+    } else {
+      fields = '<label class="field-inline">R <input data-inp="r" type="number" min="0" step="1" class="narrow" value="' + fmt(s.r || 0) + '"/></label>';
+    }
+    row.innerHTML = '<button type="button" class="btn ' + (s.op === 'add' ? 'btn-cyan' : 'btn-red') + '" id="insp-op">' + (s.op === 'add' ? '⊕ Контур' : '⊖ Вырез') + '</button>' +
+      fields + '<button type="button" class="btn btn-amber" id="insp-center" style="min-height:28px;font-size:11px;padding:0 7px" title="По центру базовой детали">◎ Центр</button>' +
+      ((s.op === 'add' || s.groupId) ? '<button type="button" class="btn ' + (s.groupId ? 'btn-green' : '') + '" id="insp-weld2d" style="min-height:28px;font-size:11px;padding:0 7px" title="Сшить деталь со всеми вырезами внутри / Отшить">' + (s.groupId ? '✓ Сшито (Отшить)' : '🔗 Сшить') + '</button>' : '') +
+      '<button type="button" class="btn btn-red btn-icon" id="insp-del">✕</button>';
+    document.getElementById('insp-op').addEventListener('click', function(){ pushUndo(); s.op = s.op === 'add' ? 'sub' : 'add'; renderAll(); });
+    var wb = document.getElementById('insp-weld2d');
+    if(wb) wb.addEventListener('click', function(){
+      pushUndo();
+      if(s.groupId){
+        var oldG = s.groupId;
+        state.shapes.forEach(function(q){ if(q.groupId === oldG) delete q.groupId; });
+        toast('Деталь раскреплена');
+      } else {
+        var res = weldGroupFromShape(s);
+        toast('Сшито в монолит: ' + res.length + ' фиг.');
+      }
+      renderAll();
+    });
+    var cb = document.getElementById('insp-center');
+    if(cb) cb.addEventListener('click', function(){
+      pushUndo();
+      var base = findParentBaseShape(s);
+      var tx = 0, ty = 0;
+      if(base){
+        var bc = shapeCenter(base); tx = bc.x; ty = bc.y;
+      }
+      if(s.kind === 'rect'){ s.x = tx - s.w / 2; s.y = ty - s.h / 2; }
+      else if(s.kind === 'circle'){ s.x = tx; s.y = ty; }
+      toast(base ? ('Отцентровано по «' + (base.name||'фигуре') + '»') : 'Отцентровано в (0,0)');
+      renderAll();
+    });
+    document.getElementById('insp-del').addEventListener('click', function(){
+      if(s.groupId){ toast('Фигура сшита — сначала нажми «Отшить»'); return; }
+      pushUndo(); state.shapes = state.shapes.filter(function(x){ return x.id !== s.id; }); state.selected = null; renderAll();
+    });
+    row.querySelectorAll('[data-inp]').forEach(function(inp){
+      inp.setAttribute('inputmode','decimal');
+      inp.addEventListener('input', function(){
+        var v = Number(inp.value); if(!isFinite(v)) return;
+        var k = inp.dataset.inp;
+        if(k === 'd') s.r = Math.max(1, v / 2);
+        else if(k === 'w' || k === 'h'){ s[k] = Math.max(2, v); if(s.isSlot){ var rr = Math.min(s.w, s.h)/2; s.r = rr; s.radii = [rr,rr,rr,rr]; } }
+        else if(k === 'r') s.r = Math.max(0, v);
+        else if(k === 'x'){ var dxI = v - s.x; s.x = v; shiftGroupPeers(s, dxI, 0); }
+        else if(k === 'y'){ var dyI = v - s.y; s.y = v; shiftGroupPeers(s, 0, dyI); }
+        else s[k] = v;
+        if(state.mode === '3d') render3D(); else render2D();
+      });
+      inp.addEventListener('change', function(){ pushUndo(); renderLayers(); renderTechProcess(); });
+    });
+    return;
+  }
+  if(state.selected.type === 'bend'){
+    var b = state.bends.find(function(x){ return x.id === state.selected.id; });
+    if(!b){ state.selected = null; renderInspector(); return; }
+    row.innerHTML = '<button type="button" class="btn btn-amber" id="bend-dir">' + (b.dir < 0 ? '⌄ Вниз' : '⌃ Вверх') + '</button>' +
+      '<label class="field-inline">Угол <input id="bend-ang" type="number" min="5" max="180" step="5" class="narrow" value="' + fmt(b.angle) + '"/>°</label>' +
+      '<button type="button" class="btn" data-bang="45">45°</button>' +
+      '<button type="button" class="btn" data-bang="90">90°</button>' +
+      '<button type="button" class="btn" data-bang="135">135°</button>' +
+      '<button type="button" class="btn btn-red btn-icon" id="insp-del">✕</button>';
+    document.getElementById('bend-dir').addEventListener('click', function(){ pushUndo(); b.dir *= -1; renderAll(); });
+    document.getElementById('bend-ang').addEventListener('change', function(e){
+      var v = Number(e.target.value); if(!isFinite(v)) return;
+      pushUndo(); b.angle = Math.max(5, Math.min(180, v)); b.name = 'Гиб ' + fmt(b.angle) + '°'; renderAll();
+    });
+    row.querySelectorAll('[data-bang]').forEach(function(btn){
+      btn.addEventListener('click', function(){ pushUndo(); b.angle = Number(btn.dataset.bang); b.name = 'Гиб ' + fmt(b.angle) + '°'; renderAll(); });
+    });
+    document.getElementById('insp-del').addEventListener('click', function(){ pushUndo(); state.bends = state.bends.filter(function(x){ return x.id !== b.id; }); state.selected = null; renderAll(); });
+  }
+}
+
+function renderAll(){
+  var is3d = state.mode === '3d';
+  c2d.hidden = is3d;
+  c2d.style.display = is3d ? 'none' : 'block';
+  c3d.hidden = !is3d;
+  c3d.style.display = is3d ? 'block' : 'none';
+  var tw = document.getElementById('toolbar-wrap'); if(tw) tw.hidden = is3d;
+  document.getElementById('bottom-2d').hidden = is3d;
+  document.getElementById('bottom-3d').hidden = !is3d;
+  document.getElementById('bottom-2d').style.display = is3d ? 'none' : 'flex';
+  document.getElementById('bottom-3d').style.display = is3d ? 'flex' : 'none';
+  var bw = document.getElementById('b3d-bend-wrap'), aw = document.getElementById('b3d-assy-wrap');
+  if(bw) bw.hidden = !!state.assyMode;
+  if(aw) aw.hidden = !state.assyMode;
+  renderTechProcess();
+  document.querySelectorAll('[data-mode]').forEach(function(b){ b.classList.toggle('active', b.dataset.mode === state.mode); });
+  document.querySelectorAll('[data-tool]').forEach(function(b){
+    var on = b.dataset.tool === state.tool;
+    b.classList.toggle('active', on && b.dataset.tool !== 'bend');
+    b.classList.toggle('bend-on', on && b.dataset.tool === 'bend');
+  });
+  if(is3d) render3D(); else render2D();
+  renderLayers();
+  renderInspector();
+}
+
+function closePolyDraft(){
+  if(state.polyDraft.length >= 3){
+    pushUndo();
+    var s = { id: nextId++, kind: 'poly', op: 'add', name: 'Контур ' + nextId, visible: true, points: state.polyDraft.slice(), r: 0 };
+    state.shapes.push(s);
+    state.selected = { type: 'shape', id: s.id };
+    toast('Контур замкнут');
+  }
+  state.polyDraft = [];
+  state.tool = 'select';
+  renderAll();
+}
+
+// ---------- UNIFIED ROCK-SOLID 2D MOUSE + TOUCH INPUT (NO STALE POINTERS) ----------
+var drag2d = null, lastTap2d = 0, pinch2d = null;
+
+function start2D(cx, cy){
+  var wpt = screenToWorld(cx, cy);
+  var swpt = { x: snapVal(wpt.x), y: snapVal(wpt.y) };
+
+  if(state.tool === 'fillet'){
+    var fc = hitTestFilletCorner(wpt);
+    if(fc){
+      state.selectedCorner = { shapeId: fc.shape.id, idx: fc.idx };
+      state.selected = null;
+      renderAll();
+    } else {
+      state.selectedCorner = null;
+      renderAll();
+    }
+    return;
+  }
+
+  if(state.tool === 'poly'){
+    if(state.polyDraft.length >= 3 && Math.hypot(swpt.x - state.polyDraft[0].x, swpt.y - state.polyDraft[0].y) < 14 / state.cam2d.scale + 4){
+      closePolyDraft();
+      return;
+    }
+    var p = swpt;
+    if(state.polyDraft.length){
+      var prev = state.polyDraft[state.polyDraft.length - 1];
+      var dx = swpt.x - prev.x, dy = swpt.y - prev.y, ang = Math.atan2(dy, dx);
+      var sa = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+      if(Math.abs(ang - sa) < 0.14){
+        var ln = Math.hypot(dx, dy);
+        p = { x: Math.round(prev.x + Math.cos(sa) * ln), y: Math.round(prev.y + Math.sin(sa) * ln) };
+      }
+    }
+    state.polyDraft.push(p);
+    renderAll();
+    return;
+  }
+
+  if(state.tool === 'rect' || state.tool === 'slot' || state.tool === 'circle' || state.tool === 'hole' || state.tool === 'bend'){
+    drag2d = { kind: 'draw', tool: state.tool, start: swpt, cur: swpt };
+    preview = { tool: state.tool, a: swpt, b: swpt };
+    render2D();
+    return;
+  }
+
+  // SELECT mode
+  var hh = hitTestHandle(wpt);
+  if(hh){
+    pushUndo();
+    if(hh.type === 'bhandle') drag2d = { kind: 'bhandle', which: hh.which, bend: hh.bend };
+    else if(hh.shape && hh.shape.groupId){
+      toast('Фигура сшита — сначала нажми «Отшить»');
+      return;
+    } else drag2d = { kind: 'handle', id: hh.id, shape: hh.shape, orig: JSON.parse(JSON.stringify(hh.shape)) };
+    return;
+  }
+  var b = hitTestBend(wpt);
+  if(b){
+    state.selected = { type: 'bend', id: b.id };
+    pushUndo();
+    drag2d = { kind: 'moveBend', bend: b, start: wpt, orig: { x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2 } };
+    renderAll();
+    return;
+  }
+  var sh = hitTestShape(wpt);
+  if(sh){
+    state.selected = { type: 'shape', id: sh.id };
+    pushUndo();
+    var peers = [];
+    if(sh.groupId){
+      state.shapes.forEach(function(peer){
+        if(peer.id !== sh.id && peer.groupId === sh.groupId){
+          peers.push({ ref: peer, orig: JSON.parse(JSON.stringify(peer)) });
+        }
+      });
+    }
+    drag2d = { kind: 'moveShape', shape: sh, start: wpt, orig: JSON.parse(JSON.stringify(sh)), peers: peers };
+    renderAll();
+    return;
+  }
+
+  var now = Date.now();
+  if(now - lastTap2d < 280){
+    fit2D();
+    lastTap2d = 0;
+    render2D();
+    return;
+  }
+  lastTap2d = now;
+  state.selected = null;
+  drag2d = { kind: 'pan', sx: cx, sy: cy, ox: state.cam2d.x, oy: state.cam2d.y };
+  renderAll();
+}
+
+function move2D(cx, cy){
+  var wpt = screenToWorld(cx, cy);
+  var swpt = { x: snapVal(wpt.x), y: snapVal(wpt.y) };
+  if(state.tool === 'poly' && state.polyDraft.length && !drag2d){
+    state.hoverPt = swpt;
+    render2D();
+    return;
+  }
+  if(!drag2d) return;
+  if(drag2d.kind === 'pan'){
+    state.cam2d.x = drag2d.ox + (cx - drag2d.sx);
+    state.cam2d.y = drag2d.oy + (cy - drag2d.sy);
+    render2D();
+  } else if(drag2d.kind === 'moveShape'){
+    var dx = snapVal(wpt.x - drag2d.start.x), dy = snapVal(wpt.y - drag2d.start.y);
+    var s = drag2d.shape, o = drag2d.orig;
+    if(s.kind === 'poly') s.points = o.points.map(function(p){ return { x: p.x + dx, y: p.y + dy }; });
+    else { s.x = o.x + dx; s.y = o.y + dy; }
+    (drag2d.peers || []).forEach(function(gp){
+      if(gp.ref.kind === 'poly') gp.ref.points = gp.orig.points.map(function(p){ return { x: p.x + dx, y: p.y + dy }; });
+      else { gp.ref.x = gp.orig.x + dx; gp.ref.y = gp.orig.y + dy; }
+    });
+    render2D(); renderInspector();
+  } else if(drag2d.kind === 'moveBend'){
+    var bdx = snapVal(wpt.x - drag2d.start.x), bdy = snapVal(wpt.y - drag2d.start.y);
+    var bn = drag2d.bend, bo = drag2d.orig;
+    bn.x1 = bo.x1 + bdx; bn.y1 = bo.y1 + bdy; bn.x2 = bo.x2 + bdx; bn.y2 = bo.y2 + bdy;
+    render2D();
+  } else if(drag2d.kind === 'bhandle'){
+    if(drag2d.which === '1'){ drag2d.bend.x1 = swpt.x; drag2d.bend.y1 = swpt.y; }
+    else { drag2d.bend.x2 = swpt.x; drag2d.bend.y2 = swpt.y; }
+    render2D();
+  } else if(drag2d.kind === 'handle'){
+    var hs = drag2d.shape, ho = drag2d.orig, hid = drag2d.id;
+    if(hs.kind === 'rect'){
+      var x0 = ho.x, y0 = ho.y, x1 = ho.x + ho.w, y1 = ho.y + ho.h;
+      if(hid.indexOf('w') >= 0) x0 = swpt.x;
+      if(hid.indexOf('e') >= 0) x1 = swpt.x;
+      if(hid.indexOf('n') >= 0) y0 = swpt.y;
+      if(hid.indexOf('s') >= 0) y1 = swpt.y;
+      hs.x = Math.min(x0, x1); hs.y = Math.min(y0, y1);
+      hs.w = Math.max(4, Math.abs(x1 - x0)); hs.h = Math.max(4, Math.abs(y1 - y0));
+    } else if(hs.kind === 'circle'){
+      hs.r = Math.max(2, Math.round(Math.hypot(wpt.x - hs.x, wpt.y - hs.y)));
+    } else if(hid.indexOf('v:') === 0){
+      var idx = Number(hid.slice(2));
+      if(hs.points[idx]){ hs.points[idx].x = swpt.x; hs.points[idx].y = swpt.y; }
+    }
+    render2D(); renderInspector();
+  } else if(drag2d.kind === 'draw'){
+    var end = swpt;
+    if(drag2d.tool === 'bend'){
+      var a = drag2d.start, ex = end.x, ey = end.y;
+      if(Math.abs(ex - a.x) < Math.abs(ey - a.y) * 0.2) ex = a.x;
+      if(Math.abs(ey - a.y) < Math.abs(ex - a.x) * 0.2) ey = a.y;
+      end = { x: ex, y: ey };
+    }
+    drag2d.cur = end;
+    preview = { tool: drag2d.tool, a: drag2d.start, b: end };
+    render2D();
+  }
+}
+
+function end2D(){
+  preview = null;
+  if(!drag2d) return;
+  var d = drag2d; drag2d = null;
+  if(d.kind === 'draw'){
+    var a = d.start, b = d.cur;
+    if(d.tool === 'rect'){
+      var rw = Math.abs(b.x - a.x), rh = Math.abs(b.y - a.y);
+      var rx = Math.min(a.x, b.x), ry = Math.min(a.y, b.y);
+      if(rw < 4 || rh < 4){ rw = 60; rh = 40; rx = a.x - 30; ry = a.y - 20; }
+      pushUndo();
+      var ns = { id: nextId++, kind: 'rect', op: 'add', name: 'Прямоуг. ' + fmt(rw) + '×' + fmt(rh), visible: true, x: rx, y: ry, w: rw, h: rh, r: 0 };
+      state.shapes.push(ns);
+      state.selected = { type: 'shape', id: ns.id };
+      state.tool = 'select';
+      toast('Прямоугольник ' + fmt(rw) + '×' + fmt(rh) + ' мм');
+    } else if(d.tool === 'slot'){
+      var sw = Math.abs(b.x - a.x), sh = Math.abs(b.y - a.y);
+      var sx = Math.min(a.x, b.x), sy = Math.min(a.y, b.y);
+      if(sw < 4 || sh < 4){ sw = 40; sh = 14; sx = a.x - 20; sy = a.y - 7; }
+      var sr = Math.min(sw, sh) / 2;
+      pushUndo();
+      var ns = { id: nextId++, kind: 'rect', isSlot: true, op: 'sub', name: 'Паз ' + fmt(sw) + '×' + fmt(sh), visible: true, x: sx, y: sy, w: sw, h: sh, r: sr, radii: [sr,sr,sr,sr] };
+      state.shapes.push(ns);
+      state.selected = { type: 'shape', id: ns.id };
+      state.tool = 'select';
+      toast('Паз ' + fmt(sw) + '×' + fmt(sh) + ' мм (нажми «◎ Центр» для центровки)');
+    } else if(d.tool === 'circle' || d.tool === 'hole'){
+      var rad = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+      var isHole = d.tool === 'hole';
+      if(rad < 2) rad = isHole ? 10 : 20;
+      pushUndo();
+      var nc = { id: nextId++, kind: 'circle', op: isHole ? 'sub' : 'add', name: (isHole ? 'Отверст. Ø' : 'Круг Ø') + fmt(rad * 2), visible: true, x: a.x, y: a.y, r: rad };
+      state.shapes.push(nc);
+      state.selected = { type: 'shape', id: nc.id };
+      state.tool = 'select';
+      toast((isHole ? 'Отверстие Ø' : 'Круг Ø') + fmt(rad * 2) + ' мм');
+    } else if(d.tool === 'bend'){
+      if(Math.hypot(b.x - a.x, b.y - a.y) >= 10){
+        pushUndo();
+        var nb = { id: nextId++, name: 'Гиб 90°', visible: true, x1: a.x, y1: a.y, x2: b.x, y2: b.y, angle: 90, dir: 1 };
+        state.bends.push(nb);
+        state.selected = { type: 'bend', id: nb.id };
+        state.tool = 'select';
+        toast('Гиб добавлен — нажми «3D Модель»');
+      }
+    }
+    renderAll();
+  } else {
+    renderLayers();
+  }
+}
+
+// Mouse events (Desktop PC)
+c2d.addEventListener('mousedown', function(e){
+  if(e.button !== 0) return;
+  e.preventDefault();
+  start2D(e.clientX, e.clientY);
+});
+window.addEventListener('mousemove', function(e){
+  if(state.mode !== '2d') return;
+  move2D(e.clientX, e.clientY);
+});
+window.addEventListener('mouseup', function(){
+  if(state.mode !== '2d') return;
+  end2D();
+});
+c2d.addEventListener('wheel', function(e){
+  e.preventDefault();
+  var f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+  var rect = c2d.getBoundingClientRect();
+  var px = e.clientX - rect.left - rect.width / 2, py = e.clientY - rect.top - rect.height / 2;
+  var ns = Math.max(0.35, Math.min(12, state.cam2d.scale * f));
+  var r = ns / state.cam2d.scale;
+  state.cam2d.x = px - (px - state.cam2d.x) * r;
+  state.cam2d.y = py - (py - state.cam2d.y) * r;
+  state.cam2d.scale = ns;
+  render2D();
+}, { passive: false });
+
+// Touch events (Android Phone / Tablet)
+c2d.addEventListener('touchstart', function(e){
+  e.preventDefault();
+  if(e.touches.length >= 2){
+    drag2d = null; preview = null;
+    var t0 = e.touches[0], t1 = e.touches[1];
+    pinch2d = {
+      dist: Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)),
+      mx: (t0.clientX + t1.clientX) / 2, my: (t0.clientY + t1.clientY) / 2
+    };
+  } else if(e.touches.length === 1){
+    pinch2d = null;
+    start2D(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, { passive: false });
+c2d.addEventListener('touchmove', function(e){
+  e.preventDefault();
+  if(e.touches.length >= 2 && pinch2d){
+    var t0 = e.touches[0], t1 = e.touches[1];
+    var d = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+    var mx = (t0.clientX + t1.clientX) / 2, my = (t0.clientY + t1.clientY) / 2;
+    var rect = c2d.getBoundingClientRect();
+    var px = mx - rect.left - rect.width / 2, py = my - rect.top - rect.height / 2;
+    var ns = Math.max(0.35, Math.min(12, state.cam2d.scale * (d / pinch2d.dist)));
+    var r = ns / state.cam2d.scale;
+    state.cam2d.x = px - (px - state.cam2d.x) * r + (mx - pinch2d.mx);
+    state.cam2d.y = py - (py - state.cam2d.y) * r + (my - pinch2d.my);
+    state.cam2d.scale = ns;
+    pinch2d = { dist: d, mx: mx, my: my };
+    render2D();
+  } else if(e.touches.length === 1){
+    move2D(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, { passive: false });
+c2d.addEventListener('touchend', function(e){
+  if(e.touches.length < 2) pinch2d = null;
+  if(e.touches.length === 0) end2D();
+});
+c2d.addEventListener('touchcancel', function(){ pinch2d = null; end2D(); });
+
+// ---------- 3D MOUSE + TOUCH ----------
+var drag3d = null, pinch3d = null, tap3d = 0;
+function pickAssyPart(cx, cy){
+  if(!state.assyMode || state.welded) return null;
+  var r = c3d.getBoundingClientRect(), lx = cx - r.left, ly = cy - r.top;
+  var hits = assyHitBoxes.filter(function(b){ return lx>=b.minX && lx<=b.maxX && ly>=b.minY && ly<=b.maxY; });
+  if(!hits.length) return null;
+  hits.sort(function(a,b){ return a.depth - b.depth; }); // Smallest depth = closest to camera
+  return state.shapes.find(function(s){ return s.id === hits[0].id; }) || null;
+}
+function pickAssyHeightHandle(cx, cy){
+  if(!state.assyMode || state.welded || !assyHeightHandle) return null;
+  var r = c3d.getBoundingClientRect(), lx = cx - r.left, ly = cy - r.top;
+  if(Math.hypot(lx - assyHeightHandle.x, ly - assyHeightHandle.y) <= 22){
+    return state.shapes.find(function(s){ return s.id === assyHeightHandle.id; }) || null;
+  }
+  return null;
+}
+c3d.addEventListener('mousedown', function(e){
+  if(e.button !== 0) return;
+  var hPart = pickAssyHeightHandle(e.clientX, e.clientY);
+  if(hPart){ drag3d = { x: e.clientX, y: e.clientY, hPart: hPart }; return; }
+  var hit = pickAssyPart(e.clientX, e.clientY);
+  if(hit){ state.assySelId = hit.id; ensureAssyProps(hit); renderAssyInspector(true); }
+  drag3d = { x: e.clientX, y: e.clientY, part: hit };
+});
+window.addEventListener('mousemove', function(e){
+  if(!drag3d || state.mode !== '3d') return;
+  var dx = e.clientX - drag3d.x, dy = e.clientY - drag3d.y;
+  if(drag3d.hPart && state.assyMode){
+    var scH = Math.max(0.15, assyScale);
+    drag3d.hPart.extH = Math.max(2, Math.round(Number(drag3d.hPart.extH) - dy / scH));
+    renderAssyInspector(true); renderTechProcess();
+  } else if(drag3d.part && state.assyMode){
+    if(drag3d.part.snappedTo){
+      // Locked to target rim — drag orbits camera instead of tearing the joint apart
+      state.cam3d.yaw += dx * 0.01;
+      state.cam3d.pitch = state.cam3d.pitch + dy * 0.01;
+    } else if(state.assyDragMode === 'rot'){
+      drag3d.part.rz = Math.round(((Number(drag3d.part.rz)||0) + dx * 0.8 + 360) % 360);
+      drag3d.part.rx = Math.round(((Number(drag3d.part.rx)||0) + dy * 0.8 + 360) % 360);
+      syncSnappedChildren();
+      renderAssyInspector(true);
+    } else {
+      var sc = Math.max(0.15, assyScale);
+      drag3d.part.px = Math.round(drag3d.part.px + dx / sc);
+      drag3d.part.pz = Math.round(drag3d.part.pz - dy / sc);
+      syncSnappedChildren();
+      renderAssyInspector(true);
+    }
+  } else {
+    state.cam3d.yaw += dx * 0.01;
+    state.cam3d.pitch = state.cam3d.pitch + dy * 0.01; // Full 360° orbit (above & below!)
+  }
+  drag3d = { x: e.clientX, y: e.clientY, part: drag3d.part, hPart: drag3d.hPart };
+  render3D();
+});
+window.addEventListener('mouseup', function(){ drag3d = null; });
+c3d.addEventListener('wheel', function(e){
+  e.preventDefault();
+  state.cam3d.zoom = Math.max(0.4, Math.min(6, state.cam3d.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+  render3D();
+}, { passive: false });
+c3d.addEventListener('touchstart', function(e){
+  e.preventDefault();
+  if(e.touches.length >= 2){
+    drag3d = null;
+    var t0 = e.touches[0], t1 = e.touches[1];
+    pinch3d = { dist: Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)), mx: (t0.clientX + t1.clientX) / 2, my: (t0.clientY + t1.clientY) / 2 };
+  } else if(e.touches.length === 1){
+    var now = Date.now();
+    if(now - tap3d < 280){ state.cam3d = { yaw: -0.58, pitch: 0.48, zoom: 1, panX: 0, panY: 0 }; tap3d = 0; render3D(); return; }
+    tap3d = now;
+    var hPartT = pickAssyHeightHandle(e.touches[0].clientX, e.touches[0].clientY);
+    if(hPartT){ drag3d = { x: e.touches[0].clientX, y: e.touches[0].clientY, hPart: hPartT }; return; }
+    var hitT = pickAssyPart(e.touches[0].clientX, e.touches[0].clientY);
+    if(hitT){ state.assySelId = hitT.id; ensureAssyProps(hitT); renderAssyInspector(true); }
+    drag3d = { x: e.touches[0].clientX, y: e.touches[0].clientY, part: hitT };
+  }
+}, { passive: false });
+c3d.addEventListener('touchmove', function(e){
+  e.preventDefault();
+  if(e.touches.length >= 2 && pinch3d){
+    var t0 = e.touches[0], t1 = e.touches[1];
+    var d = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+    var mx = (t0.clientX + t1.clientX) / 2, my = (t0.clientY + t1.clientY) / 2;
+    state.cam3d.zoom = Math.max(0.4, Math.min(6, state.cam3d.zoom * (d / pinch3d.dist)));
+    state.cam3d.panX += mx - pinch3d.mx; state.cam3d.panY += my - pinch3d.my;
+    pinch3d = { dist: d, mx: mx, my: my };
+    render3D();
+  } else if(e.touches.length === 1 && drag3d){
+    var tdx = e.touches[0].clientX - drag3d.x, tdy = e.touches[0].clientY - drag3d.y;
+    if(drag3d.hPart && state.assyMode){
+      var scHT = Math.max(0.15, assyScale);
+      drag3d.hPart.extH = Math.max(2, Math.round(Number(drag3d.hPart.extH) - tdy / scHT));
+      renderAssyInspector(true); renderTechProcess();
+    } else if(drag3d.part && state.assyMode){
+      if(drag3d.part.snappedTo){
+        state.cam3d.yaw += tdx * 0.01;
+        state.cam3d.pitch = state.cam3d.pitch + tdy * 0.01;
+      } else if(state.assyDragMode === 'rot'){
+        drag3d.part.rz = Math.round(((Number(drag3d.part.rz)||0) + tdx * 0.8 + 360) % 360);
+        drag3d.part.rx = Math.round(((Number(drag3d.part.rx)||0) + tdy * 0.8 + 360) % 360);
+        syncSnappedChildren();
+        renderAssyInspector(true);
+      } else {
+        var scT = Math.max(0.15, assyScale);
+        drag3d.part.px = Math.round(drag3d.part.px + tdx / scT);
+        drag3d.part.pz = Math.round(drag3d.part.pz - tdy / scT);
+        syncSnappedChildren();
+        renderAssyInspector(true);
+      }
+    } else {
+      state.cam3d.yaw += tdx * 0.01;
+      state.cam3d.pitch = state.cam3d.pitch + tdy * 0.01;
+    }
+    drag3d = { x: e.touches[0].clientX, y: e.touches[0].clientY, part: drag3d.part, hPart: drag3d.hPart };
+    render3D();
+  }
+}, { passive: false });
+c3d.addEventListener('touchend', function(e){ if(e.touches.length < 2) pinch3d = null; if(e.touches.length === 0) drag3d = null; });
+
+// ---------- UI BUTTONS ----------
+document.querySelectorAll('[data-mode]').forEach(function(b){
+  b.addEventListener('click', function(){ state.mode = b.dataset.mode; state.polyDraft = []; renderAll(); });
+});
+document.querySelectorAll('[data-tool]').forEach(function(b){
+  b.addEventListener('click', function(){
+    state.tool = b.dataset.tool;
+    state.polyDraft = [];
+    if(state.tool !== 'select') state.selected = null;
+    if(state.tool !== 'fillet') state.selectedCorner = null;
+    renderAll();
+  });
+});
+var _bu2 = document.getElementById('btn-union'); if(_bu2) _bu2.addEventListener('click', function(){
+  state.mergedView = !state.mergedView;
+  toast(state.mergedView ? 'Контур склеен (⊕ − ⊖)' : 'Показаны отдельные фигуры');
+  renderAll();
+});
+document.getElementById('btn-snap').addEventListener('click', function(){
+  var order = [5, 1, 10, 0];
+  state.snap = order[(order.indexOf(state.snap) + 1) % order.length];
+  document.getElementById('snap-lbl').textContent = state.snap ? 'Шаг ' + state.snap : 'Свободно';
+  render2D();
+});
+document.getElementById('btn-clear').addEventListener('click', function(){
+  if(!state.shapes.length && !state.bends.length){ toast('Лист уже пуст'); return; }
+  pushUndo();
+  state.shapes = []; state.bends = []; state.polyDraft = []; state.selected = null; state.selectedCorner = null; state.revolve = null; state.mergedView = false;
+  toast('Лист очищен — рисуй с нуля');
+  renderAll();
+});
+document.getElementById('undo-btn').addEventListener('click', function(){
+  if(!state.undo.length) return;
+  state.redo.push(snapshot()); restoreSnap(state.undo.pop()); updateUndoBtns();
+});
+document.getElementById('redo-btn').addEventListener('click', function(){
+  if(!state.redo.length) return;
+  state.undo.push(snapshot()); restoreSnap(state.redo.pop()); updateUndoBtns();
+});
+document.getElementById('reset-view-btn').addEventListener('click', function(){
+  if(state.mode === '3d') state.cam3d = { yaw: -0.58, pitch: 0.48, zoom: 1, panX: 0, panY: 0 };
+  else fit2D();
+  renderAll();
+});
+
+var lPanel = document.getElementById('layers-panel');
+document.getElementById('layers-toggle-btn').addEventListener('click', function(){ lPanel.hidden = !lPanel.hidden; });
+document.getElementById('layers-close-btn').addEventListener('click', function(){ lPanel.hidden = true; });
+document.getElementById('layers-list').addEventListener('click', function(e){
+  var eye = e.target.closest('[data-leye]');
+  if(eye){
+    var p1 = eye.dataset.leye.split(':');
+    var arr = p1[0] === 'bend' ? state.bends : state.shapes;
+    var obj = arr.find(function(x){ return x.id === Number(p1[1]); });
+    if(obj){ pushUndo(); obj.visible = !obj.visible; renderAll(); }
+    return;
+  }
+  var op = e.target.closest('[data-lop]');
+  if(op){
+    var sh = state.shapes.find(function(x){ return x.id === Number(op.dataset.lop); });
+    if(sh){ pushUndo(); sh.op = sh.op === 'add' ? 'sub' : 'add'; renderAll(); }
+    return;
+  }
+  var del = e.target.closest('[data-ldel]');
+  if(del){
+    var p2 = del.dataset.ldel.split(':');
+    pushUndo();
+    if(p2[0] === 'bend') state.bends = state.bends.filter(function(x){ return x.id !== Number(p2[1]); });
+    else state.shapes = state.shapes.filter(function(x){ return x.id !== Number(p2[1]); });
+    if(state.selected && state.selected.type === p2[0] && state.selected.id === Number(p2[1])) state.selected = null;
+    renderAll();
+    return;
+  }
+  var rw = e.target.closest('[data-lsel]');
+  if(rw){
+    var p3 = rw.dataset.lsel.split(':');
+    state.selected = { type: p3[0], id: Number(p3[1]) };
+    renderAll();
+  }
+});
+
+var foldRaf = 0;
+function stopFold(){ if(foldRaf){ cancelAnimationFrame(foldRaf); foldRaf = 0; } document.getElementById('fold-play-btn').textContent = '▶'; }
+document.getElementById('fold-slider').addEventListener('input', function(e){
+  stopFold();
+  state.foldPct = Number(e.target.value);
+  document.getElementById('fold-pct').textContent = state.foldPct + '%';
+  document.getElementById('btn-3d-explode').textContent = state.foldPct === 0 ? 'Согнуть 100%' : 'Развернуть 0%';
+  render3D();
+});
+document.getElementById('btn-3d-explode').addEventListener('click', function(){
+  stopFold();
+  state.foldPct = state.foldPct === 0 ? 100 : 0;
+  document.getElementById('fold-slider').value = state.foldPct;
+  document.getElementById('fold-pct').textContent = state.foldPct + '%';
+  document.getElementById('btn-3d-explode').textContent = state.foldPct === 0 ? 'Согнуть 100%' : 'Развернуть 0%';
+  render3D();
+});
+document.getElementById('fold-play-btn').addEventListener('click', function(){
+  if(foldRaf){ stopFold(); return; }
+  if(state.foldPct >= 99) state.foldPct = 0;
+  document.getElementById('fold-play-btn').textContent = '⏸';
+  var last = performance.now();
+  function tick(now){
+    var dt = Math.min(80, now - last); last = now;
+    state.foldPct = Math.min(100, state.foldPct + dt / 22);
+    document.getElementById('fold-slider').value = Math.round(state.foldPct);
+    document.getElementById('fold-pct').textContent = Math.round(state.foldPct) + '%';
+    render3D();
+    if(state.foldPct >= 100){ stopFold(); return; }
+    foldRaf = requestAnimationFrame(tick);
+  }
+  foldRaf = requestAnimationFrame(tick);
+});
+document.getElementById('sheet-t').addEventListener('change', function(e){
+  var v = Number(e.target.value);
+  if(isFinite(v) && v >= 0.5 && v <= 20){ state.thickness = v; render3D(); }
+});
+
+window.addEventListener('resize', function(){ if(state.mode === '3d') render3D(); else render2D(); });
+
+var tpToggle = document.getElementById('tp-toggle-btn');
+if(tpToggle) tpToggle.addEventListener('click', function(){
+  var p = document.getElementById('tp-panel'); p.hidden = !p.hidden;
+  if(!p.hidden){ document.getElementById('layers-panel').hidden = true; renderTechProcess(); }
+});
+
+var tpListEl = document.getElementById('tp-list');
+if(tpListEl) tpListEl.addEventListener('click', function(e){
+  if(e.target.closest('[data-mkflat]')) return;
+  var item = e.target.closest('[data-tpid]');
+  if(!item) return;
+  var sid = Number(item.dataset.tpid);
+  var sh = state.shapes.find(function(q){ return q.id === sid; });
+  if(!sh) return;
+  state.mode = '2d';
+  state.selected = { type: 'shape', id: sid };
+  var c = shapeCenter(sh);
+  state.cam2d.x = -c.x * state.cam2d.scale;
+  state.cam2d.y = -c.y * state.cam2d.scale;
+  renderAll();
+  toast('Выбрано: ' + (sh.name || 'деталь'));
+});
+var tpClose = document.getElementById('tp-close-btn');
+if(tpClose) tpClose.addEventListener('click', function(){ document.getElementById('tp-panel').hidden = true; });
+var bToAssy = document.getElementById('btn-to-assy');
+if(bToAssy) bToAssy.addEventListener('click', function(){ state.mode = '3d'; state.assyMode = true; renderAll(); toast('Зажми деталь, чтобы двигать · фон — вращать 360°'); });
+
+// ---------- SMOOTH 3D D-PAD (MOVE + ROTATE, HOLD TO GLIDE) ----------
+(function(){
+  var dp = document.getElementById('assy-dpad');
+  if(!dp) return;
+  var holdTimer = null;
+  var dMode = 'move';
+  var mvGrid = document.getElementById('dpad-move-grid');
+  var rtGrid = document.getElementById('dpad-rot-grid');
+  var readout = document.getElementById('dpad-readout');
+
+  function updateReadout(p){
+    if(!readout || !p) return;
+    if(dMode === 'rot'){
+      readout.textContent = 'RX' + Math.round(p.rx||0) + '° RY' + Math.round(p.ry||0) + '° RZ' + Math.round(p.rz||0) + '°';
+    } else {
+      readout.textContent = 'X' + Math.round(p.px||0) + ' Y' + Math.round(p.py||0) + ' Z' + Math.round(p.pz||0);
+    }
+  }
+  window._updateDpadReadout = updateReadout;
+
+  dp.querySelectorAll('.dpad-tab').forEach(function(tab){
+    tab.addEventListener('click', function(){
+      dMode = tab.dataset.dmode;
+      dp.querySelectorAll('.dpad-tab').forEach(function(t){ t.classList.toggle('active', t === tab); });
+      if(mvGrid) mvGrid.hidden = (dMode !== 'move');
+      if(rtGrid) rtGrid.hidden = (dMode !== 'rot');
+      var cur = state.shapes.find(function(s){ return s.id === state.assySelId && s.visible && s.op === 'add'; });
+      updateReadout(cur);
+    });
+  });
+
+  function getAssyRoot(part){
+    var cur = part, seen = {};
+    while(cur && cur.snappedTo && cur.snapMode === 'rim' && !seen[cur.id]){
+      seen[cur.id] = 1;
+      var par = state.shapes.find(function(q){ return q.id === cur.snappedTo && q.visible && q.op === 'add'; });
+      if(!par) break;
+      cur = par;
+    }
+    return cur;
+  }
+  function nudgeSelected(dx, dy, dz, step){
+    var p = state.shapes.find(function(s){ return s.id === state.assySelId && s.visible && s.op === 'add'; });
+    if(!p) return;
+    ensureAssyProps(p);
+    if(p.snappedTo && p.snapMode === 'center'){
+      p.ox = (Number(p.ox)||0) + dx * step;
+      p.oy = (Number(p.oy)||0) + dy * step;
+      p.oz = (Number(p.oz)||0) + dz * step;
+    } else {
+      var target = getAssyRoot(p);
+      ensureAssyProps(target);
+      target.px = (Number(target.px)||0) + dx * step;
+      target.py = (Number(target.py)||0) + dy * step;
+      target.pz = (Number(target.pz)||0) + dz * step;
+    }
+    syncSnappedChildren();
+    updateReadout(p);
+    renderAssy3D();
+  }
+  function rotateSelected(drx, dry, drz, step){
+    var p = state.shapes.find(function(s){ return s.id === state.assySelId && s.visible && s.op === 'add'; });
+    if(!p) return;
+    ensureAssyProps(p);
+    var target = (p.snappedTo && p.snapMode === 'rim') ? getAssyRoot(p) : p;
+    ensureAssyProps(target);
+    target.rx = ((Number(target.rx)||0) + drx * step + 360) % 360;
+    target.ry = ((Number(target.ry)||0) + dry * step + 360) % 360;
+    target.rz = ((Number(target.rz)||0) + drz * step + 360) % 360;
+    syncSnappedChildren();
+    updateReadout(p);
+    renderAssy3D();
+  }
+  function stopHold(){ if(holdTimer){ clearInterval(holdTimer); holdTimer = null; } }
+  dp.querySelectorAll('[data-nudge]').forEach(function(btn){
+    var parts = btn.dataset.nudge.split(',').map(Number);
+    function startHold(e){
+      e.preventDefault(); e.stopPropagation(); stopHold();
+      nudgeSelected(parts[0], parts[1], parts[2], 5);
+      holdTimer = setInterval(function(){ nudgeSelected(parts[0], parts[1], parts[2], 2.5); }, 24);
+    }
+    btn.addEventListener('mousedown', startHold);
+    btn.addEventListener('touchstart', startHold, { passive: false });
+  });
+  dp.querySelectorAll('[data-rot]').forEach(function(btn){
+    var parts = btn.dataset.rot.split(',').map(Number);
+    function startHold(e){
+      e.preventDefault(); e.stopPropagation(); stopHold();
+      rotateSelected(parts[0], parts[1], parts[2], 5);
+      holdTimer = setInterval(function(){ rotateSelected(parts[0], parts[1], parts[2], 2); }, 24);
+    }
+    btn.addEventListener('mousedown', startHold);
+    btn.addEventListener('touchstart', startHold, { passive: false });
+  });
+  window.addEventListener('mouseup', stopHold);
+  window.addEventListener('touchend', stopHold);
+  window.addEventListener('touchcancel', stopHold);
+
+  // Drag the joystick cloud anywhere on the 3D stage + collapse/expand to 6-dot square
+  var head = document.getElementById('dpad-head');
+  var minBtn = document.getElementById('dpad-min-btn');
+  var dragPad = null;
+  if(minBtn){
+    minBtn.addEventListener('click', function(e){
+      e.stopPropagation();
+      dp.classList.add('collapsed');
+    });
+  }
+  function startPadDrag(cx, cy, e){
+    if(e.target === minBtn) return;
+    e.preventDefault(); e.stopPropagation();
+    var stRect = document.getElementById('stage').getBoundingClientRect();
+    var dRect = dp.getBoundingClientRect();
+    dragPad = {
+      sx: cx, sy: cy,
+      ox: dRect.left - stRect.left,
+      oy: dRect.top - stRect.top,
+      moved: false,
+      sw: stRect.width, sh: stRect.height,
+      dw: dRect.width, dh: dRect.height
+    };
+  }
+  function movePadDrag(cx, cy){
+    if(!dragPad) return;
+    var dx = cx - dragPad.sx, dy = cy - dragPad.sy;
+    if(Math.hypot(dx, dy) > 4) dragPad.moved = true;
+    var nx = Math.max(4, Math.min(dragPad.sw - dragPad.dw - 4, dragPad.ox + dx));
+    var ny = Math.max(4, Math.min(dragPad.sh - dragPad.dh - 4, dragPad.oy + dy));
+    dp.style.left = nx + 'px';
+    dp.style.top = ny + 'px';
+    dp.style.right = 'auto';
+    dp.style.bottom = 'auto';
+  }
+  function endPadDrag(){
+    if(!dragPad) return;
+    var wasTap = !dragPad.moved;
+    dragPad = null;
+    if(wasTap && dp.classList.contains('collapsed')){
+      dp.classList.remove('collapsed');
+    }
+  }
+  if(head){
+    head.addEventListener('mousedown', function(e){ startPadDrag(e.clientX, e.clientY, e); });
+    head.addEventListener('touchstart', function(e){ if(e.touches.length === 1) startPadDrag(e.touches[0].clientX, e.touches[0].clientY, e); }, { passive: false });
+  }
+  window.addEventListener('mousemove', function(e){ if(dragPad) movePadDrag(e.clientX, e.clientY); });
+  window.addEventListener('touchmove', function(e){ if(dragPad && e.touches.length === 1){ e.preventDefault(); movePadDrag(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
+  window.addEventListener('mouseup', endPadDrag);
+  window.addEventListener('touchend', endPadDrag);
+  window.addEventListener('touchcancel', endPadDrag);
+})();
+
+(function(){
+  var tb = document.getElementById('toolbar-2d');
+  var btn = document.getElementById('tb-collapse-btn');
+  if(!tb || !btn) return;
+  btn.addEventListener('click', function(){
+    tb.hidden = !tb.hidden;
+    btn.textContent = tb.hidden ? '▼ Развернуть инструменты' : '▲ Свернуть инструменты';
+    render2D();
+  });
+})();
+
+state.shapes = []; state.bends = []; state.selected = null; state.selectedCorner = null;
+renderAll();
+})();
+
+</script>
+</body>
+</html>

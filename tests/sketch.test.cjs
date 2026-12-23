@@ -28,5 +28,5 @@ el('sketch-depth').value='100';el('sketch-convert').handlers.click({target:{clos
 a.selectSketchProfile('L');assert.equal(a.computeCurrentProject().kind,'linear');assert.equal(a.state.kfactor,.37);
 for(const id of ['k-mode','cal-profile','cal-save','material','thickness','radius','kfactor','photo-file-input','cad-forms','sketch-undo','sketch-clear','view-simulation'])assert.ok(html.includes('id="'+id+'"'),id);
 assert.ok(html.indexOf('id="flat-preview"')<html.indexOf('id="flat-length"'));
-assert.ok(html.indexOf('id="view-simulation"')<html.indexOf('id="machine-panel"'));
+assert.ok(html.indexOf('id="view-sim-wrap"')<html.indexOf('id="machine-panel"'));
 console.log('PASS: empty draft, pointer taps, open profile, exact geometry, undo, clear preserves K/photo, rectangle and circle require conversion, saved primitive, templates, layout');

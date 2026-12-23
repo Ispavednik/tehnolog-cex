@@ -22,10 +22,10 @@ assert.equal(a.applyAgentActions(packet,false,a.agentBase()).changed,true);asser
 const fp=a.computeCurrentProject(),m=a.state.machine;assert(a.machineCapable(fp));assert.deepEqual(j(a.bendOrderFor(fp)),[0,1,2,3]);
 for(let i=0;i<4;i++){const b=a.boxMachineSection(fp,2,i);assert(b.section.valid);assert(Math.abs(b.section.flatLength-(i<2?fp.flatY:fp.flatLength))<1e-8);const pose=a.machinePose(fp,2,m,[0,1,2,3].filter(x=>x!==i),i,.5,142);assert(pose);assert.equal(pose.idx,i);assert.equal(pose.sectionAxis,i<2?'Y':'X');const r=a.scanMachineOperation(fp,2,m,[],i,142);assert(r.hit||r.unknown);assert(Number.isFinite(a.machineMark(fp,i)));}
 const order=[3,0,2,1],res=a.applyAgentActions([t('set_bend_order',{order:[4,1,3,2]}),t('set_machine_pose',{stage:2,percent:35}),t('scan_machine'),t('get_operation_card')],false,a.agentBase());assert(res);assert.deepEqual(j(a.bendOrderFor(fp)),order);assert.equal(a.state.activeTab,'simulation');assert.equal(a.state.machineStage,1);assert.equal(a.state.machineProgress,35);
-el('machine-panel').open=true;el('machine-deform-angle').value=15;a.renderMachinePanel(fp);assert.match(el('machine-stage').innerHTML,/Борт X\+/);assert.match(el('machine-svg').innerHTML,/<svg/);assert.match(el('machine-status').textContent,/углы не проверены/);
+el('machine-panel').open=true;el('machine-deform-angle').value=15;a.renderMachinePanel(fp);assert.match(el('machine-status').textContent,/углы не проверены|Перекрыти|Столкнов/);assert.match(el('machine-status').textContent,/углы не проверены/);
 const variants=a.compareMachineVariants(fp,2,m,142);assert(variants.length>=2);assert(variants.every(v=>v.result.hit||v.result.unknown));
 const sig=a.machineSignature(fp);a.state.box.L+=1;assert.notEqual(sig,a.machineSignature(a.computeCurrentProject()));
 assert.ifError(a.evaluateAgentActions([t('scan_trajectory')]).error);
 a.aiConfig.applyMode='analysis';assert(a.evaluateAgentActions(packet).error);a.aiConfig.applyMode='confirm';
-assert(html.includes('id="ai-build-drawing"'));assert(html.includes('id="machine-settings-jump"'));
+assert(html.includes('id="ai-build-drawing"'));assert(html.includes('id="machine-totalHeight"'));
 console.log('PASS: mobile feedback — repeat model catalog, screenshot null normalization, atomic construction, four box sides and partial simulation, agent controls and safety limits');

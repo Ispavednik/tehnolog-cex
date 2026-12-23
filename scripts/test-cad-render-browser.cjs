@@ -3,9 +3,9 @@ const root=path.resolve(__dirname,'../www');
 const appSource=fs.readFileSync(path.join(root,'index.html'),'utf8');
 assert.match(appSource,/addEventListener\('click',\s*async function \(e\)/,'CAD confirmation handler must await asynchronous actions');
 assert.match(appSource,/await window\.SlesarDrawingCadRuntime\.applyDraft\(/,'CAD save must await freshness validation before reading the document');
-assert.match(appSource,/C\.originalImageAttachment\(originalImage\)/,'CAD vision request must preserve the original drawing image');
-assert.match(appSource,/C\.openAiContent\(readPrompt,chatItems,originalAttachment,true\)/,'OpenAI-compatible CAD request must preserve the original image');
-assert.match(appSource,/C\.geminiParts\(readPrompt,chatItems,originalAttachment\)/,'Gemini CAD request must preserve the original image');
+assert.match(appSource,/C\.originalImageAttachment\(originalImage\)/,'CAD vision request must preserve the original image attachment');
+assert.match(appSource,/C\.openAiContent\(visionUser,atts,originalAttachment,true\)/,'OpenAI-compatible CAD request must include detail crops and preserve the original image');
+assert.match(appSource,/C\.geminiParts\(visionUser,atts,originalAttachment\)/,'Gemini CAD request must include detail crops and preserve the original image');
 const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}

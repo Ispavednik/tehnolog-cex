@@ -16,5 +16,5 @@ const stopped=a.scanMachineOrder(u,2,{...m,length:10},uIds,80);assert.equal(stop
 assert.match(a.machineReportRows(u,uIds,null),/Линия от левого края/);
 storage.set('ceh_machine_library',JSON.stringify([{name:'valid',config:m},{name:'invalid',config:{...m,v:0}}]));assert.equal(a.machineLibrary().length,1);
 const idsInHtml=[...html.replace(/<script\b[\s\S]*?<\/script>/g,"").matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(idsInHtml.length,new Set(idsInHtml).size);
-for(const id of ['machine-play','machine-prev','machine-next','machine-reset','machine-report','machine-library','machine-save','machine-load','machine-delete'])assert.ok(idsInHtml.includes(id),id);
+for(const id of ['machine-play','machine-prev','machine-next','machine-reset','machine-report','machine-auto-tool','machine-totalHeight','machine-dieHeight','machine-throat'])assert.ok(idsInHtml.includes(id),id);
 console.log('Machine simulation: geometry, report, playback target, stable frame, saved profiles, UI IDs OK');

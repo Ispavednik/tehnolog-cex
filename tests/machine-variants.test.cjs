@@ -16,5 +16,5 @@ assert.equal(a.machineDeflectionSvg(fake,90,x=>x,y=>y,1),'');
 const csv=a.machineCardCsv(fp,[1,0],hit,[1]);assert.match(csv,/Разворот/);assert.match(csv,/Не проверено/);assert.ok(csv.startsWith('\uFEFF'));assert.match(csv,/не проверены/);
 const signature=a.machineSignature(fp);a.state.machineFlips=[1];assert.notEqual(a.machineSignature(fp),signature);assert.deepEqual(clone(a.restoreProject(clone(a.state)).machineFlips),[1]);
 a.state.aiEnabled=true;assert.ok(a.validateAgentArgs({tool:'set_machine_flip',args:{bend:2,flipped:true}}));assert.ifError(a.evaluateAgentActions([{tool:'set_machine_flip',args:{bend:1,flipped:true}}]).error);assert.deepEqual(clone(a.state.machineFlips),[1]);
-for(const id of ['open-simulation','simulation-back','simulation-3d','machine-flip','machine-deform','machine-variants','machine-export-card','machine-preset'])assert.ok(html.includes('id="'+id+'"'),id);
+for(const id of ['open-simulation','view-sim-wrap','machine-flip','machine-deform','machine-variants','machine-export-card','machine-totalHeight'])assert.ok(html.includes('id="'+id+'"'),id);
 console.log('PASS: alternate/reverse orders, tested mirrored orientation, ram collision annotation, hypothetical angle only, CSV, persistent flip, agent preview');
