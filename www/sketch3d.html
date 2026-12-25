@@ -904,6 +904,8 @@ function applyEdgeCutouts(targetShapeId){
       return;
     }
     var oldCenter = shapeCenter(base);
+    var wasRound = (base.kind === 'circle' || base.editShapeMode === 'round' || !!base.ngonSides);
+    base.editShapeMode = wasRound ? 'round' : 'box';
     base.kind = 'poly';
     base.points = eff.polys[0];
     base.r = 0;
@@ -1890,6 +1892,21 @@ function render2D(){
           ctx.fillText(pTxt, pc.x, pwy);
           ctx.restore();
           window._dimLabels2d.push({ x: pc.x - ptw / 2, y: pwy - pth / 2, w: ptw, h: pth, field: 'ngonD', shapeId: s.id });
+        } else if(!isRoundEditShape(s)){
+          var pb = shapeBounds(s), pw = pb.x1 - pb.x0, ph = pb.y1 - pb.y0;
+          function addPolyPill2d(txt, wx, wy, field){
+            var tw = Math.max(24 / sc, (txt.length * 6.6 + 12) / sc), th = 16 / sc;
+            ctx.save();
+            ctx.fillStyle = 'rgba(15,23,42,.9)'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.2 / sc;
+            ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(wx - tw / 2, wy - th / 2, tw, th, 6 / sc); else ctx.rect(wx - tw / 2, wy - th / 2, tw, th);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fde68a'; ctx.textBaseline = 'middle';
+            ctx.fillText(txt, wx, wy);
+            ctx.restore();
+            window._dimLabels2d.push({ x: wx - tw / 2, y: wy - th / 2, w: tw, h: th, field: field, shapeId: s.id });
+          }
+          addPolyPill2d('Ш ' + fmt(pw), (pb.x0 + pb.x1) / 2, pb.y0 - 16 / sc, 'polyW');
+          addPolyPill2d('Д ' + fmt(ph), pb.x1 + 26 / sc, (pb.y0 + pb.y1) / 2, 'polyH');
         }
       }
     }
@@ -2719,6 +2736,34 @@ function getShapeRadius(p){
   }
   return 20;
 }
+function isRoundEditShape(p){
+  if(!p) return false;
+  return p.kind === 'circle' || (p.kind === 'poly' && (p.editShapeMode === 'round' || !!p.ngonSides));
+}
+function getBoxDims(p){
+  if(!p) return { w: 60, h: 40 };
+  if(p.kind === 'rect') return { w: Math.max(4, Number(p.w)||60), h: Math.max(4, Number(p.h)||40) };
+  var b = shapeBounds(p);
+  return { w: Math.max(4, b.x1 - b.x0), h: Math.max(4, b.y1 - b.y0) };
+}
+function scalePolyBoxAxis(p, axis, newVal, origPts){
+  if(!p || p.kind !== 'poly' || !Array.isArray(p.points) || !p.points.length) return;
+  var src = Array.isArray(origPts) && origPts.length === p.points.length ? origPts : p.points;
+  var minV = Infinity, maxV = -Infinity;
+  for(var i = 0; i < src.length; i++){
+    var v = src[i][axis];
+    if(v < minV) minV = v;
+    if(v > maxV) maxV = v;
+  }
+  var oldSpan = Math.max(1, maxV - minV);
+  var mid = (minV + maxV) / 2;
+  var k = Math.max(4, newVal) / oldSpan;
+  p.points = src.map(function(pt){
+    var np = { x: pt.x, y: pt.y };
+    np[axis] = Math.round((mid + (pt[axis] - mid) * k) * 100) / 100;
+    return np;
+  });
+}
 function captureSubSnap(p){
   var c = shapeCenter(p);
   var subs = ownedSubs(p).map(function(sb){
@@ -3185,17 +3230,18 @@ function renderAssy3D(){
 
       var midR = rotPt3(0, 0, shEff / 2, sel.rx, sel.ry, sel.rz);
       var mW = { x: sel.px + midR.x, y: sel.py + midR.y, z: sel.pz + midR.z };
-      if(sel.kind === 'rect'){
-        var hwS = Math.max(4, sel.w / 2), hhS = Math.max(4, sel.h / 2);
+      if(sel.kind === 'rect' || (sel.kind === 'poly' && !isRoundEditShape(sel))){
+        var boxD = getBoxDims(sel);
+        var hwS = Math.max(4, boxD.w / 2), hhS = Math.max(4, boxD.h / 2);
         var xPosR = rotPt3(hwS, 0, sh / 2, sel.rx, sel.ry, sel.rz);
         var xNegR = rotPt3(-hwS, 0, sh / 2, sel.rx, sel.ry, sel.rz);
         var yPosR = rotPt3(0, hhS, sh / 2, sel.rx, sel.ry, sel.rz);
         var yNegR = rotPt3(0, -hhS, sh / 2, sel.rx, sel.ry, sel.rz);
-        addKnob('wPos', mW, { x: sel.px + xPosR.x, y: sel.py + xPosR.y, z: sel.pz + xPosR.z }, hwS, '▶', 'Ш=' + Math.round(sel.w), '#ef4444', '#ef4444', '#fff');
+        addKnob('wPos', mW, { x: sel.px + xPosR.x, y: sel.py + xPosR.y, z: sel.pz + xPosR.z }, hwS, '▶', 'Ш=' + Math.round(boxD.w), '#ef4444', '#ef4444', '#fff');
         addKnob('wNeg', mW, { x: sel.px + xNegR.x, y: sel.py + xNegR.y, z: sel.pz + xNegR.z }, hwS, '◀', '', '#ef4444', '#dc2626', '#fff');
-        addKnob('hPos', mW, { x: sel.px + yPosR.x, y: sel.py + yPosR.y, z: sel.pz + yPosR.z }, hhS, '◆', 'Д=' + Math.round(sel.h), '#10b981', '#10b981', '#fff');
+        addKnob('hPos', mW, { x: sel.px + yPosR.x, y: sel.py + yPosR.y, z: sel.pz + yPosR.z }, hhS, '◆', 'Д=' + Math.round(boxD.h), '#10b981', '#10b981', '#fff');
         addKnob('hNeg', mW, { x: sel.px + yNegR.x, y: sel.py + yNegR.y, z: sel.pz + yNegR.z }, hhS, '◇', '', '#10b981', '#059669', '#fff');
-      } else if(sel.kind === 'circle' || sel.kind === 'poly'){
+      } else if(isRoundEditShape(sel)){
         // Place symmetric Diameter handle on camera-right silhouette so it never foreshortens
         var rS = getShapeRadius(sel);
         var camRx = Math.cos(state.cam3d.yaw), camRy = -Math.sin(state.cam3d.yaw);
@@ -3318,13 +3364,14 @@ function renderAssyInspector(force){
   } else if(p){
     ensureAssyProps(p);
     var isSphereI = p.subKind === 'sphere', isBoltI = p.subKind === 'bolt';
-    var hasDiam = (p.kind === 'circle' || p.kind === 'poly');
-    var hasTaper = (p.kind === 'circle' && !isSphereI && !isBoltI) || p.kind === 'poly';
+    var hasDiam = isRoundEditShape(p);
+    var hasTaper = (p.kind === 'circle' && !isSphereI && !isBoltI) || (p.kind === 'poly' && isRoundEditShape(p));
     var d1Cur = getShapeRadius(p) * 2;
     var d2Cur = Math.round(d1Cur * getTaperVal(p) / 100 * 10) / 10;
+    var boxDims = !hasDiam ? getBoxDims(p) : null;
     var dimBadges = hasDiam
       ? ('<label class="field-inline">' + (isBoltI ? 'M' : (hasTaper ? 'Ø₁' : 'Ø')) + ' <input data-ap="diam" inputmode="decimal" type="number" min="5" step="2" class="narrow" value="' + fmt(d1Cur) + '"/></label>')
-      : (p.kind === 'rect' ? ('<label class="field-inline">Ш <input data-ap="rectW" inputmode="decimal" type="number" min="6" step="5" class="narrow" value="' + fmt(p.w) + '"/></label><label class="field-inline">Д <input data-ap="rectH" inputmode="decimal" type="number" min="6" step="5" class="narrow" value="' + fmt(p.h) + '"/></label>') : '');
+      : ('<label class="field-inline">Ш <input data-ap="rectW" inputmode="decimal" type="number" min="6" step="5" class="narrow" value="' + fmt(boxDims.w) + '"/></label><label class="field-inline">Д <input data-ap="rectH" inputmode="decimal" type="number" min="6" step="5" class="narrow" value="' + fmt(boxDims.h) + '"/></label>');
     r2.innerHTML = dimBadges +
       (isSphereI ? '' : '<label class="field-inline hi">В <input data-ap="extH" inputmode="decimal" type="number" min="2" step="10" class="narrow" value="' + fmt(p.extH) + '"/></label>') +
       (hasTaper ? '<label class="field-inline">Ø₂ <input data-ap="topDiam" inputmode="decimal" type="number" min="0" max="5000" step="2" class="narrow" value="' + fmt(d2Cur) + '"/></label>' : '') +
@@ -3358,10 +3405,12 @@ function renderAssyInspector(force){
           applyDiameterScale(p, v / 2, null);
         } else if(inp.dataset.ap === 'rectW'){
           if(v < 6) return;
-          var snW = captureSubSnap(p); p.w = v; applyRectSubSync(p, snW);
+          if(p.kind === 'rect'){ var snW = captureSubSnap(p); p.w = v; applyRectSubSync(p, snW); }
+          else scalePolyBoxAxis(p, 'x', v);
         } else if(inp.dataset.ap === 'rectH'){
           if(v < 6) return;
-          var snH = captureSubSnap(p); p.h = v; applyRectSubSync(p, snH);
+          if(p.kind === 'rect'){ var snH = captureSubSnap(p); p.h = v; applyRectSubSync(p, snH); }
+          else scalePolyBoxAxis(p, 'y', v);
         } else if(inp.dataset.ap === 'topDiam'){
           if(v < 0) return;
           var baseD = Math.max(1, getShapeRadius(p) * 2);
@@ -3899,9 +3948,11 @@ function renderInspector(force){
         '<label class="field-inline">Y <input data-inp="y" type="number" step="1" value="' + fmt(s.y) + '"/></label>' +
         '<label class="field-inline">Ø <input data-inp="d" type="number" min="2" step="1" value="' + fmt(s.r * 2) + '"/></label>';
     } else {
-      paramLbl = s.ngonSides ? ('⚙ Ø' + fmt((s.ngonR||40)*2)) : ('⚙ R' + fmt(s.r || 0));
+      var polyBox = !isRoundEditShape(s) ? getBoxDims(s) : null;
+      paramLbl = s.ngonSides ? ('⚙ Ø' + fmt((s.ngonR||40)*2)) : (polyBox ? ('⚙ ' + fmt(polyBox.w) + '×' + fmt(polyBox.h)) : ('⚙ Ø' + fmt(getShapeRadius(s)*2)));
       var nField = s.ngonSides ? ('<label class="field-inline">Граней <input data-inp="ngon" type="number" min="3" max="16" step="1" class="narrow" value="' + s.ngonSides + '"/></label><label class="field-inline">Ø <input data-inp="ngonD" type="number" min="10" step="5" value="' + fmt((s.ngonR||40)*2) + '"/></label>') : '';
-      fields = nField + '<label class="field-inline">R <input data-inp="r" type="number" min="0" step="1" class="narrow" value="' + fmt(s.r || 0) + '"/></label>';
+      var pBoxFields = polyBox ? ('<label class="field-inline">Ш <input data-inp="polyW" type="number" min="4" step="1" value="' + fmt(polyBox.w) + '"/></label><label class="field-inline">Д <input data-inp="polyH" type="number" min="4" step="1" value="' + fmt(polyBox.h) + '"/></label>') : '';
+      fields = nField + pBoxFields + '<label class="field-inline">R <input data-inp="r" type="number" min="0" step="1" class="narrow" value="' + fmt(s.r || 0) + '"/></label>';
     }
     var isBlindSub = s.op === 'sub' && Number(s.cutDepth) > 0;
     if(isBlindSub){
@@ -3982,6 +4033,8 @@ function renderInspector(force){
           var v = Number(inp.value); if(!isFinite(v)) return;
           var k = inp.dataset.inp;
           if(k === 'd') s.r = Math.max(1, v / 2);
+          else if(k === 'polyW') scalePolyBoxAxis(s, 'x', Math.max(4, v));
+          else if(k === 'polyH') scalePolyBoxAxis(s, 'y', Math.max(4, v));
           else if(k === 'w' || k === 'h'){ s[k] = Math.max(2, v); if(s.isSlot){ var rr = Math.min(s.w, s.h)/2; s.r = rr; s.radii = [rr,rr,rr,rr]; } }
           else if(k === 'ngon' || k === 'ngonD'){
             var cN = shapeCenter(s);
@@ -4546,12 +4599,12 @@ function clampPitch(p){ return Math.max(-1.48, Math.min(1.48, p)); }
 function start3DDrag(cx, cy){
   var hHit = pickAssyHandle(cx, cy);
   if(hHit){
-    var hp = hHit.part;
+    var hp = hHit.part, hpBox = getBoxDims(hp);
     drag3d = {
       sx: cx, sy: cy, x: cx, y: cy,
       hPart: hp, hKind: hHit.handle.kind,
       hAxis: { ux: hHit.handle.ux, uy: hHit.handle.uy, pxPerMm: hHit.handle.pxPerMm },
-      orig: { extH: Number(hp.extH)||10, w: Number(hp.w)||60, h: Number(hp.h)||40, x: Number(hp.x)||0, y: Number(hp.y)||0, r: getShapeRadius(hp), taper: getTaperVal(hp), px: Number(hp.px)||0, py: Number(hp.py)||0, pz: Number(hp.pz)||0, subSnap: captureSubSnap(hp) },
+      orig: { extH: Number(hp.extH)||10, w: hpBox.w, h: hpBox.h, x: Number(hp.x)||0, y: Number(hp.y)||0, r: getShapeRadius(hp), taper: getTaperVal(hp), px: Number(hp.px)||0, py: Number(hp.py)||0, pz: Number(hp.pz)||0, subSnap: captureSubSnap(hp), origPts: Array.isArray(hp.points) ? hp.points.map(function(pt){ return { x: pt.x, y: pt.y }; }) : null },
       moved: false, pushed: false
     };
     return;
@@ -4615,23 +4668,31 @@ function move3DDrag(cx, cy){
     } else if(hk === 'wPos' || hk === 'wNeg'){
       var nw = Math.max(6, snap3d(o.w + dMm));
       var dw = nw - o.w;
-      p.w = nw;
-      p.x = (hk === 'wNeg') ? (o.x - dw) : o.x;
-      applyRectSubSync(p, o.subSnap);
+      if(p.kind === 'rect'){
+        p.w = nw;
+        p.x = (hk === 'wNeg') ? (o.x - dw) : o.x;
+        applyRectSubSync(p, o.subSnap);
+      } else {
+        scalePolyBoxAxis(p, 'x', nw, o.origPts);
+      }
       var sgn = hk === 'wPos' ? 1 : -1;
       var shV = rotPt3(sgn * dw / 2, 0, 0, p.rx, p.ry, p.rz);
       p.px = Math.round((o.px + shV.x) * 10) / 10; p.py = Math.round((o.py + shV.y) * 10) / 10; p.pz = Math.round((o.pz + shV.z) * 10) / 10;
-      activeHandleTag = 'Ш = ' + fmt(p.w) + ' мм';
+      activeHandleTag = 'Ш = ' + fmt(nw) + ' мм';
     } else if(hk === 'hPos' || hk === 'hNeg'){
       var nh = Math.max(6, snap3d(o.h + dMm));
       var dh = nh - o.h;
-      p.h = nh;
-      p.y = (hk === 'hNeg') ? (o.y - dh) : o.y;
-      applyRectSubSync(p, o.subSnap);
+      if(p.kind === 'rect'){
+        p.h = nh;
+        p.y = (hk === 'hNeg') ? (o.y - dh) : o.y;
+        applyRectSubSync(p, o.subSnap);
+      } else {
+        scalePolyBoxAxis(p, 'y', nh, o.origPts);
+      }
       var sgnY = hk === 'hPos' ? 1 : -1;
       var shY = rotPt3(0, sgnY * dh / 2, 0, p.rx, p.ry, p.rz);
       p.px = Math.round((o.px + shY.x) * 10) / 10; p.py = Math.round((o.py + shY.y) * 10) / 10; p.pz = Math.round((o.pz + shY.z) * 10) / 10;
-      activeHandleTag = 'Д = ' + fmt(p.h) + ' мм';
+      activeHandleTag = 'Д = ' + fmt(nh) + ' мм';
     } else if(hk === 'rad'){
       var newD = Math.max(5, snap3d(o.r * 2 + dMm * 2));
       applyDiameterScale(p, newD / 2, o.subSnap);
