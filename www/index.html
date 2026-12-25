@@ -709,6 +709,10 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                   <button type="button" class="btn" id="prev-step" aria-label="Предыдущий гиб">‹</button><button type="button" class="btn" id="next-step" aria-label="Следующий гиб">›</button>
                   <button type="button" class="btn" id="zoom-out-3d" aria-label="Уменьшить">−</button><button type="button" class="btn" id="zoom-in-3d" aria-label="Увеличить">+</button>
                   <button type="button" class="btn" id="reset-3d-btn" aria-label="Сбросить ракурс" title="Сбросить ракурс">⟳</button>
+                  <button type="button" class="btn" data-cam3d-view="iso" title="Изометрия">Изо</button>
+                  <button type="button" class="btn" data-cam3d-view="front" title="Вид спереди">Фронт</button>
+                  <button type="button" class="btn" data-cam3d-view="top" title="Вид сверху">Сверху</button>
+                  <button type="button" class="btn" data-cam3d-view="side" title="Вид сбоку">Сбоку</button>
                   <div class="fold-row-3d">
                     <button type="button" class="btn btn-primary" id="fold-play-btn" aria-label="Запустить анимацию гибов" title="Анимация гибов">▶</button>
                     <label for="fold-slider" class="mono"><strong id="fold-pct">100%</strong></label>
@@ -4552,6 +4556,37 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         }
         return quads;
       }
+      function drawCam3dTriad(ctx, cw, ch, isZUp) {
+        if (!ctx || typeof ctx.save !== 'function' || typeof ctx.restore !== 'function' || typeof ctx.arc !== 'function') return;
+        const cx = 34, cy = ch - 34, L = 18;
+        const cyaw = Math.cos(cam3d.yaw), syaw = Math.sin(cam3d.yaw);
+        const cpitch = Math.cos(cam3d.pitch), spitch = Math.sin(cam3d.pitch);
+        const rot = (x, y, z) => {
+          if (isZUp) {
+            const rx = x * cyaw - y * syaw, ry = x * syaw + y * cyaw;
+            return { x: rx, y: z * cpitch - ry * spitch, d: z * spitch + ry * cpitch };
+          }
+          const rx = x * cyaw - z * syaw, rz = x * syaw + z * cyaw;
+          return { x: rx, y: y * cpitch - rz * spitch, d: y * spitch + rz * cpitch };
+        };
+        const axes = [
+          { lbl: 'X', col: '#ef4444', v: rot(1, 0, 0) },
+          { lbl: 'Y', col: '#22c55e', v: rot(0, isZUp ? 1 : -1, 0) },
+          { lbl: 'Z', col: '#38bdf8', v: rot(0, 0, 1) }
+        ].sort((a, b) => b.v.d - a.v.d);
+        ctx.save();
+        ctx.fillStyle = 'rgba(15,23,42,.55)';
+        ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (const ax of axes) {
+          const ex = cx + ax.v.x * L, ey = cy + ax.v.y * L;
+          ctx.strokeStyle = ax.col; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+          ctx.fillStyle = ax.col;
+          ctx.fillText(ax.lbl, cx + ax.v.x * (L + 7), cy + ax.v.y * (L + 7));
+        }
+        ctx.restore();
+      }
       function render3DCanvas(fp) {
         const canvas = document.getElementById('canvas-3d');
         if (!canvas || state.cadMode !== '3d') return;
@@ -4574,6 +4609,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         if(fp.kind==='drawing'){
           const runtime=window.SlesarDrawingCadRuntime;
           runtime.drawFolded(ctx,runtime.buildFoldedMesh(fp.prepared,foldFactors(fp,state.foldPct/100)),cw,ch,cam3d);
+          drawCam3dTriad(ctx, cw, ch, true);
           return;
         }
         const quads = [];
@@ -4748,6 +4784,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           ctx.lineWidth = 1.1;
           ctx.stroke();
         });
+        drawCam3dTriad(ctx, cw, ch, false);
       }
 
       /* ================= 8. TOLERANCES & TAPS ================= */
@@ -7571,10 +7608,20 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           cam3d = { yaw: -0.62, pitch: 0.44, zoom: 1, panX: 0, panY: 0 };
           render3DCanvas(computeCurrentProject());
         });
+        document.querySelectorAll('[data-cam3d-view]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const v = btn.getAttribute('data-cam3d-view');
+            if (v === 'iso') cam3d = { yaw: -0.62, pitch: 0.44, zoom: 1, panX: 0, panY: 0 };
+            else if (v === 'front') cam3d = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 };
+            else if (v === 'top') cam3d = { yaw: 0, pitch: 1.48, zoom: 1, panX: 0, panY: 0 };
+            else if (v === 'side') cam3d = { yaw: -Math.PI / 2, pitch: 0, zoom: 1, panX: 0, panY: 0 };
+            render3DCanvas(computeCurrentProject());
+          });
+        });
 
         document.getElementById('zoom-out-3d').addEventListener('click',()=>{cam3d.zoom=Math.max(0.35,cam3d.zoom/1.2);render3DCanvas(computeCurrentProject());});
         document.getElementById('zoom-in-3d').addEventListener('click',()=>{cam3d.zoom=Math.min(35,cam3d.zoom*1.25);render3DCanvas(computeCurrentProject());});
-        // 3D multi-touch gestures: 1-finger full 360° orbit, 2-finger pinch zoom + pan, wheel zoom, double-tap reset
+        // 3D multi-touch gestures: 1-finger clamped orbit, 2-finger pinch zoom + pan, wheel zoom, double-tap reset
         const c3d = document.getElementById('canvas-3d');
         const c3dPointers = new Map();
         let c3dLastPinch = null, c3dLastTap = 0;
@@ -7606,12 +7653,8 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           c3dPointers.set(e.pointerId, next);
           if (c3dPointers.size === 1) {
             const dx = next.x - prev.x, dy = next.y - prev.y;
-            const cosP = Math.cos(cam3d.pitch);
-            const yawSign = cosP >= 0 ? 1 : -1;
-            cam3d.yaw += dx * 0.01 * yawSign;
-            cam3d.pitch += dy * 0.01;
-            if (cam3d.pitch > Math.PI) cam3d.pitch -= Math.PI * 2;
-            if (cam3d.pitch < -Math.PI) cam3d.pitch += Math.PI * 2;
+            cam3d.yaw += dx * 0.01;
+            cam3d.pitch = Math.max(-1.48, Math.min(1.48, cam3d.pitch + dy * 0.01));
             render3DCanvas(computeCurrentProject());
           } else if (c3dPointers.size >= 2) {
             const [a, b] = Array.from(c3dPointers.values());

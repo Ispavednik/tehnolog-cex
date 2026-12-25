@@ -266,13 +266,42 @@
     };
     const pts=vertices.map(project),minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minY=Math.min(...pts.map(p=>p.y)),maxY=Math.max(...pts.map(p=>p.y));
     const scale=Math.min((width-24)/Math.max(1,maxX-minX),(height-24)/Math.max(1,maxY-minY))*(camera?.zoom||1);
-    const x0=(width-(maxX-minX)*scale)/2,y0=(height-(maxY-minY)*scale)/2;
-    ctx.save();ctx.lineWidth=.55;
-    const tris=camera?mesh.triangles.slice().sort((a,b)=>[a.a,a.b,a.c].reduce((n,v)=>n+project(v).d,0)-[b.a,b.b,b.c].reduce((n,v)=>n+project(v).d,0)):mesh.triangles;
-    for(const tri of tris){
-      const p=[tri.a,tri.b,tri.c].map(project);
-      ctx.beginPath();p.forEach((v,j)=>{const x=x0+(v.x-minX)*scale,y=y0+(v.y-minY)*scale;j?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();
-      ctx.fillStyle=tri.kind==='wall'?'rgba(104,133,151,.82)':'rgba(83,151,184,.45)';ctx.strokeStyle='rgba(200,220,232,.65)';ctx.fill();ctx.stroke();
+    const x0=(width-(maxX-minX)*scale)/2+(camera?.panX||0),y0=(height-(maxY-minY)*scale)/2+(camera?.panY||0);
+    const vKey=v=>v.map(c=>Math.round(c*1000)).join(',');
+    const eKey=(u,v)=>{const ku=vKey(u),kv=vKey(v);return ku<kv?ku+'|'+kv:kv+'|'+ku;};
+    const normal=t=>{
+      const ux=t.b[0]-t.a[0],uy=t.b[1]-t.a[1],uz=t.b[2]-t.a[2];
+      const vx=t.c[0]-t.a[0],vy=t.c[1]-t.a[1],vz=t.c[2]-t.a[2];
+      const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1;
+      return [nx/l,ny/l,nz/l];
+    };
+    const edgeMap=new Map(),triInfo=mesh.triangles.map(t=>{
+      const n=normal(t),es=[[t.a,t.b],[t.b,t.c],[t.c,t.a]].map(([u,v])=>eKey(u,v));
+      const item={t,n,es};
+      for(const k of es){let arr=edgeMap.get(k);if(!arr){arr=[];edgeMap.set(k,arr);}arr.push(item);}
+      return item;
+    });
+    const isHardEdge=(k,item)=>{
+      const adj=edgeMap.get(k);
+      if(!adj||adj.length!==2)return true;
+      const o=adj[0]===item?adj[1]:adj[0];
+      if(o.t.kind!==item.t.kind)return true;
+      const dot=Math.abs(o.n[0]*item.n[0]+o.n[1]*item.n[1]+o.n[2]*item.n[2]);
+      return dot<0.94;
+    };
+    ctx.save();
+    const sorted=camera?triInfo.slice().sort((a,b)=>[a.t.a,a.t.b,a.t.c].reduce((n,v)=>n+project(v).d,0)-[b.t.a,b.t.b,b.t.c].reduce((n,v)=>n+project(v).d,0)):triInfo;
+    for(const item of sorted){
+      const tri=item.t,p=[tri.a,tri.b,tri.c].map(v=>{const q=project(v);return {x:x0+(q.x-minX)*scale,y:y0+(q.y-minY)*scale};});
+      const fillCol=tri.kind==='wall'?'rgba(104,133,151,.88)':'rgba(83,151,184,.58)';
+      ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);ctx.lineTo(p[1].x,p[1].y);ctx.lineTo(p[2].x,p[2].y);ctx.closePath();
+      ctx.fillStyle=fillCol;ctx.strokeStyle=fillCol;ctx.lineWidth=.4;ctx.fill();ctx.stroke();
+      ctx.strokeStyle='rgba(206,226,238,.82)';ctx.lineWidth=1;
+      for(let j=0;j<3;j++){
+        if(!isHardEdge(item.es[j],item))continue;
+        const a=p[j],b=p[(j+1)%3];
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      }
     }
     ctx.restore();return {triangles:mesh.triangles.length};
   }
