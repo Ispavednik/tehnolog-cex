@@ -218,13 +218,24 @@
       position: relative; width: 100%; height: 295px; touch-action: none;
       display: flex; flex-direction: column;
     }
+    .canvas-3d-stage { position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; }
     #canvas-3d { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
     #canvas-3d:active { cursor: grabbing; }
+    .view3d-pills {
+      position: absolute; right: 8px; bottom: 8px; z-index: 3;
+      display: flex; gap: 4px; flex-wrap: nowrap;
+    }
+    .view3d-pills .btn {
+      min-height: 24px; padding: 2px 7px; font-size: 10.5px; line-height: 1.2;
+      border-radius: 6px; background: rgba(15,23,42,.68);
+      backdrop-filter: blur(6px); border: 1px solid rgba(148,163,184,.28); color: #e2e8f0;
+    }
     .controls-3d {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      padding: 8px 12px; background: rgba(11,16,24,.75);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 6px 10px; background: rgba(11,16,24,.75);
       border-top: 1px solid rgba(38,48,66,.7); font-size: 12px;
     }
+    .controls-3d .fold-row-3d { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 8px; }
     .controls-3d input[type="range"] { flex: 1; min-width: 110px; accent-color: var(--cyan); }
     .hint-3d { font-size: 11px; color: var(--muted); }
 
@@ -493,13 +504,12 @@
     .cad-meta-bar{padding-right:86px;min-height:29px;gap:3px;font-size:10px}
     #sketch-status{font-size:11px;padding:2px 8px 5px;min-height:18px}
     #view3d-wrap{height:clamp(370px,56vh,580px);min-height:0}
-    .controls-3d{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px 4px;padding:6px 8px;flex:none}
-    .controls-3d .btn{min-width:0;min-height:36px;padding:0 2px;font-size:16px}
-    .controls-3d .fold-row-3d{grid-column:1/-1;display:flex;align-items:center;gap:8px}
+    .controls-3d{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px 8px;flex:none}
+    .controls-3d .fold-row-3d{display:flex;align-items:center;gap:8px;width:100%}
     .controls-3d #fold-play-btn{flex:0 0 36px;width:36px;min-height:34px;padding:0;font-size:14px}
     .controls-3d label{flex:0 0 42px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
     .controls-3d input[type="range"]{flex:1;min-width:0;width:100%;margin:0;height:28px}
-    .controls-3d .hint-3d{grid-column:1/-1}
+    .controls-3d .hint-3d{width:100%}
     .cad-feat-drag{cursor:grab;touch-action:none;transition:stroke .12s,stroke-width .12s;}.cad-feat-drag:hover{stroke:#fbbf24;stroke-width:2;}.cad-feat-drag.dragging{cursor:grabbing;stroke:#fbbf24;stroke-width:2.4;}
 .cad-dimension{width:100%;height:100%;box-sizing:border-box;border:1px solid #4b9cb6;border-radius:5px;background:#202b39;color:#f1f6ff;font:600 14px var(--mono);text-align:center;padding:0 2px;outline:none}
     .cad-dimension:focus{border-color:#67e8f9;box-shadow:inset 0 0 0 1px #67e8f9}
@@ -704,15 +714,21 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
               <div id="section-preview"></div><div id="sketch-status" class="muted" role="status"></div>
 
               <div id="view3d-wrap" hidden>
-                <canvas id="canvas-3d"></canvas>
+                <div class="canvas-3d-stage">
+                  <canvas id="canvas-3d"></canvas>
+                  <div class="view3d-pills" role="group" aria-label="Ракурсы 3D">
+                    <button type="button" class="btn" data-cam3d-view="iso" title="Изометрия">Изо</button>
+                    <button type="button" class="btn" data-cam3d-view="front" title="Вид спереди">Фронт</button>
+                    <button type="button" class="btn" data-cam3d-view="top" title="Вид сверху">Сверху</button>
+                    <button type="button" class="btn" data-cam3d-view="side" title="Вид сбоку">Сбоку</button>
+                  </div>
+                </div>
                 <div class="controls-3d">
-                  <button type="button" class="btn" id="prev-step" aria-label="Предыдущий гиб">‹</button><button type="button" class="btn" id="next-step" aria-label="Следующий гиб">›</button>
-                  <button type="button" class="btn" id="zoom-out-3d" aria-label="Уменьшить">−</button><button type="button" class="btn" id="zoom-in-3d" aria-label="Увеличить">+</button>
-                  <button type="button" class="btn" id="reset-3d-btn" aria-label="Сбросить ракурс" title="Сбросить ракурс">⟳</button>
-                  <button type="button" class="btn" data-cam3d-view="iso" title="Изометрия">Изо</button>
-                  <button type="button" class="btn" data-cam3d-view="front" title="Вид спереди">Фронт</button>
-                  <button type="button" class="btn" data-cam3d-view="top" title="Вид сверху">Сверху</button>
-                  <button type="button" class="btn" data-cam3d-view="side" title="Вид сбоку">Сбоку</button>
+                  <span hidden aria-hidden="true">
+                    <button type="button" class="btn" id="prev-step" aria-label="Предыдущий гиб">‹</button><button type="button" class="btn" id="next-step" aria-label="Следующий гиб">›</button>
+                    <button type="button" class="btn" id="zoom-out-3d" aria-label="Уменьшить">−</button><button type="button" class="btn" id="zoom-in-3d" aria-label="Увеличить">+</button>
+                    <button type="button" class="btn" id="reset-3d-btn" aria-label="Сбросить ракурс" title="Сбросить ракурс">⟳</button>
+                  </span>
                   <div class="fold-row-3d">
                     <button type="button" class="btn btn-primary" id="fold-play-btn" aria-label="Запустить анимацию гибов" title="Анимация гибов">▶</button>
                     <label for="fold-slider" class="mono"><strong id="fold-pct">100%</strong></label>
