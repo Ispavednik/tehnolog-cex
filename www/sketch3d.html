@@ -5584,6 +5584,24 @@ function renderShapesLibMenu(){
         }
         main = { id: nextId++, kind: 'poly', op: 'add', name: a.name || ('Многоуг. ' + nn + '×Ø' + (nr*2)), visible: true, r: 0, extH: nh, ngonSides: nn, ngonR: nr, px: px, py: py, pz: pz, rx: rx, ry: ry, rz: rz, points: pts };
         state.shapes.push(main);
+      } else if(k === 'arc' || k === 'sector' || k === 'ring_arc'){
+        var dOut = Math.max(10, Number(a.d1) || 600);
+        var wallA = (a.wall !== undefined && a.wall !== null && Number(a.wall) > 0) ? Number(a.wall) : 10;
+        var dIn = (a.d2 !== undefined && a.d2 !== null && Number(a.d2) > 0 && Number(a.d2) < dOut) ? Number(a.d2) : Math.max(2, dOut - 2 * wallA);
+        var rOut = dOut / 2, rIn = dIn / 2, hArc = Math.max(1, Number(a.h) || 20);
+        var ang = Math.max(5, Math.min(355, Number(a.angle) || 140));
+        var startDeg = (a.startAngle !== undefined && a.startAngle !== null) ? Number(a.startAngle) : (90 - ang / 2);
+        var stepsA = Math.max(12, Math.round(ang / 6)), ptsA = [];
+        for(var ai=0; ai<=stepsA; ai++){
+          var ra = (startDeg + ang * (ai / stepsA)) * Math.PI / 180;
+          ptsA.push({ x: Math.round(Math.cos(ra)*rOut*10)/10, y: Math.round(Math.sin(ra)*rOut*10)/10 });
+        }
+        for(var aj=stepsA; aj>=0; aj--){
+          var rb = (startDeg + ang * (aj / stepsA)) * Math.PI / 180;
+          ptsA.push({ x: Math.round(Math.cos(rb)*rIn*10)/10, y: Math.round(Math.sin(rb)*rIn*10)/10 });
+        }
+        main = { id: nextId++, kind: 'poly', op: 'add', name: a.name || ('Дуга Ø' + dOut + '/' + dIn + ' ' + ang + '°'), visible: true, r: 0, extH: hArc, px: px, py: py, pz: pz, rx: rx, ry: ry, rz: rz, points: ptsA };
+        state.shapes.push(main);
       }
       state.revolve = null; state.mode = '3d'; state.assyMode = true; state.assyMultiSel = []; state.assyDeselected = false;
       if(main){ state.assySelId = main.id; state.selected = main.id; }

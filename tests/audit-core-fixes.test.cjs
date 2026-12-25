@@ -639,3 +639,13 @@ test('Stage 1+2 features: shape router, visual verify button, holes UI, tonnage/
   assert.match(sketch3d, /btn-export-stl/);
   assert.match(sketch3d, /load_project_scene/);
 });
+
+test('6-class Step 1 classifier, ESKD baseline rule, 3D arc/sector shape & smart 3D fallback', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
+  assert.match(html, /КЛАСС: ЛИСТ_ГИБКА \| ЛИСТ_ПЛАСТИНА \| ЛИСТ_КОРОБ \| ЛИСТ_ОБЕЧАЙКА \| ЛИСТ_КОНУС \| СБОРКА_3D/);
+  assert.match(html, /ПРАВИЛО РАЗМЕРОВ ЕСКД/);
+  assert.match(html, /tryBuild3dAssemblyFromReading/);
+  assert.match(html, /'arc','sector','ring_arc'/);
+  const sketch3d = fs.readFileSync(path.join(__dirname, '../www/sketch3d.html'), 'utf8');
+  assert.match(sketch3d, /k === 'arc' \|\| k === 'sector' \|\| k === 'ring_arc'/);
+});
