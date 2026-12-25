@@ -248,3 +248,29 @@ test('metadata keys (materialGrade, coating, partName) and flat slots are accept
   const secDraft=await B.requestCandidate({photoDataUrl:original,evidence:null,complete:async()=>JSON.stringify(secSpec),resolveK:async()=>({k:[0.35],kSource:'test'})});
   assert.equal(secDraft.status,'preview_unverified');
 });
+
+test('curled edge (3x90 deg roll) with 2D side tabs builds in sheet Bending CAD',async()=>{
+  const original='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
+  const digest=await B.hashOriginal(original);
+  const cand={
+    schema:'slesar.sheet-candidate/1',photoSha256:digest,sectionId:null,material:'steel',thickness:1.5,
+    straights:[85,0.2,0.2,0.2],
+    bends:[{radius:2,angle:90,dir:1},{radius:2,angle:90,dir:1},{radius:2,angle:90,dir:1}],
+    blank:{
+      outer:[
+        {op:'M',u:0,v:8},{op:'L',u:17,v:8},{op:'L',u:17,v:0},{op:'L',u:27,v:0},{op:'L',u:27,v:8},
+        {op:'L',u:{zone:6,at:'end',offset:0},v:8},{op:'L',u:{zone:6,at:'end',offset:0},v:150},
+        {op:'L',u:27,v:150},{op:'L',u:27,v:158},{op:'L',u:17,v:158},{op:'L',u:17,v:150},{op:'L',u:0,v:150},{op:'Z'}
+      ],
+      holes:[]
+    },
+    provenance:[{field:'thickness',kind:'drawing',source:'s1,5'}],
+    missing:[],unsupported:[]
+  };
+  const draft=await B.requestCandidate({photoDataUrl:original,evidence:null,complete:async()=>JSON.stringify(cand),resolveK:async()=>({k:[0.4,0.4,0.4],kSource:'test'})});
+  assert.equal(draft.status,'preview_unverified');
+  assert.equal(draft.summary.bendCount,3);
+  assert.equal(draft.summary.flatWidth,158);
+  assert.ok(draft.summary.flatLength>97&&draft.summary.flatLength<99);
+});
+

@@ -309,8 +309,10 @@ html[data-theme="graphite"] .dpad-tab.active{background:rgba(245,158,11,.2);colo
           <button type="button" class="dpad-btn" data-nudge="0,0,-1" title="Вниз (Z−)">▼</button>
           <button type="button" class="dpad-btn" data-nudge="1,0,0" title="Вправо">▶</button>
         </div>
-        <div class="assy-dpad-row">
-          <button type="button" class="dpad-btn rbtn" data-rot90="x" style="width:100%" title="Повернуть на 90° (0→90→180→270)">↻ 90°</button>
+        <div class="assy-dpad-row" style="gap:3px">
+          <button type="button" class="dpad-btn rbtn" data-rot90="x" style="flex:1" title="Повернуть вокруг X на 90°">↻X</button>
+          <button type="button" class="dpad-btn rbtn" data-rot90="y" style="flex:1" title="Повернуть вокруг Y на 90°">↻Y</button>
+          <button type="button" class="dpad-btn rbtn" data-rot90="z" style="flex:1" title="Повернуть вокруг Z на 90°">↻Z</button>
         </div>
       </div>
       <div class="dpad-readout"  id="dpad-readout">X0 Y0 Z0</div>
@@ -318,8 +320,9 @@ html[data-theme="graphite"] .dpad-tab.active{background:rgba(245,158,11,.2);colo
     </div>
   </main>
 
-  <footer class="bottom" id="bottom-2d">
-    <div class="row" id="inspector-row"></div>
+  <footer class="bottom" id="bottom-2d" style="position:relative">
+    <div id="dim-popover-2d" hidden style="position:absolute;bottom:calc(100% + 6px);left:8px;right:8px;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-radius:12px;background:rgba(15,23,42,.96);border:1px solid rgba(56,189,248,.45);box-shadow:0 10px 28px rgba(0,0,0,.45)"></div>
+    <div class="row" id="inspector-row" style="flex-wrap:nowrap;overflow-x:auto"></div>
   </footer>
 
   <footer class="bottom" id="bottom-3d" hidden>
@@ -1739,6 +1742,7 @@ function render2D(){
   var ctx = c2d.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
+  window._dimLabels2d = [];
 
   var cx = w / 2 + state.cam2d.x, cy = h / 2 + state.cam2d.y, sc = state.cam2d.scale;
 
@@ -1841,17 +1845,51 @@ function render2D(){
           ctx.fillStyle = '#06b6d4'; ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 1.6 / sc;
           ctx.beginPath(); ctx.arc(edges[ei][0], edges[ei][1], hr * 0.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
-        ctx.fillStyle = '#fde68a';
-        ctx.fillText(fmt(s.w) + '×' + fmt(s.h), s.x + s.w / 2, s.y - 8 / sc);
+        function addDimPill2d(txt, wx, wy, field){
+          var padX = 6 / sc, padY = 3 / sc;
+          var tw = Math.max(24 / sc, (txt.length * 6.6) / sc + padX * 2), th = 16 / sc;
+          ctx.save();
+          ctx.fillStyle = 'rgba(15,23,42,.9)'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.2 / sc;
+          ctx.beginPath();
+          if(ctx.roundRect) ctx.roundRect(wx - tw / 2, wy - th / 2, tw, th, 6 / sc);
+          else ctx.rect(wx - tw / 2, wy - th / 2, tw, th);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fde68a'; ctx.textBaseline = 'middle';
+          ctx.fillText(txt, wx, wy);
+          ctx.restore();
+          window._dimLabels2d.push({ x: wx - tw / 2, y: wy - th / 2, w: tw, h: th, field: field, shapeId: s.id });
+        }
+        addDimPill2d('Ш ' + fmt(s.w), s.x + s.w / 2, s.y - 16 / sc, 'w');
+        addDimPill2d('Д ' + fmt(s.h), s.x + s.w + 26 / sc, s.y + s.h / 2, 'h');
       } else if(s.kind === 'circle'){
         ctx.beginPath(); ctx.arc(s.x + s.r, s.y, hr, 0, Math.PI * 2);
         ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8 / sc; ctx.stroke();
-        ctx.fillStyle = '#fde68a';
-        ctx.fillText('Ø' + fmt(s.r * 2), s.x, s.y - s.r - 8 / sc);
+        var cTxt = 'Ø' + fmt(s.r * 2);
+        var ctw = Math.max(24 / sc, (cTxt.length * 6.6 + 12) / sc), cth = 16 / sc, cwy = s.y - s.r - 16 / sc;
+        ctx.save();
+        ctx.fillStyle = 'rgba(15,23,42,.9)'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.2 / sc;
+        ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(s.x - ctw / 2, cwy - cth / 2, ctw, cth, 6 / sc); else ctx.rect(s.x - ctw / 2, cwy - cth / 2, ctw, cth);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fde68a'; ctx.textBaseline = 'middle';
+        ctx.fillText(cTxt, s.x, cwy);
+        ctx.restore();
+        window._dimLabels2d.push({ x: s.x - ctw / 2, y: cwy - cth / 2, w: ctw, h: cth, field: 'd', shapeId: s.id });
       } else if(s.kind === 'poly'){
         for(var vi = 0; vi < s.points.length; vi++){
           ctx.beginPath(); ctx.arc(s.points[vi].x, s.points[vi].y, hr, 0, Math.PI * 2);
           ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8 / sc; ctx.stroke();
+        }
+        if(s.ngonSides){
+          var pc = shapeCenter(s), pTxt = 'Ø' + fmt((s.ngonR || 40) * 2);
+          var ptw = Math.max(24 / sc, (pTxt.length * 6.6 + 12) / sc), pth = 16 / sc, pwy = pc.y - (s.ngonR || 40) - 16 / sc;
+          ctx.save();
+          ctx.fillStyle = 'rgba(15,23,42,.9)'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.2 / sc;
+          ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(pc.x - ptw / 2, pwy - pth / 2, ptw, pth, 6 / sc); else ctx.rect(pc.x - ptw / 2, pwy - pth / 2, ptw, pth);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fde68a'; ctx.textBaseline = 'middle';
+          ctx.fillText(pTxt, pc.x, pwy);
+          ctx.restore();
+          window._dimLabels2d.push({ x: pc.x - ptw / 2, y: pwy - pth / 2, w: ptw, h: pth, field: 'ngonD', shapeId: s.id });
         }
       }
     }
@@ -3258,7 +3296,6 @@ function renderAssyInspector(force){
   // Row 1: always compact, fits cleanly on 360px+ mobile screens
   r1.innerHTML = '<button type="button" class="btn" id="btn-to-bend" style="min-height:26px;font-size:11px;padding:0 7px">Гибка</button>' +
     ((p && !isMono) ? '<button type="button" class="btn ' + (gizmoM === 'size' ? 'btn-amber' : 'btn-cyan') + '" id="assy-gizmo-btn" style="min-height:26px;font-size:11px;padding:0 7px" title="Переключить ручки на детали: Размер граней ↔ или Сдвиг осей ✥">' + (gizmoM === 'size' ? '↔ Размер' : '✥ Сдвиг') + '</button>' : '') +
-    (p ? '<button type="button" class="btn" data-rot-axis="x" style="min-height:26px;font-size:11px;padding:0 6px" title="Повернуть вокруг X на 90°">↻X</button><button type="button" class="btn" data-rot-axis="y" style="min-height:26px;font-size:11px;padding:0 6px" title="Повернуть вокруг Y на 90°">↻Y</button><button type="button" class="btn" data-rot-axis="z" style="min-height:26px;font-size:11px;padding:0 6px" title="Повернуть вокруг Z на 90°">↻Z</button>' : '') +
     '<button type="button" class="btn ' + weldCls + '" id="assy-weld-btn" style="min-height:26px;font-size:11px;padding:0 7px">' + weldLabel + '</button>' +
     ((p || state.assyMultiSel.length) ? '<button type="button" class="btn" id="assy-dup-btn" style="min-height:26px;font-size:11px;padding:0 7px" title="Дублировать выбранную деталь или монолит">⧉</button>' : '') +
     ((p && ownedSubs(p).length) ? '<button type="button" class="btn" id="assy-subs-btn" style="min-height:26px;font-size:11px;padding:0 7px;border-color:rgba(192,132,252,.5);color:#e9d5ff" title="Глубина отверстий и пазов (сквозные / глухие)">⊖ Вырезы (' + ownedSubs(p).length + ')</button>' : '') +
@@ -3807,7 +3844,23 @@ function renderInspector(force){
       return;
     }
   }
+  var pop = document.getElementById('dim-popover-2d');
+  function setPop2d(open){
+    window._popover2dOpen = !!open;
+    if(!pop) return;
+    pop.hidden = !window._popover2dOpen;
+    pop.style.display = window._popover2dOpen ? 'flex' : 'none';
+  }
+  window._openDimPopover2d = function(focusField){
+    setPop2d(true);
+    renderInspector(true);
+    if(focusField && pop){
+      var el = pop.querySelector('[data-inp="' + focusField + '"]');
+      if(el){ el.focus(); if(el.select) el.select(); }
+    }
+  };
   if(!state.selected){
+    setPop2d(false);
     if(state.tool === 'poly' && state.polyDraft.length){
       row.innerHTML = '<span class="hint-line">Точек: ' + state.polyDraft.length + '</span>' +
         '<button type="button" class="btn btn-green" id="poly-close-btn">✓ Замкнуть</button>' +
@@ -3831,33 +3884,48 @@ function renderInspector(force){
   }
   if(state.selected.type === 'shape'){
     var s = state.shapes.find(function(x){ return x.id === state.selected.id; });
-    if(!s){ state.selected = null; renderInspector(); return; }
-    var fields = '';
+    if(!s){ state.selected = null; setPop2d(false); renderInspector(); return; }
+    var fields = '', paramLbl = '⚙ Пар.';
     if(s.kind === 'rect'){
+      paramLbl = '⚙ ' + fmt(s.w) + '×' + fmt(s.h);
       fields = '<label class="field-inline">X <input data-inp="x" type="number" step="1" value="' + fmt(s.x) + '"/></label>' +
         '<label class="field-inline">Y <input data-inp="y" type="number" step="1" value="' + fmt(s.y) + '"/></label>' +
         '<label class="field-inline">Ш <input data-inp="w" type="number" min="4" step="1" value="' + fmt(s.w) + '"/></label>' +
         '<label class="field-inline">Д <input data-inp="h" type="number" min="4" step="1" value="' + fmt(s.h) + '"/></label>' +
         '<label class="field-inline">R <input data-inp="r" type="number" min="0" step="1" class="narrow" value="' + fmt(s.r || 0) + '"/></label>';
     } else if(s.kind === 'circle'){
+      paramLbl = '⚙ Ø' + fmt(s.r * 2);
       fields = '<label class="field-inline">X <input data-inp="x" type="number" step="1" value="' + fmt(s.x) + '"/></label>' +
         '<label class="field-inline">Y <input data-inp="y" type="number" step="1" value="' + fmt(s.y) + '"/></label>' +
         '<label class="field-inline">Ø <input data-inp="d" type="number" min="2" step="1" value="' + fmt(s.r * 2) + '"/></label>';
     } else {
+      paramLbl = s.ngonSides ? ('⚙ Ø' + fmt((s.ngonR||40)*2)) : ('⚙ R' + fmt(s.r || 0));
       var nField = s.ngonSides ? ('<label class="field-inline">Граней <input data-inp="ngon" type="number" min="3" max="16" step="1" class="narrow" value="' + s.ngonSides + '"/></label><label class="field-inline">Ø <input data-inp="ngonD" type="number" min="10" step="5" value="' + fmt((s.ngonR||40)*2) + '"/></label>') : '';
       fields = nField + '<label class="field-inline">R <input data-inp="r" type="number" min="0" step="1" class="narrow" value="' + fmt(s.r || 0) + '"/></label>';
     }
     var isBlindSub = s.op === 'sub' && Number(s.cutDepth) > 0;
-    var depthField = (s.op === 'sub') ? (
-      '<button type="button" class="btn ' + (isBlindSub ? 'btn-amber' : '') + '" id="insp-blind-toggle" style="min-height:28px;font-size:11px;padding:0 7px" title="Переключить: сквозное или глухое на заданную глубину">' + (isBlindSub ? 'Глух.' : 'Сквозн.') + '</button>' +
-      (isBlindSub ? '<label class="field-inline" style="border-color:rgba(192,132,252,.55)" title="Глубина выреза/паза в мм (0 = сквозной)">Гл. <input data-inp="cutDepth" type="number" min="0" max="500" step="0.5" class="narrow" value="' + fmt(s.cutDepth) + '"/></label>' : '')
+    if(isBlindSub){
+      fields += '<label class="field-inline" style="border-color:rgba(192,132,252,.55)" title="Глубина выреза/паза в мм (0 = сквозной)">Гл. <input data-inp="cutDepth" type="number" min="0" max="500" step="0.5" class="narrow" value="' + fmt(s.cutDepth) + '"/></label>';
+    }
+    var depthBtn = (s.op === 'sub') ? (
+      '<button type="button" class="btn ' + (isBlindSub ? 'btn-amber' : '') + '" id="insp-blind-toggle" style="min-height:28px;font-size:11px;padding:0 6px" title="Переключить: сквозное или глухое">' + (isBlindSub ? 'Глух.' : 'Сквозн.') + '</button>'
     ) : '';
     var canEdgeCut = (s.op === 'add' && hasEdgeCutSubs(s)) || (s.op === 'sub' && !isBlindSub && subCutsAnyEdge(s));
-    var edgeCutBtnHtml = canEdgeCut ? '<button type="button" class="btn btn-cyan" id="insp-edge-cut" style="min-height:28px;font-size:11px;padding:0 7px" title="Вырезать край по контуру (объединить вырез с фигурой)">✂ Вырезать край</button>' : '';
-    row.innerHTML = '<button type="button" class="btn ' + (s.op === 'add' ? 'btn-cyan' : 'btn-red') + '" id="insp-op">' + (s.op === 'add' ? '⊕ Контур' : '⊖ Вырез') + '</button>' + depthField + edgeCutBtnHtml +
-      fields + '<button type="button" class="btn btn-amber" id="insp-center" style="min-height:28px;font-size:11px;padding:0 7px" title="По центру базовой детали">◎ Центр</button>' +
-      ((s.op === 'add' || s.groupId) ? '<button type="button" class="btn ' + (s.groupId ? 'btn-green' : '') + '" id="insp-weld2d" style="min-height:28px;font-size:11px;padding:0 7px" title="Сшить деталь со всеми вырезами внутри / Отшить">' + (s.groupId ? '✓ Сшито (Отшить)' : '🔗 Сшить') + '</button>' : '') +
-      '<button type="button" class="btn btn-red btn-icon" id="insp-del">✕</button>';
+    var edgeCutBtnHtml = canEdgeCut ? '<button type="button" class="btn btn-cyan" id="insp-edge-cut" style="min-height:28px;font-size:11px;padding:0 6px" title="Вырезать край по контуру">✂ Край</button>' : '';
+    row.innerHTML = '<button type="button" class="btn ' + (s.op === 'add' ? 'btn-cyan' : 'btn-red') + '" id="insp-op" style="min-height:28px;font-size:11px;padding:0 7px">' + (s.op === 'add' ? '⊕ Контур' : '⊖ Вырез') + '</button>' +
+      '<button type="button" class="btn ' + (window._popover2dOpen ? 'btn-amber' : '') + '" id="insp-params-btn" style="min-height:28px;font-size:11px;padding:0 7px" title="Изменить размеры и координаты">' + paramLbl + ' ▾</button>' +
+      depthBtn + edgeCutBtnHtml +
+      '<button type="button" class="btn btn-amber" id="insp-center" style="min-height:28px;font-size:11px;padding:0 6px" title="По центру базовой детали">◎ Центр</button>' +
+      ((s.op === 'add' || s.groupId) ? '<button type="button" class="btn ' + (s.groupId ? 'btn-green' : '') + '" id="insp-weld2d" style="min-height:28px;font-size:11px;padding:0 6px" title="Сшить деталь со всеми вырезами внутри / Отшить">' + (s.groupId ? '✓ Сшито' : '🔗 Сшить') + '</button>' : '') +
+      '<button type="button" class="btn btn-red btn-icon" id="insp-del" style="min-height:28px;min-width:28px">✕</button>';
+    if(pop){
+      pop.innerHTML = fields + '<button type="button" class="btn btn-icon" id="pop2d-close" style="min-height:26px;min-width:26px;margin-left:auto;font-size:12px" title="Свернуть параметры">✕</button>';
+      setPop2d(!!window._popover2dOpen);
+      var popClose = document.getElementById('pop2d-close');
+      if(popClose) popClose.addEventListener('click', function(){ setPop2d(false); renderInspector(true); });
+    }
+    var paramsBtn = document.getElementById('insp-params-btn');
+    if(paramsBtn) paramsBtn.addEventListener('click', function(){ setPop2d(!window._popover2dOpen); renderInspector(true); });
     var edgeBtn = document.getElementById('insp-edge-cut');
     if(edgeBtn) edgeBtn.addEventListener('click', function(){ applyEdgeCutouts(s.id); });
     document.getElementById('insp-op').addEventListener('click', function(){ pushUndo(); s.op = s.op === 'add' ? 'sub' : 'add'; if(s.op === 'add') delete s.cutDepth; renderAll(); });
@@ -3871,6 +3939,7 @@ function renderInspector(force){
         var host = state.shapes.find(function(b){ return b.visible && b.op === 'add' && (s.groupId ? b.groupId === s.groupId : true); });
         var hostH = host ? Math.max(2, Number(host.extH) || 10) : 10;
         s.cutDepth = Math.max(1, Math.round(hostH * 0.5 * 2) / 2);
+        window._popover2dOpen = true;
         toast('Глухой вырез: глубина ' + fmt(s.cutDepth) + ' мм');
       }
       renderAll();
@@ -3903,37 +3972,41 @@ function renderInspector(force){
     });
     document.getElementById('insp-del').addEventListener('click', function(){
       if(s.groupId){ toast('Фигура сшита — сначала нажми «Отшить»'); return; }
+      setPop2d(false);
       pushUndo(); state.shapes = state.shapes.filter(function(x){ return x.id !== s.id; }); state.selected = null; renderAll();
     });
-    row.querySelectorAll('[data-inp]').forEach(function(inp){
-      inp.setAttribute('inputmode','decimal');
-      inp.addEventListener('input', function(){
-        var v = Number(inp.value); if(!isFinite(v)) return;
-        var k = inp.dataset.inp;
-        if(k === 'd') s.r = Math.max(1, v / 2);
-        else if(k === 'w' || k === 'h'){ s[k] = Math.max(2, v); if(s.isSlot){ var rr = Math.min(s.w, s.h)/2; s.r = rr; s.radii = [rr,rr,rr,rr]; } }
-        else if(k === 'ngon' || k === 'ngonD'){
-          var cN = shapeCenter(s);
-          if(k === 'ngon') s.ngonSides = Math.max(3, Math.min(16, Math.round(v)));
-          else s.ngonR = Math.max(5, v / 2);
-          var ptsN = [], nn = s.ngonSides || 6, rrN = s.ngonR || 40;
-          for(var ni=0; ni<nn; ni++){
-            var na = (ni / nn) * Math.PI * 2 - Math.PI / 2;
-            ptsN.push({ x: Math.round((cN.x + Math.cos(na)*rrN)*10)/10, y: Math.round((cN.y + Math.sin(na)*rrN)*10)/10 });
+    if(pop){
+      pop.querySelectorAll('[data-inp]').forEach(function(inp){
+        inp.setAttribute('inputmode','decimal');
+        inp.addEventListener('input', function(){
+          var v = Number(inp.value); if(!isFinite(v)) return;
+          var k = inp.dataset.inp;
+          if(k === 'd') s.r = Math.max(1, v / 2);
+          else if(k === 'w' || k === 'h'){ s[k] = Math.max(2, v); if(s.isSlot){ var rr = Math.min(s.w, s.h)/2; s.r = rr; s.radii = [rr,rr,rr,rr]; } }
+          else if(k === 'ngon' || k === 'ngonD'){
+            var cN = shapeCenter(s);
+            if(k === 'ngon') s.ngonSides = Math.max(3, Math.min(16, Math.round(v)));
+            else s.ngonR = Math.max(5, v / 2);
+            var ptsN = [], nn = s.ngonSides || 6, rrN = s.ngonR || 40;
+            for(var ni=0; ni<nn; ni++){
+              var na = (ni / nn) * Math.PI * 2 - Math.PI / 2;
+              ptsN.push({ x: Math.round((cN.x + Math.cos(na)*rrN)*10)/10, y: Math.round((cN.y + Math.sin(na)*rrN)*10)/10 });
+            }
+            s.points = ptsN; s.name = 'Многоуг. ' + nn + '×Ø' + fmt(rrN*2);
           }
-          s.points = ptsN; s.name = 'Многоуг. ' + nn + '×Ø' + fmt(rrN*2);
-        }
-        else if(k === 'r') s.r = Math.max(0, v);
-        else if(k === 'cutDepth'){ s.cutDepth = Math.max(0, v); if(s.cutDepth > 0 && !s.millType) s.millType = 'pocket'; }
-        else if(k === 'x'){ var dxI = v - s.x; s.x = v; shiftGroupPeers(s, dxI, 0); }
-        else if(k === 'y'){ var dyI = v - s.y; s.y = v; shiftGroupPeers(s, 0, dyI); }
-        else s[k] = v;
-        if(state.mode === '3d') render3D(); else render2D();
+          else if(k === 'r') s.r = Math.max(0, v);
+          else if(k === 'cutDepth'){ s.cutDepth = Math.max(0, v); if(s.cutDepth > 0 && !s.millType) s.millType = 'pocket'; }
+          else if(k === 'x'){ var dxI = v - s.x; s.x = v; shiftGroupPeers(s, dxI, 0); }
+          else if(k === 'y'){ var dyI = v - s.y; s.y = v; shiftGroupPeers(s, 0, dyI); }
+          else s[k] = v;
+          if(state.mode === '3d') render3D(); else render2D();
+        });
+        inp.addEventListener('change', function(){ pushUndo(); renderLayers(); renderTechProcess(); renderInspector(true); });
       });
-      inp.addEventListener('change', function(){ pushUndo(); renderLayers(); renderTechProcess(); });
-    });
+    }
     return;
   }
+  setPop2d(false);
   if(state.selected.type === 'bend'){
     var b = state.bends.find(function(x){ return x.id === state.selected.id; });
     if(!b){ state.selected = null; renderInspector(); return; }
@@ -4099,6 +4172,16 @@ function start2D(cx, cy){
   }
 
   // SELECT mode
+  if(Array.isArray(window._dimLabels2d)){
+    for(var di = window._dimLabels2d.length - 1; di >= 0; di--){
+      var dl = window._dimLabels2d[di];
+      if(wpt.x >= dl.x && wpt.x <= dl.x + dl.w && wpt.y >= dl.y && wpt.y <= dl.y + dl.h){
+        state.selected = { type: 'shape', id: dl.shapeId };
+        if(typeof window._openDimPopover2d === 'function') window._openDimPopover2d(dl.field);
+        return;
+      }
+    }
+  }
   var hh = hitTestHandle(wpt);
   if(hh){
     pushUndo();
