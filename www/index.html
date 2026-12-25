@@ -8664,6 +8664,10 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         }
       }
 
+      window.__technoProject3d = {
+        get: function(){ return state && state.scene3d ? state.scene3d : null; },
+        set: function(sc){ if(state){ state.scene3d = sc; persistWorkspace(); } }
+      };
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
       } else {
@@ -8959,10 +8963,13 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           var _itm = readLib3D().find(function(x){ return x.id === mid; });
           try{ fr.contentWindow.postMessage({ type: 'load_library_model', modelId: mid, model: _itm || null }, '*'); }catch(_){}
         }, 60);
-      } else if(state && state.scene3d && Array.isArray(state.scene3d.shapes) && state.scene3d.shapes.length){
-        setTimeout(function(){
-          try{ fr.contentWindow.postMessage({ type: 'load_project_scene', shapes: state.scene3d.shapes, bends: state.scene3d.bends || [] }, '*'); }catch(_){}
-        }, 60);
+      } else {
+        var projSc = window.__technoProject3d && typeof window.__technoProject3d.get === 'function' ? window.__technoProject3d.get() : null;
+        if(projSc && Array.isArray(projSc.shapes) && projSc.shapes.length){
+          setTimeout(function(){
+            try{ fr.contentWindow.postMessage({ type: 'load_project_scene', shapes: projSc.shapes, bends: projSc.bends || [] }, '*'); }catch(_){}
+          }, 60);
+        }
       }
     });
   }
@@ -9096,7 +9103,9 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
     } else if(e && e.data && e.data.type === 'scene_3d_state' && Array.isArray(e.data.parts)){
       window.__scene3dState = e.data.parts;
     } else if(e && e.data && e.data.type === 'scene_3d_full' && Array.isArray(e.data.shapes)){
-      if(typeof state==='object'&&state){state.scene3d={shapes:e.data.shapes,bends:Array.isArray(e.data.bends)?e.data.bends:[]};if(typeof persistWorkspace==='function')persistWorkspace();}
+      if(window.__technoProject3d && typeof window.__technoProject3d.set === 'function'){
+        window.__technoProject3d.set({shapes:e.data.shapes,bends:Array.isArray(e.data.bends)?e.data.bends:[]});
+      }
     } else if(e && e.data && e.data.type === 'library_updated'){
       updateLib3DCount();
       if(libModal && !libModal.hidden) renderLibModal();

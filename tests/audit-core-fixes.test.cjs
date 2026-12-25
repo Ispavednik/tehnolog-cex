@@ -631,6 +631,9 @@ test('Stage 1+2 features: shape router, visual verify button, holes UI, tonnage/
   assert.match(html, /id="cad-tech-meta"/);
   assert.match(html, /id="plate-export-techcard"/);
   assert.match(html, /scene_3d_full/);
+  const dev3dScript = html.slice(html.indexOf('<script id="dev3d-loader">'));
+  assert.match(dev3dScript, /window\.__technoProject3d/);
+  assert.doesNotMatch(dev3dScript, /\bstate\s*&&|\bstate\.scene3d/);
   const sketch3d = fs.readFileSync(path.join(__dirname, '../www/sketch3d.html'), 'utf8');
   assert.match(sketch3d, /exportSketch3dStl/);
   assert.match(sketch3d, /btn-export-stl/);
