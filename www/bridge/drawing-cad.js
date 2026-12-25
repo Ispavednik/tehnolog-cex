@@ -299,17 +299,21 @@ function dedupeFlatHoles(rawHoles,length,width,missing){
   rawHoles.forEach((h,idx)=>{
     const isSlot=h.kind==='slot';
     const u=numeric(h.u),v=numeric(h.v),d=numeric(h.diameter),l=isSlot?numeric(h.length):d;
-    if(![u,v,d].every(finite)||d<=0||(isSlot&&(!finite(l)||l<d)))return;
-    if(!isSlot){
-      const dup=accepted.find(p=>p.kind!=='slot'&&Math.hypot(p.u-u,p.v-v)<Math.max(.5,(p.diameter+d)/2+1e-4));
-      if(dup){
-        if(Math.hypot(dup.u-u,dup.v-v)>0.5)missing.push('Отверстие развёртки #'+(idx+1)+' (Ø'+d+') перекрывается с другим вырезом и пропущено.');
-        return;
-      }
-      accepted.push({kind:'circle',u,v,diameter:d});
-    }else{
-      accepted.push({kind:'slot',u,v,diameter:d,length:l,axis:h.axis});
+    const axis=isSlot?(h.axis==='x'?'v':h.axis==='y'?'u':h.axis):null;
+    if(![u,v,d].every(finite)||d<=0||(isSlot&&(!finite(l)||l<d||!['u','v'].includes(axis))))return;
+    const rU=isSlot&&axis==='u'?l/2:d/2,rV=isSlot&&axis==='v'?l/2:d/2;
+    const clash=accepted.find(p=>{
+      if(!isSlot&&p.kind!=='slot')return Math.hypot(p.u-u,p.v-v)<Math.max(.5,(p.diameter+d)/2+1e-4);
+      const prU=p.kind==='slot'&&p.axis==='u'?p.length/2:p.diameter/2;
+      const prV=p.kind==='slot'&&p.axis==='v'?p.length/2:p.diameter/2;
+      return Math.abs(p.u-u)<prU+rU+1e-4&&Math.abs(p.v-v)<prV+rV+1e-4;
+    });
+    if(clash){
+      if(Math.hypot(clash.u-u,clash.v-v)>0.5)missing.push('Отверстие развёртки #'+(idx+1)+' (Ø'+d+') перекрывается с другим вырезом и пропущено.');
+      return;
     }
+    if(!isSlot)accepted.push({kind:'circle',u,v,diameter:d});
+    else accepted.push({kind:'slot',u,v,diameter:d,length:l,axis});
   });
   return accepted.slice(0,64);
 }
@@ -333,8 +337,10 @@ function validateFlat(flat,hash){
     return {radius,angle,dir};
   });
   let bendLines=null;
-  if(Array.isArray(flat.bendLines)&&flat.bendLines.length){
+  if(Array.isArray(flat.bendLines)&&(flat.bendLines.length||!bends.length)){
     bendLines=flat.bendLines.map(numeric);
+  }else if(!bends.length&&flat.bendLines===undefined&&flat.segmentChain===undefined){
+    bendLines=[];
   }else if(Array.isArray(flat.segmentChain)&&flat.segmentChain.length===bends.length+1){
     const segs=flat.segmentChain.map(numeric);
     if(!segs.every(v=>finite(v)&&v>0))inputError('Координаты линий гиба должны возрастать от одного края развёртки.');
@@ -356,8 +362,9 @@ function validateFlat(flat,hash){
     if(isSlot){
       if(!exactOpt(h,['kind','u','v','diameter','length','axis'],['note','label']))inputError('Некорректные координаты отверстий на развёртке.');
       const u=numeric(h.u),v=numeric(h.v),diameter=numeric(h.diameter),len=numeric(h.length);
-      if(![u,v,diameter,len].every(finite)||diameter<=0||len<diameter||!['u','v'].includes(h.axis))inputError('Некорректные координаты отверстий на развёртке.');
-      expandedHoles.push({kind:'slot',u,v,diameter,length:len,axis:h.axis});
+      const axis=h.axis==='x'?'v':h.axis==='y'?'u':h.axis;
+      if(![u,v,diameter,len].every(finite)||diameter<=0||len<diameter||!['u','v'].includes(axis))inputError('Некорректные координаты отверстий на развёртке.');
+      expandedHoles.push({kind:'slot',u,v,diameter,length:len,axis});
     }else{
       if(!exactOpt(h,['u','v','diameter'],['kind','mountSquare','note','label'])||(h.kind!==undefined&&h.kind!=='circle'))inputError('Некорректные координаты отверстий на развёртке.');
       const u=numeric(h.u),v=numeric(h.v),diameter=numeric(h.diameter);
@@ -394,10 +401,16 @@ function foldedSectionSpans(plan){
   }
   return max.map((v,i)=>v-min[i]);
 }
-function spanConflicts(observed,spans){
-  return observed.flatMap((v,i)=>v!==null&&Math.abs(v-spans[i])>Math.max(.5,.005*v)?[{kind:'folded_span',axis:i,observed:v,proposed:spans[i]}]:[]);
+function spanConflicts(observed,spans,extraTol=0){
+  const check=(obs)=>obs.flatMap((v,i)=>v!==null&&Math.abs(v-spans[i])>Math.max(.5,.005*v,extraTol)?[{kind:'folded_span',axis:i,observed:v,proposed:spans[i]}]:[]);
+  const direct=check(observed);
+  if(direct.length&&observed[0]!==null&&observed[1]!==null){
+    const swapped=check([observed[1],observed[0]]);
+    if(!swapped.length)return [];
+  }
+  return direct;
 }
-function uniqueMatchingBends(spec,observed){
+function uniqueMatchingBends(spec,observed,extraTol=0){
   if(observed.some(v=>v===null)||!spec.bends.length||spec.bends.length>12)return null;
   // Opposite sign for *every* bend is a mirror. Preserve the first sign
   // proposed by the model, then enumerate each remaining class exactly once.
@@ -405,7 +418,7 @@ function uniqueMatchingBends(spec,observed){
   for(let mask=0;mask<(1<<(spec.bends.length-1));mask++){
     const bends=spec.bends.map((b,i)=>({...b,dir:i===0?b.dir:mask&(1<<(i-1))?1:-1}));
     const spans=foldedSectionSpans(CAD.schedule({...spec,bends}));
-    if(spanConflicts(observed,spans).length)continue;
+    if(spanConflicts(observed,spans,extraTol).length)continue;
     if(found)return null; // Multiple non-mirror configurations: don't guess.
     found=bends;
   }
@@ -435,10 +448,11 @@ function buildDimensionedFlat(flat,context){
     provenance:[{field:'thickness',kind:'estimated',source:'Толщина прочитана ИИ; сверить с материалом'},{field:'blank.outer',kind:'estimated',source:'Размеры полной развёртки прочитаны ИИ'},
       ...straights.map((_,i)=>({field:'straight.'+i,kind:'derived',source:'Из координат линий гиба и локальных припусков'}))],
     missing:flat.missing,unsupported:flat.unsupported};
+  const flatTol=bends.length?Math.max(0.8,0.35*bends.length*thickness):0.5;
   let draft=buildCandidate(candidate,context);
-  let conflicts=spanConflicts(flat.foldedSpans,foldedSectionSpans(draft.prepared.plan));
+  let conflicts=spanConflicts(flat.foldedSpans,foldedSectionSpans(draft.prepared.plan),flatTol);
   if(conflicts.length&&!draft.conflicts.length){
-    const corrected=uniqueMatchingBends({thickness,k:context.k,straights,bends},flat.foldedSpans);
+    const corrected=uniqueMatchingBends({thickness,k:context.k,straights,bends},flat.foldedSpans,flatTol);
     if(corrected){
       const repaired=buildCandidate({...candidate,bends:corrected,provenance:[...candidate.provenance,
         ...corrected.map((_,i)=>({field:'bend.'+i+'.dir',kind:'estimated',source:'Однозначный по двум прочитанным габаритам вариант, с точностью до зеркального отражения'}))]},context);
@@ -472,7 +486,8 @@ function sectionCandidate(section,hash,defaults={}){
   if(!['steel','stainless','aluminum','unknown'].includes(section.material))problems.push('material: допустимы steel, stainless, aluminum, unknown');
   if(!strings(section.missing))problems.push('missing: ожидается массив строк (до 40)');
   if(!strings(section.unsupported))problems.push('unsupported: ожидается массив строк (до 40)');
-  if(!finite(section.width)||section.width<=0)problems.push('width: нужна положительная ширина полосы в мм');
+  const sectionWidth=numeric(section.width);
+  if(!finite(sectionWidth)||sectionWidth<=0)problems.push('width: нужна положительная ширина полосы в мм');
   if(!Array.isArray(section.bends))problems.push('bends: ожидается массив');
   else if(section.bends.length>12)problems.push('bends.length='+section.bends.length+'; допустимо до 12');
   if(!Array.isArray(section.lengths))problems.push('lengths: ожидается массив размеров полок');
@@ -482,19 +497,21 @@ function sectionCandidate(section,hash,defaults={}){
   if(problems.length)inputError('Сечение: '+problems.join('; ')+'.');
   let foldedSpans=null;
   if(section.foldedSpans!==undefined){
-    if(!Array.isArray(section.foldedSpans)||section.foldedSpans.length!==2||!section.foldedSpans.every(v=>v===null||finite(v)&&v>0))
+    const coercedSpans=Array.isArray(section.foldedSpans)?section.foldedSpans.map(v=>v===null?null:numeric(v)):null;
+    if(!coercedSpans||coercedSpans.length!==2||!coercedSpans.every(v=>v===null||finite(v)&&v>0))
       inputError('Некорректные габариты согнутого профиля (foldedSpans).');
-    foldedSpans=section.foldedSpans.slice();
+    foldedSpans=coercedSpans;
   }
-  const t=section.thickness===null?defaults.thickness:section.thickness;
+  const t=section.thickness===null?defaults.thickness:numeric(section.thickness);
   if(!finite(t)||t<=0)inputError('thickness: уточните положительную толщину листа (мм).');
-  const bends=section.bends;
-  bends.forEach((b,i)=>{
+  const bends=section.bends.map((rawB,i)=>{
     const prefix='bends['+i+']';
-    if(!exact(b,['radius','angle','dir']))inputError(prefix+': нужны radius, angle, dir без лишних ключей.');
-    if(!finite(b.radius)||b.radius<=0)inputError(prefix+'.radius: нужен положительный радиус в мм.');
-    if(!finite(b.angle)||b.angle<=0||b.angle>=180)inputError(prefix+'.angle: нужен угол от 0 до 180 градусов (не включая границы).');
-    if(![1,-1].includes(b.dir))inputError(prefix+'.dir: требуется 1 или -1.');
+    if(!obj(rawB)||!exactOpt(rawB,['radius','angle','dir'],['note','label']))inputError(prefix+': нужны radius, angle, dir без лишних ключей.');
+    const radius=numeric(rawB.radius),angle=numeric(rawB.angle),dir=numeric(rawB.dir);
+    if(!finite(radius)||radius<=0)inputError(prefix+'.radius: нужен положительный радиус в мм.');
+    if(!finite(angle)||angle<=0||angle>=180)inputError(prefix+'.angle: нужен угол от 0 до 180 градусов (не включая границы).');
+    if(![1,-1].includes(dir))inputError(prefix+'.dir: требуется 1 или -1.');
+    return {radius,angle,dir};
   });
   const setback=(i,basis)=>i<0||i>=bends.length||basis==='tangent'?0:
     (bends[i].radius+(basis==='outer'?t:0))*Math.tan(bends[i].angle*Math.PI/360);
@@ -536,17 +553,19 @@ function sectionCandidate(section,hash,defaults={}){
   expandedSectionHoles.slice(0,64).forEach((h,i)=>{
     const isSlot=obj(h)&&h.kind==='slot';
     const hx=numeric(h?.x),hy=numeric(h?.y),hd=numeric(h?.diameter),hl=isSlot?numeric(h?.length):NaN;
+    const hAxis=isSlot?(h.axis==='x'?'v':h.axis==='y'?'u':h.axis):null;
     const validBase=obj(h)&&Number.isInteger(h.leg)&&h.leg>=0&&h.leg<straights.length&&[hx,hy,hd].every(finite)&&hd>0&&bases.includes(h.basis)&&(h.from===undefined||h.from==='start'||h.from==='end');
     const validShape=isSlot
-      ?exactOpt(h,['kind','leg','x','y','basis','diameter','length','axis'],['from','note','label'])&&finite(hl)&&hl>=hd&&['u','v'].includes(h.axis)
+      ?exactOpt(h,['kind','leg','x','y','basis','diameter','length','axis'],['from','note','label'])&&finite(hl)&&hl>=hd&&['u','v'].includes(hAxis)
       :exactOpt(h,['leg','x','y','basis','diameter'],['from','kind','mountSquare','note','label'])&&(h.kind===undefined||h.kind==='circle');
-    if(validBase){h={...h,x:hx,y:hy,diameter:hd,...(isSlot?{length:hl}:{})};}
+    if(validBase){h={...h,x:hx,y:hy,diameter:hd,...(isSlot?{length:hl,axis:hAxis}:{})};}
     const valid=validBase&&validShape;
     const from=h?.from==='end'?'end':'start';
     const y=valid?(from==='end'?straights[h.leg]-(h.y-setback(h.leg,h.basis)):h.y-setback(h.leg-1,h.basis)):NaN;
     const rU=valid?(isSlot&&h.axis==='u'?h.length/2:h.diameter/2):NaN;
     const rV=valid?(isSlot&&h.axis==='v'?h.length/2:h.diameter/2):NaN;
-    if(!valid||y-rU<0||y+rU>straights[h.leg]||h.x-rV<0||h.x+rV>section.width){
+    const edgeEps=1e-5;
+    if(!valid||y-rU<=edgeEps||y+rU>=straights[h.leg]-edgeEps||h.x-rV<=edgeEps||h.x+rV>=sectionWidth-edgeEps){
       missing.push('Отверстие '+(i+1)+' не перенесено: поверхность или координаты выходят за прямую зону.');return;
     }
     if(!isSlot){
@@ -557,7 +576,7 @@ function sectionCandidate(section,hash,defaults={}){
       }
       placedCircles.push({leg:h.leg,x:h.x,y,d:h.diameter});
     }
-    const margin=Math.min(h.x-rV,section.width-h.x-rV),required=Math.max(1.5*t,2);
+    const margin=Math.min(h.x-rV,sectionWidth-h.x-rV),required=Math.max(1.5*t,2);
     if(margin+1e-8<required)tightMargins.push({index:i,leg:h.leg,margin,required});
     record('blank.holes.'+holes.length,'derived','Из координат на полке '+(h.leg+1)+(from==='end'?' (от дальнего края)':''));
     if(isSlot&&h.length>h.diameter&&typeof CAD.slot==='function'){
@@ -575,9 +594,9 @@ function sectionCandidate(section,hash,defaults={}){
   const end={zone:2*bends.length,at:'end',offset:0};
   record('blank.outer','derived','Прямоугольная развёртка из номинальных размеров и локальных припусков');
   return {schema:'slesar.sheet-candidate/1',photoSha256:hash,sectionId:null,material,thickness:t,straights,bends,
-    blank:{outer:[{op:'M',u:0,v:0},{op:'L',u:end,v:0},{op:'L',u:end,v:section.width},{op:'L',u:0,v:section.width},{op:'Z'}],holes},
+    blank:{outer:[{op:'M',u:0,v:0},{op:'L',u:end,v:0},{op:'L',u:end,v:sectionWidth},{op:'L',u:0,v:sectionWidth},{op:'Z'}],holes},
     provenance,missing:missing.slice(0,40),unsupported:section.unsupported,
-    _sectionMeta:{width:section.width,lengths:normLengths,holes:holeSpecs,foldedSpans,tightMargins,analysis:typeof section.analysis==='string'?section.analysis.slice(0,4000):null}};
+    _sectionMeta:{width:sectionWidth,lengths:normLengths,holes:holeSpecs,foldedSpans,tightMargins,analysis:typeof section.analysis==='string'?section.analysis.slice(0,4000):null}};
 }
 async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,userText,projectDefaults,verificationText,readingText}){
   // The existing provider remains responsible for its URL, credentials and error
@@ -593,7 +612,11 @@ async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,
   const fullUser=typeof verificationText==='string'&&verificationText.trim()?user+'\n\n'+verificationText.slice(0,24000):user;
   const raw=await complete(hasReading?{system:prompt,user:fullUser,readingText:readingText.trim(),textOnly:true}:{system:prompt,user:fullUser,originalImage:photoDataUrl},{signal});
   cancelled();
-  const parsed=parseObject(raw),fromFlat=parsed?.schema==='slesar.sheet-flat/1',fromSection=parsed?.schema==='slesar.sheet-section/1';
+  const parsed=parseObject(raw);
+  if(obj(parsed)&&typeof parsed.schema==='string'&&(!parsed.photoSha256||parsed.photoSha256==='auto'||hasReading)){
+    parsed.photoSha256=photoSha256;
+  }
+  const fromFlat=parsed?.schema==='slesar.sheet-flat/1',fromSection=parsed?.schema==='slesar.sheet-section/1';
   let sectionMeta=null;
   let candidate;
   if(fromFlat){candidate=validateFlat(parsed,photoSha256);}

@@ -556,3 +556,83 @@ test('conflict override allows opening conflicted draft for manual editing while
   assert.match(html, /data-save-cad-conflict/);
   assert.ok(fs.existsSync(path.join(__dirname, '../start-preview.bat')));
 });
+
+test('P0+P1 AI/CAD core fixes: 0-bend flat, swapped foldedSpans, slot x/y axis, text-to-CAD photoSha256, memory & 3D centering', async () => {
+  // 1) 0-bend flat plate without bendLines + x/y slot axis normalization + photoSha256 auto-fill in text-to-CAD mode
+  const r0 = await Bridge.requestCandidate({
+    photoDataUrl: original,
+    readingText: 'Пластина 120×60 мм, t=2 мм, паз 20×8 по оси x.',
+    complete: async () => JSON.stringify({
+      schema: 'slesar.sheet-flat/1',
+      photoSha256: 'auto',
+      material: 'steel',
+      thickness: 2,
+      length: 120,
+      width: 60,
+      bendLines: [],
+      bends: [],
+      holes: [{ kind: 'slot', u: 60, v: 30, diameter: 8, length: 20, axis: 'x' }],
+      foldedSpans: [null, null],
+      missing: [],
+      unsupported: []
+    }),
+    resolveK: async () => ({ k: [], kSource: 'не требуется — гибов нет' })
+  });
+  assert.equal(r0.status, 'preview_unverified');
+  assert.equal(r0.summary.bendCount, 0);
+  assert.equal(r0.summary.cutoutCount, 1);
+
+  // 2) Swapped foldedSpans [142, 136] for U-profile should not trigger false preview_conflict
+  const rSwap = await Bridge.requestCandidate({
+    photoDataUrl: original,
+    readingText: 'П-профиль 136, 142, 136 мм, ширина 56 мм, t=1 мм.',
+    complete: async () => JSON.stringify({
+      schema: 'slesar.sheet-section/1',
+      photoSha256: '0000',
+      material: 'steel',
+      thickness: '1',
+      width: '56',
+      lengths: [{ value: 136, basis: 'outer' }, { value: 142, basis: 'outer' }, { value: 136, basis: 'outer' }],
+      bends: [{ radius: 1, angle: 90, dir: 1, note: 'left' }, { radius: 1, angle: 90, dir: 1 }],
+      foldedSpans: [142, 136],
+      holes: [{ kind: 'slot', leg: 1, x: 28, y: 71, basis: 'outer', diameter: 8, length: 20, axis: 'x' }],
+      missing: [],
+      unsupported: []
+    }),
+    resolveK: async () => ({ k: 0.35, kSource: 'test' })
+  });
+  assert.equal(rSwap.status, 'preview_unverified');
+  assert.equal(rSwap.conflicts.length, 0);
+  assert.equal(rSwap.summary.cutoutCount, 1);
+
+  // 3) TechnoDrawing MAX_MEMORY === 12000 & replacePhoto resets aiShapeHint
+  const TechnoDrawing = require('../www/project-drawing.js');
+  assert.equal(TechnoDrawing.MAX_MEMORY, 12000);
+  const st = { photoDataUrl: original, aiShapeHint: 'BOX', drawingMemory: { photoKey: 'k', text: 'old' } };
+  TechnoDrawing.replacePhoto(st, '');
+  assert.equal(st.aiShapeHint, 'AUTO');
+  assert.equal(st.drawingMemory, null);
+
+  // 4) index.html & sketch3d.html fixes
+  const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
+  assert.match(html, /edit_cad_drawing:\{rules:/);
+  assert.match(html, /applyAgentActions\(actions3d,false,requestSnapshot\)/);
+  assert.match(html, /function aiTempOpt\(/);
+  const sketch3d = fs.readFileSync(path.join(__dirname, '../www/sketch3d.html'), 'utf8');
+  assert.match(sketch3d, /var tc = shapeCenter\(tgtC\);/);
+});
+
+test('Stage 1+2 features: shape router, visual verify button, holes UI, tonnage/springback, techcard, STL & scene3d sync', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../www/index.html'), 'utf8');
+  assert.match(html, /isSheetBoxOrRound/);
+  assert.match(html, /data-verify-cad/);
+  assert.match(html, /data-cad-del-hole/);
+  assert.match(html, /cad-add-hole-btn/);
+  assert.match(html, /id="cad-tech-meta"/);
+  assert.match(html, /id="plate-export-techcard"/);
+  assert.match(html, /scene_3d_full/);
+  const sketch3d = fs.readFileSync(path.join(__dirname, '../www/sketch3d.html'), 'utf8');
+  assert.match(sketch3d, /exportSketch3dStl/);
+  assert.match(sketch3d, /btn-export-stl/);
+  assert.match(sketch3d, /load_project_scene/);
+});

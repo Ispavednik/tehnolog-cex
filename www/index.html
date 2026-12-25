@@ -921,7 +921,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
               </select>
             </div>
             <div id="flat-preview" style="padding:8px 10px 4px;"></div>
-            <div id="flat-mark-values" style="padding:0 10px 8px;"></div><div id="plate-export-wrap" hidden style="padding:0 10px 8px"><button type="button" class="btn" id="plate-export-dxf">DXF · развёртка</button><div class="muted" style="font-size:11px">1:1, мм, рез и гибы отдельными слоями. Без компенсации реза; проверить перед производством.</div></div>
+            <div id="flat-mark-values" style="padding:0 10px 8px;"></div><div id="plate-export-wrap" hidden style="padding:0 10px 8px"><button type="button" class="btn" id="plate-export-dxf">DXF · развёртка</button><button type="button" class="btn" id="plate-export-techcard" style="margin-left:6px">🖨 Техкарта</button><div class="muted" style="font-size:11px">1:1, мм, рез и гибы отдельными слоями. Без компенсации реза; проверить перед производством.</div><div id="cad-tech-meta" class="muted" style="font-size:11px;margin-top:4px"></div></div>
             <div class="card-head">
               <div class="flat-head-kpi">
                 <span class="card-title">Развёртка</span>
@@ -5075,9 +5075,10 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         find_bend_order:{rules:{},empty:true,scan:true,run:()=>{const fp=agentMachine(),err=machineConfigError(state.machine);agentRequire(!err,err);if(['box','panel'].includes(fp.kind)){const variants=compareMachineVariants(fp,state.thickness,state.machine,state.partWidth,state.machineFlips),candidate=variants.find(v=>!v.result.hit);if(!candidate)return 'В расчётных сечениях все проверенные варианты имеют перекрытия. Порядок не изменён.';agentOrder(candidate.order.map(i=>i+1));state.machineFlips=candidate.flips.slice();return 'Предложен условный порядок: '+candidate.order.map(i=>i+1).join(' → ')+'. В расчётных положениях перекрытия не выявлены; реальная технологическая пригодность не подтверждена.';}const r=findMachineOrder(fp,state.thickness,state.machine,state.partWidth,40,state.machineFlips);agentRequire(r.order,r.exhausted?'Лимит поиска исчерпан; отсутствие пути не доказано':'В модели не найден порядок');agentOrder(r.order.map(i=>i+1));return 'Предложен порядок: '+r.order.map(i=>i+1).join(' → ')+'; проверено операций '+r.checks+'. Реальное оборудование не проверено.';}},
         prepare_save:{rules:{},empty:true,run:(_a,context)=>{context.projectDialog='save';return 'Подготовка окна сохранения. Пользователь подтверждает имя проекта и запись.';}},
         prepare_export:{rules:{},empty:true,run:(_a,context)=>{context.projectDialog='export';return 'Подготовка окна проектов. Экспорт сохранённых проектов JSON запускается пользователем.';}},
+        edit_cad_drawing:{rules:{straights:v=>Array.isArray(v)&&v.length>=1&&v.length<=13&&v.every(agentPositive),width:agentPositive,thickness:agentPositive,k:agentNum(.05,.8),bends:v=>Array.isArray(v)&&v.length<=12&&v.every(b=>b==null||agentFields(b,{radius:agentPositive,angle:agentNum(.1,179.9),dir:agentOne([-1,1])})),holes:v=>Array.isArray(v)&&v.length<=64},run:a=>{const drawing=window.SlesarDrawingCadRuntime?.projectGeometry(state.sheetCadDocument);agentRequire(drawing,'Нет сохранённой CAD-модели чертежа');const edits={};if(a.straights!==undefined)edits.straights=a.straights;if(a.width!==undefined)edits.width=a.width;if(a.thickness!==undefined){edits.thickness=a.thickness;edits.k=a.k??drawing.prepared.plan.k;}if(a.k!==undefined)edits.k=a.k;if(a.bends!==undefined)edits.bends=a.bends;if(a.holes!==undefined)edits.holes=a.holes;window.SlesarDrawingCadRuntime.syncProject(state,window.SlesarDrawingCadRuntime.reviseDocument({document:drawing.document,edits}));return 'Параметры CAD-чертежа обновлены.';}},
         open_3d_editor:{rules:{},empty:true,run:(_a,ctx)=>{(ctx.sideEffects||=(ctx.sideEffects=[])).push(()=>{if(typeof window.openRazrabotka3D==='function')window.openRazrabotka3D();});return 'Открыт редактор Разработка 3D.';}},
         add_3d_shape:{rules:{kind:agentOne(['cone','pipe','sqpipe','flange','rect','plate','box','cube','lid','sheet','tray','open_box','circle','cylinder','rod','disc','ring','hole','sphere','bolt','screw','gusset','trapezoid','ngon','cct_demo']),name:v=>typeof v==='string'&&v.length<=80,d1:agentNum(1,5000),d2:agentNum(0,5000),h:agentNum(0.5,5000),w:agentNum(1,5000),l:agentNum(1,5000),wall:agentNum(0,500),flange:agentNum(0,500),holes:v=>(typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=64)||(Array.isArray(v)&&v.length<=64&&v.every(it=>it&&typeof it==='object'&&!Array.isArray(it)&&Number.isFinite(Number(it.x))&&Number.isFinite(Number(it.y))&&Number.isFinite(Number(it.d))&&Number(it.d)>=0.5&&Number(it.d)<=2000)),pcd:agentNum(5,5000),sides:agentNum(3,24),x:agentNum(-5000,5000),y:agentNum(-5000,5000),z:agentNum(-5000,5000),rx:agentNum(-360,360),ry:agentNum(-360,360),rz:agentNum(-360,360)},run:(a,ctx)=>{const copy=JSON.parse(JSON.stringify(a));const v3=getVirtual3d(ctx);const k=String(a.kind||'cone').toLowerCase();const isRect=['sqpipe','rect','plate','box','cube','lid','sheet','tray','open_box'].includes(k);const d1v=isRect?null:Math.max(5,Number(a.d1)||(k==='bolt'?12:80));const d2v=isRect?null:(k==='cone'?(a.d2!==undefined&&a.d2!==null?Math.max(0,Number(a.d2)):Math.round(d1v*0.5)):d1v);const wv=isRect?Math.max(5,Number(a.w)||80):null;const lv=isRect?Math.max(5,Number(a.l)||wv):null;const hv=Math.max(1,Number(a.h)||(k==='plate'||k==='sheet'||k==='lid'?4:90));const wallv=(a.wall!==undefined&&a.wall!==null)?Math.max(0,Number(a.wall)):(k==='cone'?4:(k==='pipe'?6:(k==='sqpipe'?5:0)));v3.forEach(p=>p.selected=false);v3.push({id:Date.now()%100000+v3.length+1,name:a.name||a.kind,kind:isRect?'rect':'circle',subKind:(k==='cone'||k==='sphere'||k==='bolt')?k:null,w:wv,l:lv,d1:d1v,d2:d2v,innerD:(!isRect&&wallv>0&&d1v&&d1v-2*wallv>=4)?(d1v-2*wallv):null,innerW:(isRect&&wallv>0&&wv&&wv-2*wallv>=4)?(wv-2*wallv):null,innerL:(isRect&&wallv>0&&lv&&lv-2*wallv>=4)?(lv-2*wallv):null,h:hv,px:Number(a.x)||0,py:Number(a.y)||0,pz:Number(a.z)||0,rx:Number(a.rx)||0,ry:Number(a.ry)||0,rz:Number(a.rz)||0,holesCount:0,cuts:[],selected:true});(ctx.sideEffects||=(ctx.sideEffects=[])).push(()=>{if(typeof window.dispatchAi3dCmd==='function')window.dispatchAi3dCmd({type:'ai_3d_cmd',cmd:'add_shape',args:copy});});return '3D-деталь «'+(a.name||a.kind)+'» добавлена в Разработку 3D.';}},
-        assembly_3d_op:{rules:{op:agentOne(['weld','unweld','base','clear','focus'])},run:(a,ctx)=>{const op=a.op;if(op==='clear')ctx.virtual3d=[];(ctx.sideEffects||=(ctx.sideEffects=[])).push(()=>{if(typeof window.dispatchAi3dCmd==='function')window.dispatchAi3dCmd({type:'ai_3d_cmd',cmd:'assy_op',op});});return 'Операция 3D-сборки выполнена: '+op+'.';}},
+        assembly_3d_op:{rules:{op:agentOne(['weld','unweld','base','clear','focus','edge_cut'])},run:(a,ctx)=>{const op=a.op;if(op==='clear')ctx.virtual3d=[];(ctx.sideEffects||=(ctx.sideEffects=[])).push(()=>{if(typeof window.dispatchAi3dCmd==='function')window.dispatchAi3dCmd({type:'ai_3d_cmd',cmd:'assy_op',op});});return 'Операция 3D-сборки выполнена: '+op+'.';}},
         library_3d_list:{rules:{},empty:true,read:true,run:()=>{try{const arr=JSON.parse(localStorage.getItem('tehnolog_ceh_3d_library_v1')||'[]');if(!arr.length)return 'Библиотека 3D пуста.';return 'Библиотека 3D ('+arr.length+'): '+arr.map(m=>m.name+' ['+m.id+', '+(m.partCount||1)+' дет.]').join('; ');}catch(_){return 'Библиотека 3D недоступна.';}}},
         library_3d_save:{rules:{name:v=>typeof v==='string'&&v.trim().length>0&&v.length<=80,scope:agentOne(['sel','all'])},run:(a,ctx)=>{const nm=a.name.trim(),sc=a.scope||'all';(ctx.sideEffects||=(ctx.sideEffects=[])).push(()=>{if(typeof window.dispatchAi3dCmd==='function')window.dispatchAi3dCmd({type:'ai_3d_cmd',cmd:'lib_save',name:nm,scope:sc});});return 'Сохранено в Библиотеку 3D: «'+nm+'».';}},
         library_3d_insert:{rules:{modelId:v=>typeof v==='string'&&v.length>0,name:v=>typeof v==='string'&&v.length>0},run:(a,ctx)=>{try{const arr=JSON.parse(localStorage.getItem('tehnolog_ceh_3d_library_v1')||'[]');const q=String(a.name||'').toLowerCase();const hit=arr.find(m=>(a.modelId&&m.id===a.modelId)||(q&&String(m.name||'').toLowerCase().includes(q)));if(!hit)return 'Модель не найдена в Библиотеке 3D.';(ctx.sideEffects||=(ctx.sideEffects=[])).push(()=>{if(typeof window.openRazrabotka3D==='function')window.openRazrabotka3D(hit.id);});return 'Вставлено из Библиотеки 3D: «'+hit.name+'».';}catch(_){return 'Не удалось прочитать Библиотеку 3D.';}}},
@@ -5460,6 +5461,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         return 'project';
       }
       function agentTimeoutSeconds(cfg){return [60,120,180,300].includes(cfg.timeoutSec)?cfg.timeoutSec:120;}
+      function aiTempOpt(model,temp){return /(?:^|[-_/])(o1|o3|o4|gpt-5|deepseek-reasoner|r1)(?:$|[-_/])/i.test(String(model||''))?null:temp;}
       function agentHttpMessage(status){
         const descriptions={400:'Провайдер отклонил запрос: проверьте модель и поддержку вложений',401:'API-ключ не принят',403:'Доступ к модели запрещён провайдером',404:'Модель или API URL не найдены',408:'Время ожидания на стороне провайдера истекло',413:'Провайдер не принимает файл такого размера. Оригинал сохранён; используйте модель с большим лимитом изображений или загрузите отдельный исходный фрагмент',429:'Лимит запросов или токенов провайдера. Возможны квота, нагрузка или ограничение модели; попробуйте позже или выберите другую модель',502:'Ошибка шлюза провайдера',503:'Модель временно недоступна',504:'Шлюз провайдера не дождался ответа'};
         return 'HTTP '+status+' · '+(descriptions[status]||(status>=500?'Ошибка сервера провайдера':'Провайдер отклонил запрос'));
@@ -5643,18 +5645,22 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           if(drawingBuild&&(continuation||q.includes('Исходная задача:')||q.includes('Предыдущая ошибка локальной CAD-проверки'))&&(!drawing.photo||!window.SlesarDrawingCadRuntime))throw Error('CAD Bridge недоступен: повтор построения остановлен, проект не изменён.');
           if((drawingBuild||clarifyOnly)&&drawing.photo&&window.SlesarDrawingCadRuntime){
             const CADRuntime=window.SlesarDrawingCadRuntime;
+            let shopRulesCad='';try{shopRulesCad=String(localStorage.getItem('tehnolog_ceh_ai_shop_rules_v1')||'').trim();}catch(_){}
+            const shopRulesNote=shopRulesCad?'\nСТАНДАРТЫ ЦЕХА (правила пользователя по умолчанию, если на чертеже не указано иное):\n'+shopRulesCad:'';
             const callCadTextOnly=async({system,user})=>{
               if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
               run.stage='Шаг 2/2: собираю 2D/3D-модель ('+cfg.model+')';
               if(state===requestState)journalAgent('CAD шаг 2/2 (текст→JSON, без фото): '+cfg.model);
+              const tOpt=aiTempOpt(cfg.model,0.1);
+              const sysWithRules=system+shopRulesNote;
               let response;
               if(cfg.provider==='gemini'){
                 const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
                 response=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
-                  body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:user}]}]})});
+                  body:JSON.stringify({systemInstruction:{parts:[{text:sysWithRules}]},contents:[{role:'user',parts:[{text:user}]}],...(tOpt!==null?{generationConfig:{temperature:tOpt}}:{})})});
               }else{
                 response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
-                  body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:user}]})});
+                  body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:sysWithRules},{role:'user',content:user}],...(tOpt!==null?{temperature:tOpt}:{})})});
               }
               if(!response.ok)throw Error(agentHttpMessage(response.status));
               const data=await response.json();
@@ -5667,7 +5673,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             };
             const shapeHint=aiShapeHintText(requestState.aiShapeHint);
             const chatItems=items.length?await shrinkChatItems(items):items;
-            const readDrawingPlainText=async(originalImage,forClarify=false)=>{
+            const readDrawingPlainText=async(originalImage,forClarify=false,retryContext='')=>{
               if(run.ctrl.signal.aborted)throw Error('Запрос остановлен');
               const hasExtraImages=chatItems.some(a=>a&&a.kind==='image');
               const skipDupFullPhoto=hasExtraImages&&Boolean(drawing.memory?.text);
@@ -5676,18 +5682,21 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
               const extraCount=chatItems.filter(a=>a&&a.kind==='image').length;
               run.stage=(forClarify?'Уточнение чертежа':'Шаг 1/2: читаю чертёж')+' ('+cfg.model+(origKb?' · '+(origKb>=1024?(origKb/1024).toFixed(1)+' МБ':origKb+' КБ'):'')+(extraCount?' · фрагментов '+extraCount:'')+')';
               if(state===requestState)journalAgent('CAD шаг 1/2 (свободное чтение фото, без JSON): '+cfg.model+(origKb?' · оригинал '+origKb+' КБ':' · по памяти + фрагменты '+extraCount));
-              const readPrompt='Прочитай этот чертёж детали из листового металла по-русски. Не пиши JSON.\nГлавная цель — быстро описать геометрию, похожую по виду (профиль, гибы, отверстия, пазы), чтобы построить рабочий черновик, который пользователь потом уточнит руками.\n1) Разрез / сечение: форма профиля (П, шляпа/омега, Z, L, короб или другое), сколько гибов и куда направлен КАЖДЫЙ гиб по очереди (в ту же сторону или в противоположную, куда смотрят крайние полки), толщина листа t, радиусы гибов R, материал (если читается), и порядок граней от одного края до другого с размерами (наружный/внутренний).\n2) Каждый вид / проекция (и развёртка, если есть): к какой грани относится, её длина и ширина, и ВСЕ видимые отверстия и пазы на этой грани (диаметры, длина и ориентация пазов, квадратные группы □S, координаты от кромок).\nОтделяй габариты граней от координат отверстий. Не называй габарит профиля шириной полосы. Если какой-то размер полки, ширина, толщина, радиус, диаметр или координата отверстия/паза не читается или отсутствует — оцени его примерно «на глаз» по пропорциям чертежа и подпиши (примерно), не пропускай элементы.'
+              const readPrompt='Прочитай этот чертёж детали из листового металла по-русски. Не пиши JSON.\nГлавная цель — точно описать геометрию (профиль, порядок полок, знаки гибов, отверстия, пазы), чтобы построить рабочий CAD-черновик.\n1) Тип и лист: плоская пластина / гибка полосы / короб / обечайка / нелистовая деталь; толщина t, радиусы гибов R, материал (если читается), и общая ширина полосы (отдельно от габарита сложенного профиля).\n2) Разрез / сечение от одного свободного края до другого (грани 0, 1, 2…): форма профиля (П, шляпа/омега, Z, L, короб), число гибов, угол и направление КАЖДОГО гиба по очереди (+1 в одну сторону / -1 в обратную при обходе по контуру, куда смотрят крайние полки), длина каждой грани с базой (наружный/внутренний/между касательными) и габариты сложенного профиля.\n3) Каждый вид / проекция (и развёртка, если есть): к какой грани относится и ВСЕ видимые отверстия и пазы на ней (диаметры, длина и ориентация пазов вдоль/поперёк грани, квадратные группы □S, координаты от кромок).\nЯвно отделяй «ТОЧНО ПРОЧИТАНО» от «ОЦЕНИВАЮ ПРИМЕРНО» (если размер не виден). Отделяй габариты граней от координат отверстий; не называй габарит профиля шириной полосы.'
                 +(shapeHint?'\n\n'+shapeHint:'')
+                +shopRulesNote
+                +(retryContext?'\n\nВНИМАНИЕ — ПОВТОРНОЕ ЧТЕНИЕ ПОСЛЕ ОШИБКИ (перепроверь по картинке):\n'+retryContext.slice(0,1200):'')
                 +(skipDupFullPhoto?'\n\nРанее прочитанный общий чертёж:\n'+drawing.memory.text.slice(0,3000)+'\n\nДополни и уточни разбор по новым приложенным видам/фрагментам.':'')
                 +(forClarify?'\n\nВ конце отдельно выведи блок «Вопросы к пользователю» (2–4 коротких конкретных вопроса по неясным размерам, направлению гибов или отверстиям). Не строй модель сейчас, жди ответа пользователя.':'');
+              const tOpt=aiTempOpt(cfg.model,0.15);
               let response;
               if(cfg.provider==='gemini'){
                 const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
                 response=await fetch(url,{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},
-                  body:JSON.stringify({contents:[{role:'user',parts:C.geminiParts(readPrompt,chatItems,originalAttachment)}]})});
+                  body:JSON.stringify({contents:[{role:'user',parts:C.geminiParts(readPrompt,chatItems,originalAttachment)}],...(tOpt!==null?{generationConfig:{temperature:tOpt}}:{})})});
               }else{
                 response=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',signal:ctrl.signal,redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
-                  body:JSON.stringify({model:cfg.model,messages:[{role:'user',content:C.openAiContent(readPrompt,chatItems,originalAttachment,true)}]})});
+                  body:JSON.stringify({model:cfg.model,messages:[{role:'user',content:C.openAiContent(readPrompt,chatItems,originalAttachment,true)}],...(tOpt!==null?{temperature:tOpt}:{})})});
               }
               if(!response.ok)throw Error(agentHttpMessage(response.status));
               const data=await response.json();
@@ -5781,11 +5790,13 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             // Step 1/2 reads the photo in plain Russian (no JSON schemas).
             // Step 2/2 converts that text into CAD JSON with NO image attached.
             const isRetry=Boolean(continuation||q.includes('Исходная задача:')||q.includes('Предыдущая ошибка локальной CAD-проверки'));
+            const isClarifyRetry=q.includes('Требуется уточнение чертежа');
             const userNotes=history.filter(m=>m.role==='user'&&!/^(Построй проект по чертежу\.?|Перечитай чертёж проекта\.?|Сначала разбери чертёж и уточни неясное\.?)$/i.test(String(m.content||'').trim())).slice(-4).map(m=>String(m.content).slice(0,600)).join('\n');
-            const reuseMemory=!clarifyOnly&&!chatItems.length&&drawing.memory?.text&&(isRetry||Boolean(userNotes));
+            const reuseMemory=!clarifyOnly&&!chatItems.length&&drawing.memory?.text&&((!isRetry&&Boolean(userNotes))||(isRetry&&isClarifyRetry));
+            const retryHint=isRetry&&!isClarifyRetry?q.slice(0,1200):'';
             let readingText=reuseMemory?drawing.memory.text:null;
             if(!readingText){
-              readingText=await readDrawingPlainText(drawing.photo.dataUrl,clarifyOnly);
+              readingText=await readDrawingPlainText(drawing.photo.dataUrl,clarifyOnly,retryHint);
               if(run.cancelled||run.ctrl.signal.aborted)throw Error('Запрос остановлен');
               if(state===requestState&&D.key(state.photoDataUrl)===drawing.key){
                 state.drawingMemory={photoKey:drawing.key,text:readingText.slice(0,12000),updatedAt:Date.now()};
@@ -5809,7 +5820,9 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             const step2UserText=q+(shapeHint?'\n\n'+shapeHint:'')+(userNotes?'\n\nУточнения пользователя из чата:\n'+userNotes:'');
             const isNonSheetSolidReading=(txt,hint)=>{
               if(hint&&/(?:L-профиль|U-профиль|Z-профиль|короб|пластина|П-профиль|шляпн)/i.test(hint))return false;
-              return /(?:не\s+деталь\s+из\s+листового\s+металла|не\s+листов(?:ая|ой|ого)|точ[её]н(?:ая|ой|ый|ое|ые)|ступенчат\w*\s+вал|осесимметричн\w*|тело\s+вращения|толщина\s+листа[^.\n]{0,45}не\s+применяется|листового\s+профиля[^.\n]{0,30}нет|гибов\s+листа[^.\n]{0,30}нет|фрезерн\w*\s+детал|литая\s+деталь)/i.test(String(txt||''));
+              const s=String(txt||'');
+              if(/(?:листового\s+металла|гнут\w*\s+деталь|гибов\s*[:\-]?\s*[1-9])/i.test(s)&&!/(?:не\s+деталь\s+из\s+листового\s+металла|не\s+листов(?:ая|ой|ого))/i.test(s))return false;
+              return /(?:не\s+деталь\s+из\s+листового\s+металла|не\s+листов(?:ая|ой|ого)|(?:^|[^а-яё])точ[её]н(?:ая|ой|ый|ое|ые)|ступенчат\w*\s+вал|осесимметричн\w*|тело\s+вращения|толщина\s+листа[^.\n]{0,45}не\s+применяется|листового\s+профиля[^.\n]{0,30}нет|гибов\s+листа[^.\n]{0,30}нет|фрезерн\w*\s+детал|литая\s+деталь)/i.test(s)&&!/(?:не\s+является\s+точ[её]н|не\s+точ[её]н)/i.test(s);
             };
             const buildSolid3dFallbackFromReading=(txt)=>{
               const t=String(txt||'');
@@ -5870,12 +5883,14 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                   base:requestSnapshot
                 };
                 if(sameAgentConfig(cfg)&&state.aiEnabled&&cfg.applyMode==='auto'){
-                  const r3d=applyAgentActions(actions3d,requestSnapshot);
-                  if(r3d&&r3d.ok){
+                  const r3d=applyAgentActions(actions3d,false,requestSnapshot);
+                  if(r3d&&r3d.count){
                     msg3d.applied=true;
+                    msg3d.actions=null;
+                    msg3d.results=r3d.results;
                     msg3d.executionStatus='Построено в «Разработке 3D» ('+partsCnt+' элем.)';
-                  } else if(r3d&&r3d.error){
-                    msg3d.executionStatus='Ошибка 3D-построения: '+r3d.error;
+                  }else{
+                    msg3d.executionStatus='Ошибка 3D-построения: команды не применены';
                   }
                 } else {
                   msg3d.executionStatus='Готово к построению в «Разработке 3D» — нажмите «Применить»';
@@ -5883,6 +5898,29 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                 renderAiMessages();
                 return true;
               }
+            }
+            const isSheetBoxOrRound=['BOX','CYL','CONE','SHELL'].includes(requestState.aiShapeHint)||((!requestState.aiShapeHint||requestState.aiShapeHint==='AUTO')&&/(?:^|\n)(?:\s*1\)\s*)?Тип[^:\n]{0,20}:\s*(?:короб|цилиндр|конус|обечайка)\b|(?:короб|лоток)\s+с\s+(?:4|четыр[её]х)\s+сторон/i.test(readingText));
+            if(isSheetBoxOrRound&&!isRetry){
+              if(!run.cancelled&&!ctrl.signal.aborted)resetTimer();
+              try{
+                const nativeSys=agentSystemPrompt(cfg,'project',{key:'',photo:null,memory:null})+'\nРЕЖИМ КОНВЕРТАЦИИ РАЗБОРА В ПРОФИЛЬ ПРИЛОЖЕНИЯ: перед тобой текстовый разбор чертежа (короб BOX, цилиндр CYL, конус CONE или обечайка SHELL). Верни ОДИН JSON-блок {"actions":[...]} с set_profile, set_material, set_sheet_params, set_dimensions, при необходимости set_face_features / set_panel_flanges, switch_view и inspect_project. Не используй slesar.sheet-section/1.';
+                const rawNative=await callCadModel({system:nativeSys,user:'Разбор чертежа (шаг 1/2):\n'+readingText+(shapeHint?'\n\n'+shapeHint:'')+(userNotes?'\n\nУточнения пользователя:\n'+userNotes:''),textOnly:true});
+                if(run.cancelled||ctrl.signal.aborted)throw Error('Запрос остановлен');
+                const nativeActs=extractActionsFromText(rawNative);
+                if(nativeActs&&nativeActs.some(agentGeometryAction)){
+                  const evRes=evaluateAgentActions(nativeActs);
+                  if(!evRes.error){
+                    const cleanNat=stripAgentActionJson(rawNative).trim();
+                    const msgNat=state.aiMessages[pendingIdx]={role:'assistant',text:cleanNat||'Модель построена по чертежу в штатном конструкторе.',actions:nativeActs,base:requestSnapshot};
+                    if(sameAgentConfig(cfg)&&state.aiEnabled&&(cfg.applyMode==='auto'||agentReadOnly(nativeActs))){
+                      const rNat=applyAgentActions(nativeActs,false,requestSnapshot);
+                      if(rNat){msgNat.actions=null;msgNat.results=rNat.results;msgNat.executionStatus=agentOutcome(rNat);}
+                    }else msgNat.executionStatus='Готово к применению — нажмите «Подтвердить и выполнить команды»';
+                    renderAiMessages();
+                    return true;
+                  }
+                }
+              }catch(_eNat){/* Fallback to CADRuntime below */}
             }
             if(!run.cancelled&&!ctrl.signal.aborted)resetTimer();
             let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:step2UserText,readingText,complete:args=>callCadModel(args),resolveK:resolveCadK});
@@ -6378,7 +6416,13 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         if(drawing){
           segWrap.hidden=true;customWrap.hidden=true;dimWrap.hidden=true;convert.hidden=true;
           const zones=drawing.prepared.plan.zones.filter(z=>z.kind==='bend');
-          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Размеры '+(zones.length?'полок ('+(state.dimMode==='inner'?'внутренние':'наружные')+')':'пластины')+', мм</div>'+window.SlesarDrawingCadRuntime.sectionDimensions(drawing.prepared,state.dimMode).map(z=>'<label>'+('АБВГДЕЖЗИКЛМН'[z.i]||z.i+1)+'<input class="input-plain" type="number" min=".01" step=".01" data-cad-edit-length="'+z.i+'" value="'+fmt(z.value)+'"></label>').join('')+'<label>Ширина B<input class="input-plain" type="number" min="1" step=".1" data-cad-edit-width="0" value="'+fmt(drawing.flatY)+'"></label>'+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('');
+          const holes=Array.isArray(drawing.document?.sectionSpec?.holes)?drawing.document.sectionSpec.holes:[];
+          const isRectStrip=drawing.prepared.blank.outer.length===4;
+          const holesHtml=isRectStrip?('<details style="grid-column:1/-1;margin-top:6px"><summary style="cursor:pointer;font-size:12px">Отверстия и пазы ('+holes.length+')</summary><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">'+
+            holes.map((h,hi)=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;padding:3px 6px;border:1px solid var(--border);border-radius:6px"><span>Грань '+(h.leg+1)+' · x='+fmt(h.x)+' y='+fmt(h.y)+' · '+(h.kind==='slot'?'паз '+fmt(h.diameter)+'×'+fmt(h.length):'Ø'+fmt(h.diameter))+'</span><button type="button" class="btn" data-cad-del-hole="'+hi+'" style="min-height:22px;padding:0 6px;font-size:11px">✕</button></div>').join('')+
+            '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:4px"><input class="input-plain" id="cad-add-leg" type="number" min="1" max="'+(zones.length+1)+'" value="1" title="Грань" placeholder="Гр"><input class="input-plain" id="cad-add-x" type="number" step=".5" value="'+(drawing.flatY/2).toFixed(1)+'" title="X по ширине" placeholder="X"><input class="input-plain" id="cad-add-y" type="number" step=".5" value="10" title="Y вдоль полки" placeholder="Y"><input class="input-plain" id="cad-add-d" type="number" min="0.5" step=".5" value="6" title="Диаметр" placeholder="Ø"></div>'+
+            '<button type="button" class="btn" id="cad-add-hole-btn" style="margin-top:4px;min-height:26px;font-size:11.5px">+ Добавить отверстие</button></div></details>'):'';
+          document.getElementById('drawing-bend-rows').innerHTML='<div style="grid-column:1/-1" class="muted">Размеры '+(zones.length?'полок ('+(state.dimMode==='inner'?'внутренние':'наружные')+')':'пластины')+', мм</div>'+window.SlesarDrawingCadRuntime.sectionDimensions(drawing.prepared,state.dimMode).map(z=>'<label>'+('АБВГДЕЖЗИКЛМН'[z.i]||z.i+1)+'<input class="input-plain" type="number" min=".01" step=".01" data-cad-edit-length="'+z.i+'" value="'+fmt(z.value)+'"></label>').join('')+'<label>Ширина B<input class="input-plain" type="number" min="1" step=".1" data-cad-edit-width="0" value="'+fmt(drawing.flatY)+'"></label>'+zones.map((z,i)=>'<div style="grid-column:1/-1"><strong>Гиб '+(i+1)+'</strong></div><label>R, мм<input class="input-plain" type="number" min="0.1" step=".1" data-cad-edit-radius="'+i+'" value="'+z.r+'"></label><label>Угол, °<input class="input-plain" type="number" min="1" max="179" data-cad-edit-angle="'+i+'" value="'+(z.alpha*180/Math.PI)+'"></label><label>Направление<select class="input-plain" data-cad-edit-dir="'+i+'"><option value="1"'+(z.dir===1?' selected':'')+'>↻</option><option value="-1"'+(z.dir===-1?' selected':'')+'>↺</option></select></label><label>K<input class="input-plain" type="number" min="0" max=".8" step=".001" data-cad-edit-k="'+i+'" value="'+z.k+'"></label>').join('')+holesHtml;
           return;
         }
         convert.hidden=!state.sketchPrimitive;
@@ -6530,6 +6574,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                 (notes.length?'<div class="tool-call-badge">'+notes.map(escapeHtml).join('<br>')+'</div>':'')+
                 '<div class="tool-call-badge">Проверка производства: не выполнена. Автоматическое применение отключено.</div>'+
                 (conflict?'<button type="button" class="btn" data-save-cad-conflict="'+idx+'" style="min-height:32px;margin-top:6px">Открыть как черновик и поправить вручную</button>':'<button type="button" class="btn btn-primary" data-save-cad="'+idx+'" style="min-height:32px">Применить деталь в проекте</button>')+
+                (state.photoDataUrl&&!m.cadApplied?'<button type="button" class="btn" data-verify-cad="'+idx+'" style="min-height:30px;margin-top:6px;margin-left:6px">🔍 Сверить с чертежом (ИИ)</button>':'')+
                 (m.cadApplied?'<div class="tool-call-badge">CAD-модель сохранена в проекте</div>':'')+'</div></div>';
             }
             if (m.actions && m.actions.length) {
@@ -6638,6 +6683,16 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         document.getElementById('cad-profile-title').textContent = fp.kind==='empty'||drawingMode?'Конструктор детали':pDef.title;
         const simProjEl=document.getElementById('simulation-project');if(simProjEl)simProjEl.textContent=state.projectName+' · '+(fp.kind==='empty'?'Нет детали':pDef.title+' · L='+fmt(fp.flatLength)+' мм');
         document.getElementById('cad-params-meta').textContent = 't=' + fmtClean(state.thickness) + ' · R=' + fmtClean(state.radius) + ' · K=' + fmt(effectiveK(state),4);
+        const techMetaEl=document.getElementById('cad-tech-meta');
+        if(techMetaEl){
+          const tVal=Math.max(0.2,Number(state.thickness)||1),wVal=Math.max(1,Number(fp.flatY||state.partWidth)||100);
+          const vDie=Math.max(6,Math.round(tVal<=3?tVal*6:tVal*8));
+          const sigma=state.material==='stainless'?650:state.material==='aluminum'?220:420;
+          const forcePerM=(1.42*sigma*tVal*tVal)/(vDie*1000);
+          const forceTot=forcePerM*(wVal/1000);
+          const spring=state.material==='stainless'?'2–4°':state.material==='aluminum'?'1.5–3°':'0.5–1.5°';
+          techMetaEl.textContent=fp.bendCount?'Усилие: ~'+forceTot.toFixed(1)+' тс ('+forcePerM.toFixed(1)+' тс/м) · рек. ручей V'+vDie+' (мин. полка '+(0.7*vDie).toFixed(1)+' мм) · отпружин. ~'+spring:'';
+        }
         document.getElementById('active-bend').textContent = fp.kind==='empty'?'':drawingMode?'Гиб '+(state.activeBend+1)+' из '+fp.bendCount:fp.kind === 'linear' ? (fp.bendCount?'Гиб '+(state.activeBend+1)+' из '+fp.bendCount:'Без гибов') : pDef.label;
         document.getElementById('flat-length').textContent = fmt(fp.flatLength);
         document.getElementById('flat-breakdown').textContent = fp.valid === false ? fp.invalidReason : fp.kind === 'linear'
@@ -7850,6 +7905,21 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             const a=document.createElement('a');a.href=url;a.download='technocekh-flat.dxf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
           }catch(e){showToast(e.message);}
         });
+        document.getElementById('plate-export-techcard').addEventListener('click',()=>{
+          const fp=computeCurrentProject();
+          if(!fp||fp.kind==='empty'||fp.valid===false){showToast('Нет допустимой детали для техкарты');return;}
+          const techTxt=document.getElementById('cad-tech-meta')?.textContent||'';
+          const flatSvgHtml=document.getElementById('flat-preview')?.innerHTML||'';
+          const secSvgHtml=document.getElementById('section-preview')?.innerHTML||'';
+          const matName=MATERIALS[state.material]?.name||state.material;
+          const html='<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Техкарта — '+escapeHtml(state.projectName)+'</title><style>body{font-family:system-ui,sans-serif;padding:20px;color:#0f172a}h1{font-size:18px;margin:0 0 8px}table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13px}td,th{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}svg{max-width:100%;height:auto;background:#0d121c;border-radius:8px;padding:6px}</style></head><body><h1>Техкарта гибки: '+escapeHtml(state.projectName)+'</h1><div>Материал: <b>'+escapeHtml(matName)+'</b> · Толщина: <b>'+fmtClean(state.thickness)+' мм</b> · Радиус: <b>'+fmtClean(state.radius)+' мм</b> · K: <b>'+fmt(effectiveK(state),4)+'</b></div><div>Развёртка: <b>'+fmt(fp.flatLength)+' × '+fmt(fp.flatY||state.partWidth)+' мм</b> · Гибов: <b>'+(fp.bendCount||0)+'</b></div>'+(techTxt?'<div style="margin-top:4px">'+escapeHtml(techTxt)+'</div>':'')+'<h3>Развёртка</h3>'+flatSvgHtml+'<h3>Сечение</h3>'+secSvgHtml+'<script>window.print&&setTimeout(()=>window.print(),300)<\/script></body></html>';
+          try{
+            const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+            const a=document.createElement('a');a.href=url;a.download='technocekh-techcard.html';a.click();
+            setTimeout(()=>URL.revokeObjectURL(url),1500);
+            showToast('Техкарта сформирована');
+          }catch(e){showToast('Не удалось сформировать техкарту');}
+        });
         document.getElementById('machine-export-card').addEventListener('click',()=>{
           if(state.drawingUncertainty){showToast('Сначала уточните размеры чертежа.');return;}
           const fp=computeCurrentProject(),ids=bendOrderFor(fp);if(!machineCapable(fp)||!ids.length)return;
@@ -8366,6 +8436,50 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             }catch(err){showToast(err.message||'Не удалось сохранить CAD-модель');}
             return;
           }
+          const verifyCad=e.target.closest('[data-verify-cad]');
+          if(verifyCad){
+            const index=Number(verifyCad.dataset.verifyCad),m=state.aiMessages[index];
+            if(!m?.cadDraft||m.cadApplied||!state.photoDataUrl||!window.SlesarDrawingCadRuntime)return;
+            if(!aiConfig.apiKey||!aiConfig.model){showToast('Настройте API и модель');return;}
+            if(state.aiMessages.some(x=>x.pending)){showToast('Дождитесь ответа агента');return;}
+            try{
+              const sheetUrl=renderCadVerificationSheet(m.cadDraft);
+              const cfg={...aiConfig},C=window.TechnoComposer,tOpt=aiTempOpt(cfg.model,0.1);
+              verifyCad.disabled=true;verifyCad.textContent='Сверяю…';
+              const nextDraft=await window.SlesarDrawingCadRuntime.createDraft({
+                state,evidence:null,
+                userText:'Проверь построенный CAD-черновик по оригиналу чертежа.',
+                verificationText:'АВТОПРОВЕРКА CAD: Первое фото — оригинал чертежа. Второе изображение — сгенерированный CAD-черновик (схема сечения и развёртки с буквами граней и номерами вырезов). Сравни их визуально. Если есть ошибки в направлениях гибов, размерах полок, ширине или отверстиях — верни исправленный JSON; если всё верно — верни корректный JSON.',
+                resolveK:async({material,thickness,radii,angles})=>{
+                  const em=material==='unknown'?state.material:material;
+                  const k=radii.map(r=>suggestedK(em,thickness,r).k);
+                  return {k,kSource:'локальная оценка K · '+em+' · t='+thickness+' мм'};
+                },
+                complete:async({system,user,originalImage})=>{
+                  const orig=C.originalImageAttachment(originalImage);
+                  const atts=[{kind:'image',name:'CAD-verification.png',dataUrl:sheetUrl}];
+                  let resp;
+                  if(cfg.provider==='gemini'){
+                    resp=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:C.geminiParts(user,atts,orig)}],...(tOpt!==null?{generationConfig:{temperature:tOpt}}:{})})});
+                  }else{
+                    resp=await fetch(aiApiUrl(cfg.endpoint,'chat/completions'),{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},body:JSON.stringify({model:cfg.model,messages:[{role:'system',content:system},{role:'user',content:C.openAiContent(user,atts,orig,true)}],...(tOpt!==null?{temperature:tOpt}:{})})});
+                  }
+                  if(!resp.ok)throw Error(agentHttpMessage(resp.status));
+                  const data=await resp.json();
+                  return cfg.provider==='gemini'?geminiReplyText(data):data.choices?.[0]?.message?.content;
+                }
+              });
+              if(preferCadRepair(m.cadDraft,nextDraft)){
+                m.cadDraft=nextDraft;
+                m.text='Сверка с оригиналом: черновик уточнён и обновлён. Проверьте геометрию перед применением.';
+                showToast('CAD-черновик уточнён по оригиналу');
+              }else{
+                showToast('Сверка завершена: исходный черновик точнее');
+              }
+              renderAiMessages();
+            }catch(err){showToast(err.message||'Не удалось сверить чертёж');renderAiMessages();}
+            return;
+          }
           const buildRetry=e.target.closest('[data-build-retry]');if(buildRetry){const m=state.aiMessages[Number(buildRetry.dataset.buildRetry)];if(m?.retryPrompt){if(m.retryPhotoKey&&window.TechnoDrawing.key(state.photoDataUrl)!==m.retryPhotoKey){showToast('Исходный чертёж изменился. Постройте новый проект.');return;}void composer.runPrompt(window.TechnoDrawing.retryBuildPrompt(m));}return;}
           const retry=e.target.closest('[data-retry-msg]');
           if(retry){const m=state.aiMessages[Number(retry.dataset.retryMsg)];if(m?.actions)void composer.runPrompt('Исправь предыдущий пакет, учитывая актуальный проект. Ошибка: '+agentPreview(m).error+'; прежние команды: '+JSON.stringify(m.actions).slice(0,6000)+'. Верни корректные действия, не отключай проверку размеров.');return;}
@@ -8376,6 +8490,24 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             if (!state.aiEnabled || m.base !== agentBase()) { showToast('Проект изменился. Запросите новый расчёт агента.'); return; }
             const r=applyAgentActions(m.actions,false,m.base,m.drawingUncertainty);if(r){m.actions=null;m.results=r.results;m.executionStatus=agentOutcome(r);if(m.drawingUncertainty)m.text+='\n\n'+window.TechnoDrawing.uncertaintyText(m.drawingUncertainty);}
             renderAiMessages();
+          }
+        });
+        document.getElementById('drawing-bend-parameters').addEventListener('click',function(e){
+          const delBtn=e.target.closest('[data-cad-del-hole]');
+          if(delBtn){
+            const fp=currentDrawingGeometry();if(!fp)return;
+            const list=(fp.document?.sectionSpec?.holes||[]).slice();
+            list.splice(Number(delBtn.dataset.cadDelHole),1);
+            if(updateDrawingParameters({holes:list},true))showToast('Отверстие удалено');
+            return;
+          }
+          if(e.target.closest('#cad-add-hole-btn')){
+            const fp=currentDrawingGeometry();if(!fp)return;
+            const leg=Math.max(0,(Number(document.getElementById('cad-add-leg')?.value)||1)-1);
+            const x=Number(document.getElementById('cad-add-x')?.value),y=Number(document.getElementById('cad-add-y')?.value),diameter=Number(document.getElementById('cad-add-d')?.value);
+            const list=(fp.document?.sectionSpec?.holes||[]).slice();
+            list.push({kind:'circle',leg,x,y,basis:state.dimMode==='inner'?'inner':'outer',from:'start',diameter});
+            if(updateDrawingParameters({holes:list},true))showToast('Отверстие добавлено');
           }
         });
         document.getElementById('drawing-bend-apply').addEventListener('click',function(){
@@ -8606,7 +8738,8 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         { key: 'Наружные / Внутренние', tags: 'размеры наружный внутренний габарит', desc: 'Переключатель базы размеров полок: наружные габариты детали или внутренние размеры (автоматически учитывается толщина листа t и радиус R).' },
         { key: 'Материал, t, R, K-фактор', tags: 'сталь нержавейка алюминий толщина радиус k-фактор матрица', desc: 'Задаёт марку металла (Ст3/Ст20, AISI 304, Алюминий 5052), толщину листа t (мм), внутренний радиус гиба R и коэффициент нейтрального слоя K (автоподбор или ручной ввод).' },
         { key: 'Разметка заготовки', tags: 'разметка линии гиба база слева справа', desc: 'Показывает точные координаты линий гиба на развёртке: от левого края, от правого края или с обеих сторон сразу, плюс общую длину развёртки L.' },
-        { key: 'DXF · развёртка', tags: 'экспорт dxf лазер плазма чпу рез гиб сектор конус', desc: 'Выгружает чертёж развёртки 1:1 в миллиметрах (формат DXF R12) с отдельными слоями реза и линий гиба — в том числе сектор развёртки конуса и прямоугольник обечайки.' }
+        { key: 'DXF · развёртка и 🖨 Техкарта', tags: 'экспорт dxf техкарта печать лазер плазма чпу рез гиб усилие ручей пружинение', desc: '«DXF · развёртка» выгружает чертёж 1:1 в мм (слои реза и гибов). «🖨 Техкарта» формирует печатную карту гибки с параметрами листа, усилием гиба (тс), рекомендуемым ручьём матрицы V, отпружиниванием, развёрткой и сечением.' },
+        { key: 'Усилие гиба, матрица V и пружинение', tags: 'тоннаж усилие матрица ручей v пружинение отпружинивание полка', desc: 'Автоматический расчёт ориентировочного усилия гибки (тс и тс/м), рекомендуемого раскрытия матрицы V, минимальной полки и угла отпружинивания для стали, нержавейки и алюминия.' }
       ]
     },
     {
@@ -8616,7 +8749,9 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
       items: [
         { key: '⬡ Фигуры ▾ (1-я кнопка слева)', tags: 'фигуры заготовки косынка трапеция многоугольник труба профтруба фланец pcd полый конус шар болт цкт', desc: 'Открывает вертикальный список цеховых заготовок: Косынка, Трапеция, Многоугольник, Труба, Профтруба, Фланец PCD (6 отв.), Полый сквозной конус (Ø₁80/Ø₂40), Шар, Винт/Болт, готовая сборка ЦКТ + Фланец + 6 болтов, а внизу — ваши сохранённые модели из «Моей библиотеки».' },
         { key: '↖ Курсор / ▭ / ◯ / ⊖ / ⬭ / ╱', tags: 'инструменты 2d эскиз прямоугольник круг отверстие паз ломаная', desc: 'Первая строка 2D-панели (всегда видна, 8 кнопок): выбор и перемещение фигур, рисование прямоугольников, кругов, сквозных отверстий, пазов и произвольных контуров.' },
-        { key: '▾ Ещё (2-я строка инструментов)', tags: 'еще скругление гиб шаг в библ очистить', desc: 'Раскрывает дополнительные инструменты: ╭ Скругл. R (фаска/радиус углов), ⌵ Гиб (линия гиба), ⊞ Шаг (привязка 1 / 5 / 10 мм или Свободно), 💾 В библ. и 🗑 Очистить.' },
+        { key: '▾ Ещё (2-я строка инструментов)', tags: 'еще фрезерование вырезать край скругление гиб шаг в библ очистить', desc: 'Раскрывает дополнительные инструменты: ⚙ Фрезер. (глухие карманы, уступы, шпонки), ✂ Край (вырезать паз/отверстие по краю в единый контур), ╭ Скругл. R (фаска/радиус углов), ⌵ Гиб (линия гиба), ⊞ Шаг (привязка 1 / 5 / 10 мм или Свободно), 💾 В библ. и 🗑 Очистить.' },
+        { key: '✂ Вырезать край (2D-булево вычитание)', tags: 'вырезать край паз вырез булево контур торец dxf перемычка уступ ласточкин хвост', desc: 'Когда сквозной паз, прямоугольник или отверстие (красный контур) выходит на край детали или за её границу: в 3D торец автоматически открывается без перемычки, а в DXF уходит один чистый замкнутый контур в слой CUT. Кнопка «✂ Вырезать край» в инспекторе (или «✂ Край» в строке «▾ Ещё») запекает вырез в постоянный многоугольник в 2D (с поддержкой отмены Undo).' },
+        { key: '⬇ STL и сохранение в проекте', tags: 'stl экспорт 3d печать сохранение проект сцена', desc: 'Кнопка «⬇ STL» выгружает текущую 3D-сборку в бинарный формат .stl (для 3D-вьюверов и 3D-печати). 3D-сцена автоматически сохраняется внутри текущего проекта и восстанавливается при его открытии.' },
         { key: '⊞ Шаг (1 / 5 / 10 мм / Свободно)', tags: 'шаг сетка привязка точность 2d 3d', desc: 'Единый шаг привязки для 2D и 3D: при черчении в 2D и при перетаскивании деталей/ручек размеров в 3D значения выравниваются ровно кратно выбранному шагу.' },
         { key: 'Управление пальцами в 3D', tags: 'жесты пальцы вращение зум сдвиг камера', desc: 'Свайп по пустому фону — вращение камеры; 2 пальца — зум и панорамирование; тап по детали — выделение; свайп по уже выделенной детали — свободный сдвиг; удержание 0.6 сек на пустом фоне + свайп — рамка выделения нескольких деталей.' },
         { key: '3D-ручки размеров и осей', tags: 'ручки высота диаметр ø1 ø2 конус оси x y z', desc: 'Жёлтая ▲ В — высота; красная ↔ Ø — наружный диаметр (отверстия и полости масштабируются синхронно); бирюзовая ◈ Ø₂ — верхний наружный диаметр конуса в мм (0 = острый конус); оси X / Y / Z — точный сдвиг вдоль осей.' },
@@ -8650,7 +8785,8 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
       short: 'ИИ 2.0',
       items: [
         { key: '⚡ Авто / 🛡 Подтв.', tags: 'ии режим авто подтверждение безопасно откат', desc: 'В режиме «⚡ Авто» (по умолчанию) ИИ сам выполняет команды в программе без лишних окон, а любое изменение можно мгновенно вернуть кнопкой ↩. В режиме «🛡 Подтв.» сначала показывает карточку плана с кнопкой «Применить».' },
-        { key: '⚙ Настройки ИИ и Правила цеха', tags: 'настройки правила цеха промпт очистить журнал', desc: 'Позволяет задать постоянные правила вашего цеха (например: «по умолчанию нержавейка 2 мм, зазор под сварку 1 мм»), очистить чат и посмотреть журнал выполненных действий.' },
+        { key: '⚙ Настройки ИИ и Правила цеха', tags: 'настройки правила цеха промпт очистить журнал', desc: 'Позволяет задать постоянные правила вашего цеха (например: «по умолчанию нержавейка 2 мм, зазор под сварку 1 мм»), очистить чат и посмотреть журнал выполненных действий. Правила цеха применяются и при распознавании чертежей.' },
+        { key: 'Сверка CAD, правка отверстий и короба/конусы', tags: 'сверка чертеж отверстия пазы правка короб цилиндр конус', desc: 'После построения черновика по фото доступна кнопка «🔍 Сверить с чертежом (ИИ)» для визуальной самопроверки. Чертежи коробов, цилиндров и конусов автоматически строятся в штатном конструкторе, а у импортированной детали можно редактировать отверстия/пазы вручную или через чат.' },
         { key: 'Управление 2D-гибкой и 3D-сборкой', tags: 'команды ии построить короб конус фланец сшить изменить удалить', desc: 'ИИ умеет строить и править листовые профили с вырезами в 2D/3D-гибке, собирать многодетальные 3D-сборки (конусы, трубы, фланцы, болты, короба), читать текущую 3D-сцену, изменять размеры/позиции деталей, сшивать в монолит и сохранять в Библиотеку 3D.' },
         { key: 'Расчёты, Справочник и DXF через ИИ', tags: 'вес раскрой ким dxf допуски метчики справочник перенос', desc: 'Попросите ИИ: «посчитай вес и раскрой на 10 шт.», «подбери сверло под М12», «посчитай посадку Ø40 H7/g6», «перенеси конус в гибку и скачай DXF» или «как работает кнопка Сшить» — ИИ берёт точные данные прямо из расчётных движков и этого Справочника.' },
         { key: 'Фото чертежа и голосовой ввод', tags: 'фото чертеж камера голос микрофон', desc: 'Кнопка скрепки/камеры прикрепляет фото эскиза или чертежа для распознавания размеров, кнопка микрофона позволяет надиктовать задачу голосом.' }
@@ -8823,6 +8959,10 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           var _itm = readLib3D().find(function(x){ return x.id === mid; });
           try{ fr.contentWindow.postMessage({ type: 'load_library_model', modelId: mid, model: _itm || null }, '*'); }catch(_){}
         }, 60);
+      } else if(state && state.scene3d && Array.isArray(state.scene3d.shapes) && state.scene3d.shapes.length){
+        setTimeout(function(){
+          try{ fr.contentWindow.postMessage({ type: 'load_project_scene', shapes: state.scene3d.shapes, bends: state.scene3d.bends || [] }, '*'); }catch(_){}
+        }, 60);
       }
     });
   }
@@ -8955,6 +9095,8 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
       if(libModal && !libModal.hidden) renderLibModal();
     } else if(e && e.data && e.data.type === 'scene_3d_state' && Array.isArray(e.data.parts)){
       window.__scene3dState = e.data.parts;
+    } else if(e && e.data && e.data.type === 'scene_3d_full' && Array.isArray(e.data.shapes)){
+      if(typeof state==='object'&&state){state.scene3d={shapes:e.data.shapes,bends:Array.isArray(e.data.bends)?e.data.bends:[]};if(typeof persistWorkspace==='function')persistWorkspace();}
     } else if(e && e.data && e.data.type === 'library_updated'){
       updateLib3DCount();
       if(libModal && !libModal.hidden) renderLibModal();

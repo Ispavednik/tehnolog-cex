@@ -244,6 +244,7 @@ html[data-theme="graphite"] .dpad-tab.active{background:rgba(245,158,11,.2);colo
       <button type="button" class="tbtn" data-tool="fillet"><span class="ico">╭</span><span class="lbl">Скругл. R</span></button>
       <button type="button" class="tbtn" data-tool="bend"><span class="ico">⌵</span><span class="lbl">Гиб</span></button>
       <button type="button" class="tbtn" id="btn-snap"><span class="ico">⊞</span><span class="lbl" id="snap-lbl">Шаг 5</span></button>
+      <button type="button" class="tbtn" id="btn-edge-cut-2d" title="Вырезать сквозные пазы/отверстия по краю фигуры (2D-булево вычитание)"><span class="ico">✂</span><span class="lbl">Край</span></button>
       <button type="button" class="tbtn" id="btn-dup-2d"><span class="ico">⧉</span><span class="lbl">Дубл.</span></button>
       <button type="button" class="tbtn" id="btn-save-lib"><span class="ico">💾</span><span class="lbl">В библ.</span></button>
       <button type="button" class="tbtn" id="btn-clear"><span class="ico">🗑</span><span class="lbl">Очистить</span></button>
@@ -260,6 +261,7 @@ html[data-theme="graphite"] .dpad-tab.active{background:rgba(245,158,11,.2);colo
         <button type="button" class="btn" id="reset-view-btn" style="min-height:26px;padding:0 8px;font-size:11px;border-radius:999px" title="Сбросить вид и масштаб">100% ⟲</button>
       </div>
       <div class="stage-hud-right">
+        <button type="button" class="btn" id="btn-export-stl" style="min-height:28px;padding:0 8px;font-size:11.5px" title="Скачать 3D-модель в формате STL">⬇ STL</button>
         <button type="button" class="btn" id="tp-toggle-btn" style="min-height:28px;padding:0 8px;font-size:11.5px">Техпроцесс</button>
         <button type="button" class="btn" id="layers-toggle-btn" style="min-height:28px;padding:0 8px;font-size:11.5px">Слои (0)</button>
       </div>
@@ -651,12 +653,292 @@ function shiftGroupPeers(s, dx, dy){
     }
   });
 }
+function _polySignedArea2d(pts){
+  var a = 0;
+  for(var i = 0, n = pts.length; i < n; i++){
+    var p = pts[i], q = pts[(i + 1) % n];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+function _ensureCCW2d(pts){
+  var copy = pts.map(function(p){ return { x: p.x, y: p.y }; });
+  if(_polySignedArea2d(copy) < 0) copy.reverse();
+  return copy;
+}
+function _polyBBox2d(pts){
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for(var i = 0; i < pts.length; i++){
+    var p = pts[i];
+    if(p.x < x0) x0 = p.x; if(p.x > x1) x1 = p.x;
+    if(p.y < y0) y0 = p.y; if(p.y > y1) y1 = p.y;
+  }
+  return { x0: x0, y0: y0, x1: x1, y1: y1 };
+}
+function _ptInPoly2d(x, y, pts){
+  var inside = false;
+  for(var i = 0, j = pts.length - 1; i < pts.length; j = i++){
+    var xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+    if(((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function _segInt2d(a, b, c, d){
+  var rX = b.x - a.x, rY = b.y - a.y;
+  var sX = d.x - c.x, sY = d.y - c.y;
+  var denom = rX * sY - rY * sX;
+  if(Math.abs(denom) < 1e-9) return null;
+  var qpX = c.x - a.x, qpY = c.y - a.y;
+  var t = (qpX * sY - qpY * sX) / denom;
+  var u = (qpX * rY - qpY * rX) / denom;
+  if(t > 1e-7 && t < 1 - 1e-7 && u > 1e-7 && u < 1 - 1e-7){
+    return { x: a.x + t * rX, y: a.y + t * rY, t: t, u: u };
+  }
+  return null;
+}
+function _cleanPoly2d(pts){
+  var out = [];
+  for(var i = 0; i < pts.length; i++){
+    var p = pts[i], prev = out[out.length - 1];
+    if(!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 0.04){
+      out.push({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
+    }
+  }
+  if(out.length > 1 && Math.hypot(out[0].x - out[out.length - 1].x, out[0].y - out[out.length - 1].y) <= 0.04) out.pop();
+  var res = [], n = out.length;
+  for(var k = 0; k < n; k++){
+    var a = out[(k - 1 + n) % n], b = out[k], c = out[(k + 1) % n];
+    var cross = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    var len = Math.hypot(c.x - a.x, c.y - a.y);
+    if(len < 0.02 || cross / len > 0.02) res.push(b);
+  }
+  return res.length >= 3 ? res : out;
+}
+function polyBooleanDiff(subjRaw, clipRaw){
+  if(!subjRaw || subjRaw.length < 3 || !clipRaw || clipRaw.length < 3) return { kind: 'none', polys: [subjRaw || []] };
+  var S0 = _ensureCCW2d(subjRaw);
+  var C0 = _ensureCCW2d(clipRaw);
+  var bs = _polyBBox2d(S0), bc = _polyBBox2d(C0);
+  if(bs.x1 < bc.x0 - 0.05 || bc.x1 < bs.x0 - 0.05 || bs.y1 < bc.y0 - 0.05 || bc.y1 < bs.y0 - 0.05){
+    return { kind: 'none', polys: [S0] };
+  }
+  var cxC = (bc.x0 + bc.x1) / 2, cyC = (bc.y0 + bc.y1) / 2;
+  var C = C0.map(function(p, idx){
+    return {
+      x: p.x + (p.x >= cxC ? 1 : -1) * 1.37e-3 + Math.cos(idx * 1.7) * 2.1e-4,
+      y: p.y + (p.y >= cyC ? 1 : -1) * 1.19e-3 + Math.sin(idx * 2.3) * 1.9e-4
+    };
+  });
+  var Ccw = C.slice().reverse();
+  var sNodes = S0.map(function(p, i){ return { x: p.x, y: p.y, isInt: false, idx: i }; });
+  var cNodes = Ccw.map(function(p, i){ return { x: p.x, y: p.y, isInt: false, idx: i }; });
+  var sIns = S0.map(function(){ return []; });
+  var cIns = Ccw.map(function(){ return []; });
+  var intCount = 0;
+  for(var i = 0; i < S0.length; i++){
+    var a = S0[i], b = S0[(i + 1) % S0.length];
+    for(var j = 0; j < Ccw.length; j++){
+      var c = Ccw[j], d = Ccw[(j + 1) % Ccw.length];
+      var hit = _segInt2d(a, b, c, d);
+      if(hit){
+        var id = ++intCount;
+        var sn = { x: hit.x, y: hit.y, isInt: true, id: id, t: hit.t, visited: false };
+        var cn = { x: hit.x, y: hit.y, isInt: true, id: id, t: hit.u, visited: false };
+        sn.twin = cn; cn.twin = sn;
+        sIns[i].push(sn); cIns[j].push(cn);
+      }
+    }
+  }
+  if(intCount === 0){
+    if(_ptInPoly2d(C0[0].x, C0[0].y, S0)) return { kind: 'inside', polys: [S0] };
+    if(_ptInPoly2d(S0[0].x, S0[0].y, C0)) return { kind: 'empty', polys: [] };
+    return { kind: 'none', polys: [S0] };
+  }
+  var sRing = [], cRing = [];
+  for(var si = 0; si < S0.length; si++){
+    sRing.push(sNodes[si]);
+    sIns[si].sort(function(p, q){ return p.t - q.t; });
+    for(var sk = 0; sk < sIns[si].length; sk++) sRing.push(sIns[si][sk]);
+  }
+  for(var cj = 0; cj < Ccw.length; cj++){
+    cRing.push(cNodes[cj]);
+    cIns[cj].sort(function(p, q){ return p.t - q.t; });
+    for(var ck = 0; ck < cIns[cj].length; ck++) cRing.push(cIns[cj][ck]);
+  }
+  for(var ri = 0; ri < sRing.length; ri++){ sRing[ri].ringIdx = ri; }
+  for(var rj = 0; rj < cRing.length; rj++){ cRing[rj].ringIdx = rj; }
+  for(var ei = 0; ei < sRing.length; ei++){
+    var nd = sRing[ei];
+    if(!nd.isInt) continue;
+    var nx = sRing[(ei + 1) % sRing.length];
+    nd.exitingClip = !_ptInPoly2d((nd.x + nx.x) / 2, (nd.y + nx.y) / 2, C);
+  }
+  var outPolys = [];
+  for(var st = 0; st < sRing.length; st++){
+    var start = sRing[st];
+    if(!start.isInt || !start.exitingClip || start.visited) continue;
+    var poly = [], cur = start, onS = true, guard = 0;
+    var maxSteps = (sRing.length + cRing.length) * 2 + 10;
+    while(guard++ < maxSteps){
+      poly.push({ x: cur.x, y: cur.y });
+      if(cur.isInt){ cur.visited = true; cur.twin.visited = true; }
+      var ring = onS ? sRing : cRing;
+      var next = ring[(cur.ringIdx + 1) % ring.length];
+      if(next === start && onS) break;
+      if(next.isInt){
+        if(next === start || next.twin === start) break;
+        cur = next.twin; onS = !onS;
+      } else {
+        cur = next;
+      }
+    }
+    var cleaned = _cleanPoly2d(poly);
+    if(cleaned.length >= 3 && Math.abs(_polySignedArea2d(cleaned)) > 2) outPolys.push(cleaned);
+  }
+  if(!outPolys.length) return { kind: 'none', polys: [S0] };
+  return { kind: 'cut', polys: outPolys };
+}
+function shapesOverlap2D(sub, base){
+  var b1 = shapeBounds(sub), b2 = shapeBounds(base);
+  if(b1.x1 < b2.x0 - 0.1 || b2.x1 < b1.x0 - 0.1 || b1.y1 < b2.y0 - 0.1 || b2.y1 < b1.y0 - 0.1) return false;
+  var pBase = shapeToPolygon(base, base.kind === 'circle' ? 24 : 16);
+  var pSub = shapeToPolygon(sub, sub.kind === 'circle' ? 20 : 12);
+  if(pBase.length < 3 || pSub.length < 3) return false;
+  var res = polyBooleanDiff(pBase, pSub);
+  return res.kind === 'cut' || res.kind === 'inside' || res.kind === 'empty';
+}
+function getEffectivePartPolys(base){
+  var basePoly = shapeToPolygon(base, base.kind === 'circle' ? 36 : 24);
+  var allSubs = ownedSubs(base);
+  var curPolys = basePoly.length >= 3 ? [basePoly] : [];
+  var remainingSubs = [];
+  var edgeCutSubs = [];
+  var changed = false;
+  allSubs.forEach(function(sb){
+    var isBlind = Number(sb.cutDepth) > 0;
+    if(isBlind){
+      remainingSubs.push(sb);
+      return;
+    }
+    var subPoly = shapeToPolygon(sb, sb.kind === 'circle' ? 24 : 16);
+    if(subPoly.length < 3){ remainingSubs.push(sb); return; }
+    var nextPolys = [];
+    var didCut = false;
+    curPolys.forEach(function(cp){
+      var res = polyBooleanDiff(cp, subPoly);
+      if(res.kind === 'cut'){
+        didCut = true;
+        res.polys.forEach(function(np){ nextPolys.push(np); });
+      } else if(res.kind === 'empty'){
+        didCut = true;
+      } else {
+        nextPolys.push(cp);
+      }
+    });
+    if(didCut){
+      curPolys = nextPolys;
+      edgeCutSubs.push(sb);
+      changed = true;
+    } else {
+      remainingSubs.push(sb);
+    }
+  });
+  return { polys: curPolys, remainingSubs: remainingSubs, edgeCutSubs: edgeCutSubs, changed: changed };
+}
+function hasEdgeCutSubs(base){
+  if(!base || base.op !== 'add' || !base.visible) return false;
+  if(base.subKind === 'sphere' || base.subKind === 'bolt') return false;
+  var subs = ownedSubs(base).filter(function(sb){ return !(Number(sb.cutDepth) > 0); });
+  if(!subs.length) return false;
+  return getEffectivePartPolys(base).changed;
+}
+function subCutsAnyEdge(sub){
+  if(!sub || sub.op !== 'sub' || !sub.visible || Number(sub.cutDepth) > 0) return false;
+  var adds = state.shapes.filter(function(x){ return x.visible && x.op === 'add'; });
+  for(var i = 0; i < adds.length; i++){
+    var base = adds[i];
+    if(sub.groupId && sub.groupId !== base.groupId) continue;
+    var pBase = shapeToPolygon(base, base.kind === 'circle' ? 24 : 16);
+    var pSub = shapeToPolygon(sub, sub.kind === 'circle' ? 20 : 12);
+    if(pBase.length >= 3 && pSub.length >= 3){
+      var r = polyBooleanDiff(pBase, pSub);
+      if(r.kind === 'cut') return true;
+    }
+  }
+  return false;
+}
+function applyEdgeCutouts(targetShapeId){
+  var adds = state.shapes.filter(function(x){ return x.visible && x.op === 'add'; });
+  if(targetShapeId){
+    var selObj = state.shapes.find(function(x){ return x.id === targetShapeId; });
+    if(selObj && selObj.op === 'add') adds = [selObj];
+    else if(selObj && selObj.op === 'sub'){
+      adds = adds.filter(function(a){ return ownedSubs(a).some(function(sb){ return sb.id === selObj.id; }); });
+    }
+  }
+  var appliedCount = 0;
+  var consumedSubIds = {};
+  var newShapesToAdd = [];
+  var idsToRemove = {};
+  var pendingEdits = [];
+  adds.forEach(function(base){
+    var eff = getEffectivePartPolys(base);
+    if(!eff.changed) return;
+    appliedCount++;
+    eff.edgeCutSubs.forEach(function(sb){ consumedSubIds[sb.id] = true; });
+    pendingEdits.push({ base: base, eff: eff });
+  });
+  if(!appliedCount){
+    toast('Нет сквозных вырезов, выходящих на край фигуры');
+    return 0;
+  }
+  pushUndo();
+  pendingEdits.forEach(function(item){
+    var base = item.base, eff = item.eff;
+    if(!eff.polys.length){
+      idsToRemove[base.id] = true;
+      return;
+    }
+    var oldCenter = shapeCenter(base);
+    base.kind = 'poly';
+    base.points = eff.polys[0];
+    base.r = 0;
+    delete base.w; delete base.h; delete base.x; delete base.y;
+    delete base.ngonSides; delete base.ngonR;
+    if(base.subKind === 'cone') delete base.subKind;
+    var newCenter = shapeCenter(base);
+    ensureAssyProps(base);
+    base.px = Math.round(((Number(base.px)||0) + (newCenter.x - oldCenter.x)) * 10) / 10;
+    base.py = Math.round(((Number(base.py)||0) + (newCenter.y - oldCenter.y)) * 10) / 10;
+    for(var pi = 1; pi < eff.polys.length; pi++){
+      var clone = JSON.parse(JSON.stringify(base));
+      clone.id = nextId++;
+      clone.points = eff.polys[pi];
+      clone.name = (base.name || 'Деталь') + ' #' + (pi + 1);
+      var cPi = shapeCenter(clone);
+      clone.px = Math.round(((Number(base.px)||0) + (cPi.x - newCenter.x)) * 10) / 10;
+      clone.py = Math.round(((Number(base.py)||0) + (cPi.y - newCenter.y)) * 10) / 10;
+      newShapesToAdd.push(clone);
+    }
+  });
+  state.shapes = state.shapes.filter(function(x){ return !consumedSubIds[x.id] && !idsToRemove[x.id]; });
+  newShapesToAdd.forEach(function(ns){ state.shapes.push(ns); });
+  if(state.selected && state.selected.type === 'shape' && (consumedSubIds[state.selected.id] || idsToRemove[state.selected.id])){
+    state.selected = null;
+  }
+  renderAll();
+  if(typeof window._broadcast3DSceneState === 'function') window._broadcast3DSceneState(true);
+  toast('✂ Вырез по краю выполнен (' + appliedCount + ' дет.) — контур обновлён');
+  return appliedCount;
+}
+window._applyEdgeCutouts = applyEdgeCutouts;
 function ownedSubs(base){
   var subs = state.shapes.filter(function(q){ return q.visible && q.op === 'sub'; });
   return subs.filter(function(sub){
     if(sub.groupId) return sub.groupId === base.groupId;
     var c = shapeCenter(sub);
-    return pointInBase(c.x, c.y, base);
+    if(pointInBase(c.x, c.y, base)) return true;
+    return shapesOverlap2D(sub, base);
   });
 }
 var nextGroupId = 1;
@@ -2604,7 +2886,7 @@ function renderAssy3D(){
         bTip.push(xf(Math.cos(bta)*br*0.86, Math.sin(bta)*br*0.86, headH + shankH));
       }
       faces.push({ pid:p.id, sub:3, depth:bTip.reduce(function(a,b){return a+b.depth;},0)/bTip.length, poly:bTip, fill:isSel?'hsl(42, 72%, 52%)':'hsl(208,30%,54%)', stroke:stroke });
-    } else if(p.kind === 'circle'){
+    } else if(p.kind === 'circle' && !hasEdgeCutSubs(p)){
       var r0 = Math.max(2, p.r), r1 = Math.max(0, p.r * tap);
       for(var i=0; i<segs; i++){
         var a0=(i/segs)*Math.PI*2, a1=((i+1)/segs)*Math.PI*2, am=(a0+a1)/2;
@@ -2721,11 +3003,9 @@ function renderAssy3D(){
       faces.push({ pid:p.id, sub:(botD < topD ? 3 : 0), depth: botD, poly:bot, holes:botHoles, fill:'hsl('+hue+','+sat+'%,28%)', stroke:stroke });
     } else {
       var pBaseR = shapeCenter(p);
-      var rawLoop = shapeToExactLoop(p);
-      if(rawLoop.length < 3) rawLoop = [{x:pBaseR.x-40,y:pBaseR.y-40},{x:pBaseR.x+40,y:pBaseR.y-40},{x:pBaseR.x+40,y:pBaseR.y+40},{x:pBaseR.x-40,y:pBaseR.y+40}];
-      var botLoop = rawLoop.map(function(pt){ return xf(pt.x - pBaseR.x, pt.y - pBaseR.y, 0); });
-      var topLoop = rawLoop.map(function(pt){ return xf((pt.x - pBaseR.x) * tap, (pt.y - pBaseR.y) * tap, H); });
-      var mySubsR = ownedSubs(p);
+      var effR = getEffectivePartPolys(p);
+      var effLoops = (effR.changed && effR.polys.length) ? effR.polys : [shapeToExactLoop(p)];
+      var mySubsR = effR.changed ? effR.remainingSubs : ownedSubs(p);
       var rTopH = [], rBotH = [];
       mySubsR.forEach(function(sb){
         var rawSub = shapeToPolygon(sb, 20);
@@ -2753,19 +3033,24 @@ function renderAssy3D(){
           faces.push({ pid:p.id, sub:2, depth: fDepth, poly: hPtsB, fill:'rgba(71,85,105,.94)', stroke:'rgba(192,132,252,.82)' });
         }
       });
-      for(var ei=0; ei<rawLoop.length; ei++){
-        var en = (ei+1)%rawLoop.length;
-        var ex = rawLoop[en].x - rawLoop[ei].x, ey = rawLoop[en].y - rawLoop[ei].y;
-        var eAng = Math.atan2(ey, ex) - Math.PI/2;
-        var eLight = 0.5 + 0.5 * Math.cos(eAng - state.cam3d.yaw - 0.6);
-        var qL = Math.round(28 + eLight * 28);
-        var qFace = [botLoop[ei], botLoop[en], topLoop[en], topLoop[ei]];
-        faces.push({ pid:p.id, sub:2, depth:(qFace[0].depth+qFace[1].depth+qFace[2].depth+qFace[3].depth)/4, poly:qFace, fill:'hsl('+hue+','+sat+'%,'+qL+'%)', stroke:stroke });
-      }
-      var rTopD = topLoop.reduce(function(a,b){return a+b.depth;},0)/topLoop.length;
-      var rBotD = botLoop.reduce(function(a,b){return a+b.depth;},0)/botLoop.length;
-      faces.push({ pid:p.id, sub:(rTopD <= rBotD ? 3 : 0), depth: rTopD, poly:topLoop, holes:rTopH, fill:isSel?'hsl(42, 72%, 52%)':'hsl('+hue+','+sat+'%,54%)', stroke:stroke });
-      faces.push({ pid:p.id, sub:(rBotD < rTopD ? 3 : 0), depth: rBotD, poly:botLoop, holes:rBotH, fill:'hsl('+hue+','+sat+'%,26%)', stroke:stroke });
+      effLoops.forEach(function(rawLoop, loopIdx){
+        if(!rawLoop || rawLoop.length < 3) rawLoop = [{x:pBaseR.x-40,y:pBaseR.y-40},{x:pBaseR.x+40,y:pBaseR.y-40},{x:pBaseR.x+40,y:pBaseR.y+40},{x:pBaseR.x-40,y:pBaseR.y+40}];
+        var botLoop = rawLoop.map(function(pt){ return xf(pt.x - pBaseR.x, pt.y - pBaseR.y, 0); });
+        var topLoop = rawLoop.map(function(pt){ return xf((pt.x - pBaseR.x) * tap, (pt.y - pBaseR.y) * tap, H); });
+        for(var ei=0; ei<rawLoop.length; ei++){
+          var en = (ei+1)%rawLoop.length;
+          var ex = rawLoop[en].x - rawLoop[ei].x, ey = rawLoop[en].y - rawLoop[ei].y;
+          var eAng = Math.atan2(ey, ex) - Math.PI/2;
+          var eLight = 0.5 + 0.5 * Math.cos(eAng - state.cam3d.yaw - 0.6);
+          var qL = Math.round(28 + eLight * 28);
+          var qFace = [botLoop[ei], botLoop[en], topLoop[en], topLoop[ei]];
+          faces.push({ pid:p.id, sub:2, depth:(qFace[0].depth+qFace[1].depth+qFace[2].depth+qFace[3].depth)/4, poly:qFace, fill:'hsl('+hue+','+sat+'%,'+qL+'%)', stroke:stroke });
+        }
+        var rTopD = topLoop.reduce(function(a,b){return a+b.depth;},0)/topLoop.length;
+        var rBotD = botLoop.reduce(function(a,b){return a+b.depth;},0)/botLoop.length;
+        faces.push({ pid:p.id, sub:(rTopD <= rBotD ? 3 : 0), depth: rTopD, poly:topLoop, holes:(loopIdx === 0 ? rTopH : []), fill:isSel?'hsl(42, 72%, 52%)':'hsl('+hue+','+sat+'%,54%)', stroke:stroke });
+        faces.push({ pid:p.id, sub:(rBotD < rTopD ? 3 : 0), depth: rBotD, poly:botLoop, holes:(loopIdx === 0 ? rBotH : []), fill:'hsl('+hue+','+sat+'%,26%)', stroke:stroke });
+      });
     }
     assyHitBoxes.push({ id: p.id, minX: bminX-8, maxX: bmaxX+8, minY: bminY-8, maxY: bmaxY+8, depth: cntD ? avgD/cntD : 0 });
   });
@@ -3540,10 +3825,14 @@ function renderInspector(force){
       '<button type="button" class="btn ' + (isBlindSub ? 'btn-amber' : '') + '" id="insp-blind-toggle" style="min-height:28px;font-size:11px;padding:0 7px" title="Переключить: сквозное или глухое на заданную глубину">' + (isBlindSub ? 'Глух.' : 'Сквозн.') + '</button>' +
       (isBlindSub ? '<label class="field-inline" style="border-color:rgba(192,132,252,.55)" title="Глубина выреза/паза в мм (0 = сквозной)">Гл. <input data-inp="cutDepth" type="number" min="0" max="500" step="0.5" class="narrow" value="' + fmt(s.cutDepth) + '"/></label>' : '')
     ) : '';
-    row.innerHTML = '<button type="button" class="btn ' + (s.op === 'add' ? 'btn-cyan' : 'btn-red') + '" id="insp-op">' + (s.op === 'add' ? '⊕ Контур' : '⊖ Вырез') + '</button>' + depthField +
+    var canEdgeCut = (s.op === 'add' && hasEdgeCutSubs(s)) || (s.op === 'sub' && !isBlindSub && subCutsAnyEdge(s));
+    var edgeCutBtnHtml = canEdgeCut ? '<button type="button" class="btn btn-cyan" id="insp-edge-cut" style="min-height:28px;font-size:11px;padding:0 7px" title="Вырезать край по контуру (объединить вырез с фигурой)">✂ Вырезать край</button>' : '';
+    row.innerHTML = '<button type="button" class="btn ' + (s.op === 'add' ? 'btn-cyan' : 'btn-red') + '" id="insp-op">' + (s.op === 'add' ? '⊕ Контур' : '⊖ Вырез') + '</button>' + depthField + edgeCutBtnHtml +
       fields + '<button type="button" class="btn btn-amber" id="insp-center" style="min-height:28px;font-size:11px;padding:0 7px" title="По центру базовой детали">◎ Центр</button>' +
       ((s.op === 'add' || s.groupId) ? '<button type="button" class="btn ' + (s.groupId ? 'btn-green' : '') + '" id="insp-weld2d" style="min-height:28px;font-size:11px;padding:0 7px" title="Сшить деталь со всеми вырезами внутри / Отшить">' + (s.groupId ? '✓ Сшито (Отшить)' : '🔗 Сшить') + '</button>' : '') +
       '<button type="button" class="btn btn-red btn-icon" id="insp-del">✕</button>';
+    var edgeBtn = document.getElementById('insp-edge-cut');
+    if(edgeBtn) edgeBtn.addEventListener('click', function(){ applyEdgeCutouts(s.id); });
     document.getElementById('insp-op').addEventListener('click', function(){ pushUndo(); s.op = s.op === 'add' ? 'sub' : 'add'; if(s.op === 'add') delete s.cutDepth; renderAll(); });
     var blindBtn = document.getElementById('insp-blind-toggle');
     if(blindBtn) blindBtn.addEventListener('click', function(){
@@ -5324,6 +5613,8 @@ function renderShapesLibMenu(){
         returnSelectionToBase();
       } else if(op === 'focus'){
         focusCameraOn3D(false); renderAssy3D();
+      } else if(op === 'edge_cut'){
+        applyEdgeCutouts(null);
       }
     } else if(msg.cmd === 'lib_save'){
       var nm = String(msg.name || 'Модель ИИ').trim();
@@ -5436,8 +5727,9 @@ function renderShapesLibMenu(){
       if(ck === 'hole'){
         if(!tgtC.groupId) tgtC.groupId = nextGroupId++;
         var hr = Math.max(1, (Number(aC.diam) || Number(aC.d) || 10) / 2);
-        var hx = (Number(tgtC.x) || 0) + (Number(aC.x) || 0);
-        var hy = (Number(tgtC.y) || 0) + (Number(aC.y) || 0);
+        var tc = shapeCenter(tgtC);
+        var hx = (Number(tc.x) || 0) + (Number(aC.x) || 0);
+        var hy = (Number(tc.y) || 0) + (Number(aC.y) || 0);
         state.shapes.push({ id: nextId++, kind: 'circle', op: 'sub', name: aC.name || ('Отв. Ø' + (hr*2)), visible: true, x: hx, y: hy, r: hr, groupId: tgtC.groupId });
         toast('⚡ ИИ добавил отверстие Ø' + (hr*2) + ' в «' + tgtC.name + '»');
       } else {
@@ -5461,6 +5753,8 @@ function renderShapesLibMenu(){
       duplicateSelection3D(msg.args || {});
     } else if(msg.cmd === 'export_dxf'){
       exportSketch3dDxf();
+    } else if(msg.cmd === 'export_stl'){
+      exportSketch3dStl();
     } else if(msg.cmd === 'add_milling'){
       if(typeof window._applyMillingFeature === 'function'){
         window._applyMillingFeature(msg.args || {}, true);
@@ -5470,6 +5764,69 @@ function renderShapesLibMenu(){
     }
     broadcast3DSceneState(true);
   }
+
+  function exportSketch3dStl(){
+    var vis = state.shapes.filter(function(x){ return x.visible && x.op === 'add'; });
+    if(!vis.length){ toast('Нет 3D-фигур для экспорта STL'); return; }
+    var tris = [];
+    function rotPt(pt, p){
+      var x = pt.x, y = pt.y, z = pt.z;
+      var rx = (Number(p.rx)||0)*Math.PI/180, ry = (Number(p.ry)||0)*Math.PI/180, rz = (Number(p.rz)||0)*Math.PI/180;
+      if(rx){ var cy=Math.cos(rx), sy=Math.sin(rx), y1=y*cy-z*sy, z1=y*sy+z*cy; y=y1; z=z1; }
+      if(ry){ var cx=Math.cos(ry), sx=Math.sin(ry), x1=x*cx+z*sx, z2=-x*sx+z*cx; x=x1; z=z2; }
+      if(rz){ var cz=Math.cos(rz), sz=Math.sin(rz), x2=x*cz-y*sz, y2=x*sz+y*cz; x=x2; y=y2; }
+      return [x + (Number(p.px)||0), y + (Number(p.py)||0), z + (Number(p.pz)||0)];
+    }
+    function pushTri(a,b,c){
+      var ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2], vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+      var nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx, len=Math.hypot(nx,ny,nz);
+      if(len>1e-7) tris.push([[nx/len,ny/len,nz/len], a, b, c]);
+    }
+    vis.forEach(function(p){
+      var h = Math.max(0.5, Number(p.extH)||10);
+      var tap = (typeof getTaperVal==='function' ? getTaperVal(p) : 100) / 100;
+      var pts2 = [];
+      if(p.kind==='circle'){
+        var r = Math.max(0.5, Number(p.r)||20), n = 24;
+        for(var i=0;i<n;i++){ var a = i/n*Math.PI*2; pts2.push({x:(Number(p.x)||0)+r*Math.cos(a), y:(Number(p.y)||0)+r*Math.sin(a)}); }
+      }else if(p.kind==='rect'){
+        var x0=Number(p.x)||0, y0=Number(p.y)||0, w=Number(p.w)||40, l=Number(p.h)||40;
+        pts2 = [{x:x0,y:y0},{x:x0+w,y:y0},{x:x0+w,y:y0+l},{x:x0,y:y0+l}];
+      }else if(p.kind==='poly' && Array.isArray(p.points) && p.points.length>=3){
+        pts2 = p.points.map(function(q){ return {x:Number(q.x)||0, y:Number(q.y)||0}; });
+      }
+      if(pts2.length<3) return;
+      var c = pts2.reduce(function(ac,q){ return {x:ac.x+q.x/pts2.length, y:ac.y+q.y/pts2.length}; }, {x:0,y:0});
+      var bot = pts2.map(function(q){ return rotPt({x:q.x, y:q.y, z:0}, p); });
+      var top = pts2.map(function(q){ return rotPt({x:c.x+(q.x-c.x)*tap, y:c.y+(q.y-c.y)*tap, z:h}, p); });
+      var cb = rotPt({x:c.x,y:c.y,z:0}, p), ct = rotPt({x:c.x,y:c.y,z:h}, p);
+      for(var k=0;k<pts2.length;k++){
+        var kn = (k+1)%pts2.length;
+        pushTri(cb, bot[kn], bot[k]);
+        pushTri(ct, top[k], top[kn]);
+        pushTri(bot[k], bot[kn], top[kn]);
+        pushTri(bot[k], top[kn], top[k]);
+      }
+    });
+    if(!tris.length){ toast('Нет треугольников для экспорта STL'); return; }
+    var buf = new ArrayBuffer(84 + tris.length * 50), dv = new DataView(buf);
+    var hdr = 'TechnoCekh 3D Binary STL';
+    for(var hi=0;hi<hdr.length;hi++) dv.setUint8(hi, hdr.charCodeAt(hi));
+    dv.setUint32(80, tris.length, true);
+    var off = 84;
+    tris.forEach(function(t){
+      for(var vi=0;vi<4;vi++){ dv.setFloat32(off,t[vi][0],true); dv.setFloat32(off+4,t[vi][1],true); dv.setFloat32(off+8,t[vi][2],true); off+=12; }
+      dv.setUint16(off, 0, true); off+=2;
+    });
+    try{
+      var url = URL.createObjectURL(new Blob([buf], { type: 'application/octet-stream' }));
+      var a = document.createElement('a'); a.href = url; a.download = 'razrabotka-3d.stl'; a.click();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+      toast('📦 3D-модель STL скачана (' + tris.length + ' треуг.)');
+    }catch(_e){ toast('Не удалось скачать STL'); }
+  }
+  var stlBtnEl = document.getElementById('btn-export-stl');
+  if(stlBtnEl) stlBtnEl.addEventListener('click', exportSketch3dStl);
 
   function exportSketch3dDxf(){
     var vis = state.shapes.filter(function(x){ return x.visible; });
@@ -5481,9 +5838,36 @@ function renderShapesLibMenu(){
     function addCircle(cx,cy,r,layer){
       lines.push('0','CIRCLE','8',layer,'10',cx.toFixed(3),'20',(-cy).toFixed(3),'30','0','40',r.toFixed(3));
     }
+    var skipSubIds = {};
     vis.forEach(function(sh){
-      var isMill = (sh.op === 'sub' && Number(sh.cutDepth) > 0);
-      var lay = isMill ? ('MILL_H' + fmt(sh.cutDepth).replace('.', '_')) : (sh.op === 'sub' ? 'HOLES' : 'CUT');
+      if(sh.op !== 'add') return;
+      var effD = getEffectivePartPolys(sh);
+      if(effD.changed){
+        effD.edgeCutSubs.forEach(function(sb){ skipSubIds[sb.id] = true; });
+        effD.polys.forEach(function(poly){
+          for(var pi=0; pi<poly.length; pi++){
+            var p1 = poly[pi], p2 = poly[(pi+1)%poly.length];
+            addLine(Number(p1.x)||0, Number(p1.y)||0, Number(p2.x)||0, Number(p2.y)||0, 'CUT');
+          }
+        });
+        return;
+      }
+      if(sh.kind === 'rect'){
+        var x1 = Number(sh.x)||0, y1 = Number(sh.y)||0, x2 = x1 + (Number(sh.w)||0), y2 = y1 + (Number(sh.h)||0);
+        addLine(x1,y1,x2,y1,'CUT'); addLine(x2,y1,x2,y2,'CUT'); addLine(x2,y2,x1,y2,'CUT'); addLine(x1,y2,x1,y1,'CUT');
+      } else if(sh.kind === 'circle'){
+        addCircle(Number(sh.x)||0, Number(sh.y)||0, Math.max(0.5, Number(sh.r)||10), 'CUT');
+      } else if(sh.kind === 'poly' && Array.isArray(sh.points) && sh.points.length >= 2){
+        for(var pi=0; pi<sh.points.length; pi++){
+          var p1 = sh.points[pi], p2 = sh.points[(pi+1)%sh.points.length];
+          addLine(Number(p1.x)||0, Number(p1.y)||0, Number(p2.x)||0, Number(p2.y)||0, 'CUT');
+        }
+      }
+    });
+    vis.forEach(function(sh){
+      if(sh.op !== 'sub' || skipSubIds[sh.id]) return;
+      var isMill = Number(sh.cutDepth) > 0;
+      var lay = isMill ? ('MILL_H' + fmt(sh.cutDepth).replace('.', '_')) : 'HOLES';
       if(isMill && sh.kind === 'rect' && Number(sh.r) > 0){
         var mpts = shapeToPolygon(sh, 24);
         for(var mi=0; mi<mpts.length; mi++){ var mp1=mpts[mi], mp2=mpts[(mi+1)%mpts.length]; addLine(mp1.x,mp1.y,mp2.x,mp2.y,lay); }
@@ -5562,6 +5946,7 @@ function renderShapesLibMenu(){
     if(!force && sig === _lastSceneSig) return;
     _lastSceneSig = sig;
     try{ window.parent.postMessage({ type: 'scene_3d_state', parts: parts }, '*'); }catch(_e){}
+    try{ window.parent.postMessage({ type: 'scene_3d_full', shapes: state.shapes, bends: state.bends }, '*'); }catch(_e2){}
   }
   window._broadcast3DSceneState = broadcast3DSceneState;
 
@@ -5695,6 +6080,8 @@ function renderShapesLibMenu(){
     broadcast3DSceneState(true);
     toast('⧉ Фигура сдублирована (+' + step + ' мм)');
   }
+  var btnEdgeCut2d = document.getElementById('btn-edge-cut-2d');
+  if(btnEdgeCut2d) btnEdgeCut2d.addEventListener('click', function(){ applyEdgeCutouts(null); });
   var btnDup2d = document.getElementById('btn-dup-2d');
   if(btnDup2d) btnDup2d.addEventListener('click', duplicateSelection2D);
   window.addEventListener('message', function(e){
@@ -5705,6 +6092,12 @@ function renderShapesLibMenu(){
       renderShapesLibMenu();
     } else if(e.data.type === 'ai_3d_cmd'){
       execAi3dCmd(e.data);
+    } else if(e.data.type === 'load_project_scene' && Array.isArray(e.data.shapes)){
+      state.shapes = JSON.parse(JSON.stringify(e.data.shapes));
+      state.bends = Array.isArray(e.data.bends) ? JSON.parse(JSON.stringify(e.data.bends)) : [];
+      state.assySelId = null; state.assyMultiSel = []; state.selected = null;
+      renderAll(); if(state.mode === '3d'){ focusCameraOn3D(false); renderAssyInspector(true); renderAssy3D(); }
+      broadcast3DSceneState(true);
     }
   });
 })();

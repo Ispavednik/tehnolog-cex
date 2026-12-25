@@ -1,6 +1,6 @@
 (function(root,factory){const c=factory();if(typeof module==='object'&&module.exports)module.exports=c;else root.TechnoDrawing=c;})(typeof globalThis!=='undefined'?globalThis:this,function(){
  'use strict';
- const MAX_MEMORY=7000, MAX_PHOTO_LENGTH=Math.ceil(25*1024*1024/3)*4+64;
+ const MAX_MEMORY=12000, MAX_PHOTO_LENGTH=Math.ceil(25*1024*1024/3)*4+64;
  let lastPhoto='',lastKey='';
  function key(photo){
    if(typeof photo!=='string'||!photo)return '';
@@ -163,7 +163,7 @@
    state.photoDataUrl=data;return state;
  }
  function snapshotPhoto(state){return validRef(state.photoRef)?{...state,photoDataUrl:''}:state;}
- function replacePhoto(state,photo,ref=null){state.photoDataUrl=photo||'';state.photoRef=ref;state.drawingMemory=null;}
+ function replacePhoto(state,photo,ref=null){state.photoDataUrl=photo||'';state.photoRef=ref;state.drawingMemory=null;state.aiShapeHint='AUTO';}
 
  function normalizeUncertainty(u){
    const list=v=>Array.isArray(v)&&v.length<=100&&v.every(x=>typeof x==='string'&&x.trim()&&x.length<=2000);
