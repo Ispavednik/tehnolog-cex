@@ -1103,7 +1103,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                     <button type="button" class="btn btn-primary" id="photo-build-3d" style="min-height:32px;flex:1;">ИИ: построить</button>
                   </div>
                   <span class="muted" id="drawing-photo-info" style="font-size:11px;"></span>
-                  <details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div style="display:flex;justify-content:flex-end;margin:4px 0;"><button type="button" class="btn" id="copy-drawing-memory-btn" style="min-height:26px;padding:0 8px;font-size:11px;">📋 Копировать память</button></div><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
+                  <details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div style="display:flex;justify-content:flex-end;margin:4px 0;"><button type="button" class="btn" id="copy-drawing-memory-btn" title="Копировать память чертежа" aria-label="Копировать память чертежа" style="min-height:26px;padding:0 8px;font-size:12px;">📋</button></div><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
                 </div>
               </div>
             </div>
@@ -5852,32 +5852,76 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                   }
                 }
               }
-              if(!steps.length)return null;
-              const dedup=[];
-              for(const st of steps){
-                if(!dedup.some(x=>Math.abs(x.d-st.d)<0.5&&Math.abs(x.len-st.len)<0.5))dedup.push(st);
+              if(steps.length){
+                const dedup=[];
+                for(const st of steps){
+                  if(!dedup.some(x=>Math.abs(x.d-st.d)<0.5&&Math.abs(x.len-st.len)<0.5))dedup.push(st);
+                }
+                const acts=[{tool:'open_3d_editor',args:{}},{tool:'assembly_3d_op',args:{op:'clear'}}];
+                let z=0;
+                dedup.slice(0,12).forEach((st,idx)=>{
+                  acts.push({tool:'add_3d_shape',args:{kind:'cylinder',name:'Ступень '+(idx+1)+' Ø'+st.d+'×'+st.len,d1:st.d,h:st.len,x:0,y:0,z:Math.round(z*10)/10}});
+                  z+=st.len;
+                });
+                if(dedup.length>=2)acts.push({tool:'assembly_3d_op',args:{op:'weld'}});
+                acts.push({tool:'assembly_3d_op',args:{op:'base'}},{tool:'assembly_3d_op',args:{op:'focus'}});
+                return acts;
               }
-              const acts=[{tool:'open_3d_editor',args:{}},{tool:'assembly_3d_op',args:{op:'clear'}}];
-              let z=0;
-              dedup.slice(0,12).forEach((st,idx)=>{
-                acts.push({tool:'add_3d_shape',args:{kind:'cylinder',name:'Ступень '+(idx+1)+' Ø'+st.d+'×'+st.len,d1:st.d,h:st.len,x:0,y:0,z:Math.round(z*10)/10}});
-                z+=st.len;
-              });
-              if(dedup.length>=2)acts.push({tool:'assembly_3d_op',args:{op:'weld'}});
-              acts.push({tool:'assembly_3d_op',args:{op:'base'}},{tool:'assembly_3d_op',args:{op:'focus'}});
-              return acts;
+              // Fallback for concentric arc/sector frames (e.g. Ø500 / Ø600, angle, Z-levels, vertical posts)
+              if(/(?:дуг|сектор|кольц)/i.test(t)){
+                const diams=[];
+                const dre=/(?:Ø|∅|⌀)\s*(\d+(?:[.,]\d+)?)/g;
+                let dm;
+                while((dm=dre.exec(t))!==null){
+                  const dv=Number(dm[1].replace(',','.'));
+                  if(dv>=20&&dv<=5000&&!diams.some(x=>Math.abs(x-dv)<0.5))diams.push(dv);
+                }
+                diams.sort((a,b)=>b-a);
+                if(diams.length>=2){
+                  const d1=diams[0], d2=diams[1];
+                  const fullAngM=t.match(/полн\w*\s+угол[^0-9]{0,25}(\d+(?:[.,]\d+)?)\s*°/i);
+                  const anyAngM=t.match(/(\d+(?:[.,]\d+)?)\s*°/);
+                  const angRaw=fullAngM?Number(fullAngM[1].replace(',','.')):(anyAngM?Number(anyAngM[1].replace(',','.')):90);
+                  const angle=Math.max(10,Math.min(355,angRaw));
+                  const zSet=[];
+                  const zre=/(?:нижн\w*|верхн\w*|высот\w*|горизонт\w*|уров\w*|отметк\w*)[^.\n]{0,60}?(\d+(?:[.,]\d+)?)\s*мм/gi;
+                  let zm;
+                  while((zm=zre.exec(t))!==null){
+                    const zv=Number(zm[1].replace(',','.'));
+                    if(zv>=20&&zv<=5000&&Math.abs(zv-d1)>0.5&&Math.abs(zv-d2)>0.5&&!zSet.some(x=>Math.abs(x-zv)<1))zSet.push(zv);
+                  }
+                  zSet.sort((a,b)=>a-b);
+                  const levels=zSet.length?zSet.slice(0,6):[0];
+                  const acts=[{tool:'open_3d_editor',args:{}},{tool:'assembly_3d_op',args:{op:'clear'}}];
+                  levels.forEach((zv,idx)=>{
+                    acts.push({tool:'add_3d_shape',args:{kind:'arc',name:'Дуга '+(idx+1)+' Ø'+d1+'/Ø'+d2,d1,d2,h:12,angle,startAngle:-angle/2,x:0,y:0,z:zv}});
+                  });
+                  if(/(?:вертикальн|стойк|поперечн|соединит|перемычк)/i.test(t)){
+                    const rMid=(d1+d2)/4;
+                    const maxZ=Math.max(120,levels[levels.length-1]||0);
+                    [-angle/2,0,angle/2].forEach((deg,i)=>{
+                      const rad=deg*Math.PI/180;
+                      acts.push({tool:'add_3d_shape',args:{kind:'cylinder',name:'Стойка '+(i+1),d1:14,h:maxZ,x:Math.round(rMid*Math.cos(rad)*10)/10,y:Math.round(rMid*Math.sin(rad)*10)/10,z:0}});
+                    });
+                  }
+                  if(acts.filter(a=>a.tool==='add_3d_shape').length>=2)acts.push({tool:'assembly_3d_op',args:{op:'weld'}});
+                  acts.push({tool:'assembly_3d_op',args:{op:'base'}},{tool:'assembly_3d_op',args:{op:'focus'}});
+                  return acts;
+                }
+              }
+              return null;
             };
             const tryBuild3dAssemblyFromReading=async()=>{
               if(!run.cancelled&&!ctrl.signal.aborted)resetTimer();
               state.aiMessages[pendingIdx]={role:'assistant',text:'На чертеже нелистовая / 3D-конструкция — строю модель в «Разработке 3D»…',pending:true};
               renderAiMessages();
-              const solid3dSys='Ты ИИ-технолог 2.0 приложения «Слесарь PRO». Перед тобой текстовый разбор чертежа НЕЛИСТОВОЙ детали или СБОРКИ (вал, втулка, фланец, корпус, сварной каркас, дуги, стойки). НЕ требуй толщину листа и НЕ используй sheet-metal CAD.\nСобери 3D-черновик в редакторе «Разработка 3D», вернув JSON-блок:\n```json\n{"actions":[{"tool":"open_3d_editor","args":{}},{"tool":"assembly_3d_op","args":{"op":"clear"}},{"tool":"add_3d_shape","args":{"kind":"arc","name":"Пояс Ø600/500 140°","d1":600,"d2":500,"h":12,"angle":140,"x":0,"y":0,"z":400}},{"tool":"assembly_3d_op","args":{"op":"weld"}},{"tool":"assembly_3d_op","args":{"op":"base"}},{"tool":"assembly_3d_op","args":{"op":"focus"}}]}\n```\nПравила:\n1) Для дуговых поясов/секторов используй kind:"arc" с d1 (наружный Ø), d2 (внутренний Ø), h (высота/толщина пояса), angle (полный угол дуги в градусах, например 140), startAngle (по желанию) и z (высота установки).\n2) Для ступенчатого вала/втулки стыкуй цилиндры (kind:"cylinder") вдоль оси Z (z=0, z=L1, z=L1+L2...) без зазоров.\n3) Для вертикальных стоек/прутков каркаса используй kind:"cylinder" с нужными d1, h и координатами (x, y, z=0).\n4) Для фасок — kind:"cone" с wall:0; для труб — kind:"pipe" с wall; для фланцев — kind:"flange"; для пластин/косынок — kind:"plate"/"gusset".\n5) В конце: assembly_3d_op({op:"weld"}), ({op:"base"}), ({op:"focus"}).\n6) Перед JSON кратко (2-3 строки на русском) напиши состав деталей и что уточнить по оригиналу.';
-              let raw3d='', actions3d=null;
+              const solid3dSys='Ты ИИ-технолог 2.0 приложения «Слесарь PRO». Перед тобой текстовый разбор чертежа НЕЛИСТОВОЙ детали или СБОРКИ (вал, втулка, фланец, корпус, сварной каркас, дуги, стойки). НЕ требуй толщину листа и НЕ используй sheet-metal CAD.\nОБЯЗАТЕЛЬНО верни валидный JSON-блок для редактора «Разработка 3D» даже если часть размеров (диаметр прутка, толщина стенки) оценена ориентировочно (бери 10–16 мм и перечисли допущения в 2 строках текста перед JSON). ЗАПРЕЩЕНО отвечать только текстом без JSON.\n```json\n{"actions":[{"tool":"open_3d_editor","args":{}},{"tool":"assembly_3d_op","args":{"op":"clear"}},{"tool":"add_3d_shape","args":{"kind":"arc","name":"Пояс Ø600/500","d1":600,"d2":500,"h":12,"angle":70,"x":0,"y":0,"z":400}},{"tool":"assembly_3d_op","args":{"op":"weld"}},{"tool":"assembly_3d_op","args":{"op":"base"}},{"tool":"assembly_3d_op","args":{"op":"focus"}}]}\n```\nПравила:\n1) Для дуговых поясов/секторов используй kind:"arc" с d1 (наружный Ø), d2 (внутренний Ø), h (высота/толщина пояса), angle (полный угол дуги в градусах), startAngle (по желанию) и z (высота установки).\n2) Для ступенчатого вала/втулки стыкуй цилиндры (kind:"cylinder") вдоль оси Z (z=0, z=L1, z=L1+L2...) без зазоров.\n3) Для вертикальных стоек/прутков каркаса используй kind:"cylinder" с нужными d1, h и координатами (x, y, z=0).\n4) Для фасок — kind:"cone" с wall:0; для труб — kind:"pipe" с wall; для фланцев — kind:"flange"; для пластин/косынок — kind:"plate"/"gusset".\n5) В конце: assembly_3d_op({op:"weld"}), ({op:"base"}), ({op:"focus"}).';
+              let raw3d='', actions3d=null, err3dMsg='';
               try{
                 raw3d=await callCadModel({system:solid3dSys,user:'Разбор чертежа (шаг 1/2):\n'+readingText+(userNotes?'\n\nУточнения пользователя:\n'+userNotes:''),textOnly:true});
                 if(run.cancelled||ctrl.signal.aborted)throw Error('Запрос остановлен');
                 actions3d=extractActionsFromText(raw3d);
-              }catch(_e3d){ raw3d=''; actions3d=null; }
+              }catch(e3d){ err3dMsg=String(e3d?.message||e3d||''); raw3d=''; actions3d=null; }
               if(!actions3d||!actions3d.some(a=>a&&a.tool==='add_3d_shape')){
                 actions3d=buildSolid3dFallbackFromReading(readingText);
               }
@@ -5906,10 +5950,12 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                 renderAiMessages();
                 return true;
               }
+              if(err3dMsg&&!/Запрос остановлен/i.test(err3dMsg))throw Error('3D-сборка: '+err3dMsg);
               return false;
             };
             if(isNonSheetSolidReading(readingText,shapeHint)){
               if(await tryBuild3dAssemblyFromReading())return true;
+              if(readingClass==='СБОРКА_3D')throw Error('Чертёж определён как 3D-сборка, но модель не вернула команды построения для «Разработки 3D». Попробуйте повторить запрос.');
             }
             const isSheetBoxOrRound=['BOX','CYL','CONE','SHELL'].includes(requestState.aiShapeHint)||['ЛИСТ_КОРОБ','ЛИСТ_ОБЕЧАЙКА','ЛИСТ_КОНУС'].includes(readingClass)||((!requestState.aiShapeHint||requestState.aiShapeHint==='AUTO')&&!readingClass&&/(?:^|\n)(?:\s*1\)\s*)?Тип[^:\n]{0,20}:\s*(?:короб|цилиндр|конус|обечайка)\b|(?:короб|лоток)\s+с\s+(?:4|четыр[её]х)\s+сторон/i.test(readingText));
             if(isSheetBoxOrRound&&!isRetry){
@@ -6616,7 +6662,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             const diagnostic=Array.isArray(m.cadDiagnostics)&&m.cadDiagnostics.length?'<details><summary>Проверки и уточнения</summary><div class="tool-call-badge">'+m.cadDiagnostics.map(escapeHtml).join('<br>')+'</div></details>':'';
             const savedOpen=m.cadApplied&&state.sheetCadDocument?'<button type="button" class="btn btn-primary" data-open-saved-cad>Открыть деталь в конструкторе</button>':'';
             const retryBuild=m.retryPrompt?'<button type="button" class="btn" data-build-retry="'+idx+'">'+(m.retryError?'Исправить (новый запрос ИИ)':'Повторить построение')+'</button>':'';
-            const copyBtn=m.role!=='user'&&!m.pending&&m.text?'<div style="display:flex;justify-content:flex-end;margin-top:4px;"><button type="button" class="btn" data-copy-msg="'+idx+'" style="min-height:24px;padding:0 8px;font-size:11px;">📋 Копировать</button></div>':'';
+            const copyBtn=m.role!=='user'&&!m.pending&&m.text?'<div style="display:flex;justify-content:flex-end;margin-top:4px;"><button type="button" class="btn" data-copy-msg="'+idx+'" title="Копировать ответ" aria-label="Копировать ответ" style="min-height:24px;padding:0 7px;font-size:12px;">📋</button></div>':'';
             const bodyHtml=m.role==='user'?escapeHtml(m.text):(m.pending?'<span id="ai-pending-text">'+escapeHtml(m.text)+'</span>':(m.text?renderAgentText(m.text):''));
             return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + bodyHtml + agentResultHtml(m.results) + toolsHtml + diagnostic + savedOpen + retryBuild + copyBtn + '</div>';
           }).join('');

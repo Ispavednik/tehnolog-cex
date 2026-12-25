@@ -558,6 +558,7 @@ var state = {
   welded: false,
   showFlat2D: false,
   assyDragMode: 'orbit', // 'orbit' | 'move' | 'rot'
+  assyGizmoMode: 'size', // 'size' | 'move'
   assySelId: 0,
   assyMultiSel: [],
   assyDeselected: false,
@@ -1502,7 +1503,9 @@ function hitTestHandle(wpt){
     if(s.kind === 'rect'){
       var cs = [
         { id: 'nw', x: s.x, y: s.y }, { id: 'ne', x: s.x + s.w, y: s.y },
-        { id: 'se', x: s.x + s.w, y: s.y + s.h }, { id: 'sw', x: s.x, y: s.y + s.h }
+        { id: 'se', x: s.x + s.w, y: s.y + s.h }, { id: 'sw', x: s.x, y: s.y + s.h },
+        { id: 'n', x: s.x + s.w / 2, y: s.y }, { id: 's', x: s.x + s.w / 2, y: s.y + s.h },
+        { id: 'w', x: s.x, y: s.y + s.h / 2 }, { id: 'e', x: s.x + s.w, y: s.y + s.h / 2 }
       ];
       for(var i = 0; i < cs.length; i++){ if(Math.hypot(wpt.x - cs[i].x, wpt.y - cs[i].y) <= tol) return { type: 'handle', id: cs[i].id, shape: s }; }
     } else if(s.kind === 'circle'){
@@ -1832,6 +1835,11 @@ function render2D(){
           ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8 / sc;
           ctx.fillRect(corners[ci][0] - hr, corners[ci][1] - hr, hr * 2, hr * 2);
           ctx.strokeRect(corners[ci][0] - hr, corners[ci][1] - hr, hr * 2, hr * 2);
+        }
+        var edges = [[s.x + s.w / 2, s.y], [s.x + s.w / 2, s.y + s.h], [s.x, s.y + s.h / 2], [s.x + s.w, s.y + s.h / 2]];
+        for(var ei = 0; ei < edges.length; ei++){
+          ctx.fillStyle = '#06b6d4'; ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 1.6 / sc;
+          ctx.beginPath(); ctx.arc(edges[ei][0], edges[ei][1], hr * 0.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         ctx.fillStyle = '#fde68a';
         ctx.fillText(fmt(s.w) + '×' + fmt(s.h), s.x + s.w / 2, s.y - 8 / sc);
@@ -2494,8 +2502,8 @@ function rotatePartGroup90(p, axis){
   var peers = getWeldPeers(p);
   if(peers.length === 1){
     ensureAssyProps(p);
-    p.ry = 0; p.rz = 0;
-    p.rx = (Math.round((Number(p.rx)||0) / 90) * 90 + 90) % 360;
+    var rk = axis === 'y' ? 'ry' : (axis === 'z' ? 'rz' : 'rx');
+    p[rk] = (Math.round((Number(p[rk])||0) / 90) * 90 + 90) % 360;
   } else {
     // Exact rigid-body 90° rotation around monolith bounding center
     var minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity, minZ=Infinity, maxZ=-Infinity;
@@ -3114,16 +3122,17 @@ function renderAssy3D(){
       assyHandles.push({ id: sel.id, kind: kind, x: kx, y: ky, ux: ux, uy: uy, pxPerMm: Math.max(0.22, dlk / Math.max(1, refSpan)) });
     }
 
-    // Always draw compact 3D Axis Move Gizmo (X red, Y green, Z blue) at center of selected part/monolith
+    // Separate 3D Gizmo: 'size' (Push/Pull faces, default for single part) vs 'move' (X/Y/Z axes, default for monolith)
+    var gizmoMode = sel.weldGroupId ? 'move' : (state.assyGizmoMode || 'size');
     var isSphereG = sel.subKind === 'sphere', isBoltG = sel.subKind === 'bolt';
     var shG = isSphereG ? Math.max(4, (Number(sel.r)||20)*2) : (isBoltG ? sh + Math.max(4, (Number(sel.r)||6)*1.3) : sh);
-    var cW = { x: sel.px, y: sel.py, z: sel.pz };
-    var gLen = Math.max(36, Math.min(72, span3d * 0.18));
-    addKnob('moveX', cW, { x: cW.x + gLen, y: cW.y, z: cW.z }, gLen, 'X', 'X', '#ef4444', '#ef4444', '#fff');
-    addKnob('moveY', cW, { x: cW.x, y: cW.y + gLen, z: cW.z }, gLen, 'Y', 'Y', '#10b981', '#10b981', '#fff');
-    addKnob('moveZ', cW, { x: cW.x, y: cW.y, z: cW.z + gLen * 0.72 }, gLen * 0.72, 'Z', 'Z', '#38bdf8', '#0284c7', '#fff');
-
-    if(!sel.weldGroupId){
+    if(gizmoMode === 'move'){
+      var cW = { x: sel.px, y: sel.py, z: sel.pz };
+      var gLen = Math.max(36, Math.min(72, span3d * 0.18));
+      addKnob('moveX', cW, { x: cW.x + gLen, y: cW.y, z: cW.z }, gLen, 'X', 'X', '#ef4444', '#ef4444', '#fff');
+      addKnob('moveY', cW, { x: cW.x, y: cW.y + gLen, z: cW.z }, gLen, 'Y', 'Y', '#10b981', '#10b981', '#fff');
+      addKnob('moveZ', cW, { x: cW.x, y: cW.y, z: cW.z + gLen * 0.72 }, gLen * 0.72, 'Z', 'Z', '#38bdf8', '#0284c7', '#fff');
+    } else if(!sel.weldGroupId){
       // Multi-directional CAD Push/Pull Face Handles (only on un-welded parts; welded monoliths stay rigid!)
       var isSphere = sel.subKind === 'sphere';
       var isBolt = sel.subKind === 'bolt';
@@ -3143,9 +3152,11 @@ function renderAssy3D(){
         var xPosR = rotPt3(hwS, 0, sh / 2, sel.rx, sel.ry, sel.rz);
         var xNegR = rotPt3(-hwS, 0, sh / 2, sel.rx, sel.ry, sel.rz);
         var yPosR = rotPt3(0, hhS, sh / 2, sel.rx, sel.ry, sel.rz);
+        var yNegR = rotPt3(0, -hhS, sh / 2, sel.rx, sel.ry, sel.rz);
         addKnob('wPos', mW, { x: sel.px + xPosR.x, y: sel.py + xPosR.y, z: sel.pz + xPosR.z }, hwS, '▶', 'Ш=' + Math.round(sel.w), '#ef4444', '#ef4444', '#fff');
         addKnob('wNeg', mW, { x: sel.px + xNegR.x, y: sel.py + xNegR.y, z: sel.pz + xNegR.z }, hwS, '◀', '', '#ef4444', '#dc2626', '#fff');
         addKnob('hPos', mW, { x: sel.px + yPosR.x, y: sel.py + yPosR.y, z: sel.pz + yPosR.z }, hhS, '◆', 'Д=' + Math.round(sel.h), '#10b981', '#10b981', '#fff');
+        addKnob('hNeg', mW, { x: sel.px + yNegR.x, y: sel.py + yNegR.y, z: sel.pz + yNegR.z }, hhS, '◇', '', '#10b981', '#059669', '#fff');
       } else if(sel.kind === 'circle' || sel.kind === 'poly'){
         // Place symmetric Diameter handle on camera-right silhouette so it never foreshortens
         var rS = getShapeRadius(sel);
@@ -3234,7 +3245,8 @@ function renderAssyInspector(force){
   var p = state.shapes.find(function(s){ return s.id === state.assySelId && s.op === 'add' && s.visible; });
   var isMono = !!(p && p.weldGroupId);
   var ang = p ? getPartCycleAngle(p) : 0;
-  var key = (p ? p.id : 0) + ':' + (isMono ? p.weldGroupId : 0) + ':' + ang + ':' + state.assyMultiSel.length + ':' + (p && p.snappedTo ? p.snappedTo : 0) + ':' + (p && p.snapMode ? p.snapMode : '') + ':' + state.assyDragMode;
+  var gizmoM = isMono ? 'move' : (state.assyGizmoMode || 'size');
+  var key = (p ? p.id : 0) + ':' + (isMono ? p.weldGroupId : 0) + ':' + ang + ':' + state.assyMultiSel.length + ':' + (p && p.snappedTo ? p.snappedTo : 0) + ':' + (p && p.snapMode ? p.snapMode : '') + ':' + state.assyDragMode + ':' + gizmoM;
   if(!force && key === lastAssyKey && (r1.contains(document.activeElement) || r2.contains(document.activeElement))) return;
   lastAssyKey = key;
 
@@ -3245,7 +3257,8 @@ function renderAssyInspector(force){
 
   // Row 1: always compact, fits cleanly on 360px+ mobile screens
   r1.innerHTML = '<button type="button" class="btn" id="btn-to-bend" style="min-height:26px;font-size:11px;padding:0 7px">Гибка</button>' +
-    (p ? '<button type="button" class="btn" id="assy-rot90-btn" style="min-height:26px;font-size:11px;padding:0 8px" title="Повернуть по кругу: 0° → 90° → 180° → 270° → 360°">↻ ' + ang + '°</button>' : '') +
+    ((p && !isMono) ? '<button type="button" class="btn ' + (gizmoM === 'size' ? 'btn-amber' : 'btn-cyan') + '" id="assy-gizmo-btn" style="min-height:26px;font-size:11px;padding:0 7px" title="Переключить ручки на детали: Размер граней ↔ или Сдвиг осей ✥">' + (gizmoM === 'size' ? '↔ Размер' : '✥ Сдвиг') + '</button>' : '') +
+    (p ? '<button type="button" class="btn" data-rot-axis="x" style="min-height:26px;font-size:11px;padding:0 6px" title="Повернуть вокруг X на 90°">↻X</button><button type="button" class="btn" data-rot-axis="y" style="min-height:26px;font-size:11px;padding:0 6px" title="Повернуть вокруг Y на 90°">↻Y</button><button type="button" class="btn" data-rot-axis="z" style="min-height:26px;font-size:11px;padding:0 6px" title="Повернуть вокруг Z на 90°">↻Z</button>' : '') +
     '<button type="button" class="btn ' + weldCls + '" id="assy-weld-btn" style="min-height:26px;font-size:11px;padding:0 7px">' + weldLabel + '</button>' +
     ((p || state.assyMultiSel.length) ? '<button type="button" class="btn" id="assy-dup-btn" style="min-height:26px;font-size:11px;padding:0 7px" title="Дублировать выбранную деталь или монолит">⧉</button>' : '') +
     ((p && ownedSubs(p).length) ? '<button type="button" class="btn" id="assy-subs-btn" style="min-height:26px;font-size:11px;padding:0 7px;border-color:rgba(192,132,252,.5);color:#e9d5ff" title="Глубина отверстий и пазов (сквозные / глухие)">⊖ Вырезы (' + ownedSubs(p).length + ')</button>' : '') +
@@ -3274,7 +3287,7 @@ function renderAssyInspector(force){
     var d2Cur = Math.round(d1Cur * getTaperVal(p) / 100 * 10) / 10;
     var dimBadges = hasDiam
       ? ('<label class="field-inline">' + (isBoltI ? 'M' : (hasTaper ? 'Ø₁' : 'Ø')) + ' <input data-ap="diam" inputmode="decimal" type="number" min="5" step="2" class="narrow" value="' + fmt(d1Cur) + '"/></label>')
-      : (p.kind === 'rect' ? ('<span class="pill" style="font-size:10.5px">Ш' + fmt(p.w) + '×Д' + fmt(p.h) + '</span>') : '');
+      : (p.kind === 'rect' ? ('<label class="field-inline">Ш <input data-ap="rectW" inputmode="decimal" type="number" min="6" step="5" class="narrow" value="' + fmt(p.w) + '"/></label><label class="field-inline">Д <input data-ap="rectH" inputmode="decimal" type="number" min="6" step="5" class="narrow" value="' + fmt(p.h) + '"/></label>') : '');
     r2.innerHTML = dimBadges +
       (isSphereI ? '' : '<label class="field-inline hi">В <input data-ap="extH" inputmode="decimal" type="number" min="2" step="10" class="narrow" value="' + fmt(p.extH) + '"/></label>') +
       (hasTaper ? '<label class="field-inline">Ø₂ <input data-ap="topDiam" inputmode="decimal" type="number" min="0" max="5000" step="2" class="narrow" value="' + fmt(d2Cur) + '"/></label>' : '') +
@@ -3288,9 +3301,11 @@ function renderAssyInspector(force){
     if(state.assyMultiSel.length){
       hl.textContent = '🔗 Выбрано ' + state.assyMultiSel.length + ' дет. · тапай ещё или жми «Сшить» · фон — отмена';
     } else if(isMono){
-      hl.textContent = '✋ Тяни монолит или X/Y/Z — сдвиг целиком · ↻ 90° · Фон — камера';
+      hl.textContent = '✋ Тяни монолит или X/Y/Z — сдвиг целиком · ↻X/Y/Z · Фон — камера';
     } else if(p){
-      hl.textContent = '✋ Тяни деталь или X/Y/Z — сдвиг · Ручки — размер · Фон — камера';
+      hl.textContent = gizmoM === 'size'
+        ? '↔ Тяни ручки граней — размер · Перетащи саму деталь — сдвиг · Фон — камера'
+        : '✥ Тяни X/Y/Z — сдвиг по оси · Кнопка «↔ Размер» — растягивать грани';
     } else {
       hl.textContent = '👆 Фон — камера · Удержать фон 0.6с — рамка · 🤏 2 пальца — зум';
     }
@@ -3304,6 +3319,12 @@ function renderAssyInspector(force){
         if(inp.dataset.ap === 'diam'){
           if(v < 5) return;
           applyDiameterScale(p, v / 2, null);
+        } else if(inp.dataset.ap === 'rectW'){
+          if(v < 6) return;
+          var snW = captureSubSnap(p); p.w = v; applyRectSubSync(p, snW);
+        } else if(inp.dataset.ap === 'rectH'){
+          if(v < 6) return;
+          var snH = captureSubSnap(p); p.h = v; applyRectSubSync(p, snH);
         } else if(inp.dataset.ap === 'topDiam'){
           if(v < 0) return;
           var baseD = Math.max(1, getShapeRadius(p) * 2);
@@ -3319,6 +3340,11 @@ function renderAssyInspector(force){
 
   var toBend = document.getElementById('btn-to-bend');
   if(toBend) toBend.addEventListener('click', function(){ state.assyMode = false; renderAll(); });
+  var gizmoBtn = document.getElementById('assy-gizmo-btn');
+  if(gizmoBtn) gizmoBtn.addEventListener('click', function(){
+    state.assyGizmoMode = (state.assyGizmoMode === 'move') ? 'size' : 'move';
+    renderAssyInspector(true); renderAssy3D();
+  });
   var dupBtn3d = document.getElementById('assy-dup-btn');
   if(dupBtn3d) dupBtn3d.addEventListener('click', function(){ if(typeof window._duplicateSelection3D === 'function') window._duplicateSelection3D({}); });
   var subsBtn3d = document.getElementById('assy-subs-btn');
@@ -3326,8 +3352,9 @@ function renderAssyInspector(force){
   var saveLibBtn3d = document.getElementById('assy-save-lib-btn');
   if(saveLibBtn3d) saveLibBtn3d.addEventListener('click', function(){ if(typeof window._openSaveLibModal === 'function') window._openSaveLibModal(); });
 
-  var rot90Btn = document.getElementById('assy-rot90-btn');
-  if(rot90Btn) rot90Btn.addEventListener('click', function(){ if(p) rotatePartGroup90(p, 'x'); });
+  r1.querySelectorAll('[data-rot-axis]').forEach(function(rb){
+    rb.addEventListener('click', function(){ if(p) rotatePartGroup90(p, rb.dataset.rotAxis); });
+  });
 
   var delBtn = document.getElementById('assy-del-btn');
   if(delBtn) delBtn.addEventListener('click', deleteAssySelection);
@@ -4512,12 +4539,14 @@ function move3DDrag(cx, cy){
       var shV = rotPt3(sgn * dw / 2, 0, 0, p.rx, p.ry, p.rz);
       p.px = Math.round((o.px + shV.x) * 10) / 10; p.py = Math.round((o.py + shV.y) * 10) / 10; p.pz = Math.round((o.pz + shV.z) * 10) / 10;
       activeHandleTag = 'Ш = ' + fmt(p.w) + ' мм';
-    } else if(hk === 'hPos'){
+    } else if(hk === 'hPos' || hk === 'hNeg'){
       var nh = Math.max(6, snap3d(o.h + dMm));
       var dh = nh - o.h;
       p.h = nh;
+      p.y = (hk === 'hNeg') ? (o.y - dh) : o.y;
       applyRectSubSync(p, o.subSnap);
-      var shY = rotPt3(0, dh / 2, 0, p.rx, p.ry, p.rz);
+      var sgnY = hk === 'hPos' ? 1 : -1;
+      var shY = rotPt3(0, sgnY * dh / 2, 0, p.rx, p.ry, p.rz);
       p.px = Math.round((o.px + shY.x) * 10) / 10; p.py = Math.round((o.py + shY.y) * 10) / 10; p.pz = Math.round((o.pz + shY.z) * 10) / 10;
       activeHandleTag = 'Д = ' + fmt(p.h) + ' мм';
     } else if(hk === 'rad'){
