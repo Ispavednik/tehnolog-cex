@@ -5823,8 +5823,9 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             const isNonSheetSolidReading=(txt,hint)=>{
               if(hint&&/(?:L-профиль|U-профиль|Z-профиль|короб|пластина|П-профиль|шляпн)/i.test(hint))return false;
               if(readingClass==='СБОРКА_3D')return true;
-              if(['ЛИСТ_ГИБКА','ЛИСТ_ПЛАСТИНА','ЛИСТ_КОРОБ','ЛИСТ_ОБЕЧАЙКА','ЛИСТ_КОНУС'].includes(readingClass))return false;
               const s=String(txt||'');
+              if(/(?:нельзя\s+подтвердить[^.\n]{0,50}гибк|отдельн\w*\s+кругл\w*\s+или\s+профильн\w*\s+прутк|сварн\w*\s+каркас|каркас\s+из\s+прутк)/i.test(s))return true;
+              if(['ЛИСТ_ГИБКА','ЛИСТ_ПЛАСТИНА','ЛИСТ_КОРОБ','ЛИСТ_ОБЕЧАЙКА','ЛИСТ_КОНУС'].includes(readingClass))return false;
               if(/(?:листового\s+металла|гнут\w*\s+деталь|гибов\s*[:\-]?\s*[1-9])/i.test(s)&&!/(?:не\s+деталь\s+из\s+листового\s+металла|не\s+листов(?:ая|ой|ого))/i.test(s))return false;
               return /(?:не\s+деталь\s+из\s+листового\s+металла|не\s+листов(?:ая|ой|ого)|(?:^|[^а-яё])точ[её]н(?:ая|ой|ый|ое|ые)|ступенчат\w*\s+вал|осесимметричн\w*|тело\s+вращения|толщина\s+листа[^.\n]{0,45}не\s+применяется|листового\s+профиля[^.\n]{0,30}нет|гибов\s+листа[^.\n]{0,30}нет|фрезерн\w*\s+детал|литая\s+деталь|сварн\w*\s+каркас|каркас\s+из\s+прутк)/i.test(s)&&!/(?:не\s+является\s+точ[её]н|не\s+точ[её]н)/i.test(s);
             };
@@ -5932,7 +5933,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             }
             if(!run.cancelled&&!ctrl.signal.aborted)resetTimer();
             let cadDraft=await CADRuntime.createDraft({state:requestState,evidence:null,signal:ctrl.signal,userText:step2UserText,readingText,complete:args=>callCadModel(args),resolveK:resolveCadK}).catch(async cadErr=>{
-              if(cadErr?.name==='DrawingInputError'&&!isRetry&&/(?:Не определена полка|Число полок|положительная толщина)/i.test(String(cadErr.message))&&/(?:каркас|сварн|пруток|прутк|стойк|дуг[аи]\s*Ø|кольц|сектор|вал|втулк)/i.test(readingText)){
+              if(cadErr?.name==='DrawingInputError'&&!isRetry&&/(?:Не определена полка|Число полок|положительная толщина|Требуется уточнение чертежа)/i.test(String(cadErr.message))&&/(?:каркас|сварн|пруток|прутк|стойк|дугов|дуг[аи]\s*Ø|кольц|сектор|вал|втулк)/i.test(readingText)){
                 if(await tryBuild3dAssemblyFromReading())return null;
               }
               throw cadErr;
