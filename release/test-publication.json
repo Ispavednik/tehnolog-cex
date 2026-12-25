@@ -1,4 +1,4 @@
 {
-  "versionCode": 20160,
-  "notes": "Обновление 2.1.60: 1) Исправлена ошибка «Candidate schema or image mismatch» для непрямоугольных контуров slesar.sheet-candidate/1 (авто-нормализация sectionId/provenance/missing и поддержка метаданных + явный JSON-пример с ушами и завивкой). 2) Память чертежа теперь переиспользуется сразу на Шаге 2 без повторной отправки фото (если не нажата «Перечитать»). 3) В Шаге 1 добавлена жёсткая привязка лево/право (уши слева vs завивка справа)."
+  "versionCode": 20161,
+  "notes": "Обновление 2.1.61: окончательно устранён сбой «Candidate schema or image mismatch» при построении непрямоугольных контуров slesar.sheet-candidate/1 — requestCandidate теперь фильтрует лишние поля модели (width, length, k, units и т.п.) до передачи в buildCandidate."
 }

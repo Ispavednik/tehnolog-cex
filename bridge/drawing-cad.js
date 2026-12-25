@@ -140,8 +140,8 @@ function verificationFlags(draft){
 }
 function buildCandidate(candidate,context){
   if(!context||!validHash(context.photoSha256)||!(finite(context.k)&&context.k>=0&&context.k<=.8||Array.isArray(context.k)&&context.k.length<=12&&context.k.every(v=>finite(v)&&v>=0&&v<=.8))||!text(context.kSource))fail('Local K and original image digest required');
-  if(!exactOpt(candidate,['schema','photoSha256','sectionId','material','thickness','straights','bends','blank','provenance','missing','unsupported'],['analysis','foldedSpans','materialGrade','coating','designation','partName','notes','title','description','comment'])||
-     candidate.schema!=='slesar.sheet-candidate/1'||candidate.photoSha256!==context.photoSha256)fail('Candidate schema or image mismatch');
+  if(!exactOpt(candidate,['schema','photoSha256','sectionId','material','thickness','straights','bends','blank','provenance','missing','unsupported'],['analysis','foldedSpans','materialGrade','coating','designation','partName','notes','title','description','comment']))fail('Candidate schema or image mismatch (keys: '+Object.keys(candidate||{}).join(',')+')');
+  if(candidate.schema!=='slesar.sheet-candidate/1'||candidate.photoSha256!==context.photoSha256)fail('Candidate schema or image mismatch');
   if(!['steel','stainless','aluminum','unknown'].includes(candidate.material)||!(candidate.sectionId===null||text(candidate.sectionId,80))||
      !strings(candidate.missing)||!strings(candidate.unsupported)||!exact(candidate.blank,['outer','holes'])||
      !Array.isArray(candidate.blank.holes)||candidate.blank.holes.length>64||
@@ -631,7 +631,10 @@ async function requestCandidate({photoDataUrl,evidence,complete,resolveK,signal,
     const built=sectionCandidate(parsed,photoSha256,projectDefaults);
     sectionMeta=built._sectionMeta;delete built._sectionMeta;
     candidate=validatedInputs(built,photoSha256);
-  }else{candidate=validatedInputs(parsed,photoSha256);}
+  }else{
+    const c=validatedInputs(parsed,photoSha256);
+    candidate={schema:c.schema,photoSha256:c.photoSha256,sectionId:c.sectionId,material:c.material,thickness:c.thickness,straights:c.straights,bends:c.bends,blank:c.blank,provenance:c.provenance,missing:c.missing,unsupported:c.unsupported,...(typeof c.analysis==='string'?{analysis:c.analysis}:{})};
+  }
   const local=await resolveK({material:candidate.material,thickness:candidate.thickness,radii:candidate.bends.map(b=>b.radius),angles:candidate.bends.map(b=>b.angle)});
   cancelled();
   if(!exact(local,['k','kSource']))fail('Invalid local K resolver result');
