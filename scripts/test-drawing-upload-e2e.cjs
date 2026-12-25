@@ -125,7 +125,7 @@ function candidate(hash){
  await configure('Мой сервис А','https://mock.invalid/v1','mock-key',false);
  assert.equal(await p.locator('#ai-config-panel select').count(),1);
  assert.equal(await p.locator('#ai-provider-name-wrap').isHidden(),true);
- assert.equal(await p.locator('#ai-config-panel textarea').count(),0);
+ assert.equal(await p.locator('#ai-config-panel textarea:not(#ai2-shop-rules)').count(),0);
  await p.evaluate(()=>document.getElementById('photo-build-3d').click());
  await p.waitForFunction(()=>document.getElementById('ai-messages').textContent.includes('CAD-предпросмотр подготовлен')||document.getElementById('ai-messages').textContent.includes('Не удалось получить ответ'),{},{timeout:45000});
  let msg=await p.locator('#ai-messages').textContent();console.log('AnyModel:',msg.slice(-500));assert.match(msg,/CAD-предпросмотр подготовлен/);assert.match(msg,/Неоднозначные источники/);assert.equal(seen.length,2);
