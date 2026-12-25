@@ -1103,7 +1103,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                     <button type="button" class="btn btn-primary" id="photo-build-3d" style="min-height:32px;flex:1;">ИИ: построить</button>
                   </div>
                   <span class="muted" id="drawing-photo-info" style="font-size:11px;"></span>
-                  <details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
+                  <details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div style="display:flex;justify-content:flex-end;margin:4px 0;"><button type="button" class="btn" id="copy-drawing-memory-btn" style="min-height:26px;padding:0 8px;font-size:11px;">📋 Копировать память</button></div><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
                 </div>
               </div>
             </div>
@@ -5637,8 +5637,11 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
         const ticker=typeof setInterval==='function'?setInterval(()=>{
           if(activeAiRequest!==run||run.cancelled||run.timedOut||state!==requestState||!state.aiMessages[pendingIdx]?.pending){clearInterval(ticker);return;}
           const elapsed=Math.floor((Date.now()-startedAt)/1000);
-          state.aiMessages[pendingIdx].text=run.stage+'… '+elapsed+' / '+timeout+' с';
-          renderAiMessages();
+          const nextText=run.stage+'… '+elapsed+' / '+timeout+' с';
+          state.aiMessages[pendingIdx].text=nextText;
+          const pendingEl=document.getElementById('ai-pending-text');
+          if(pendingEl)pendingEl.textContent=nextText;
+          else renderAiMessages();
         },1000):null;
         let cadResponseReceived=false;
         try{
@@ -5824,7 +5827,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
               if(hint&&/(?:L-профиль|U-профиль|Z-профиль|короб|пластина|П-профиль|шляпн)/i.test(hint))return false;
               if(readingClass==='СБОРКА_3D')return true;
               const s=String(txt||'');
-              if(/(?:нельзя\s+подтвердить[^.\n]{0,50}гибк|отдельн\w*\s+кругл\w*\s+или\s+профильн\w*\s+прутк|сварн\w*\s+каркас|каркас\s+из\s+прутк)/i.test(s))return true;
+              if(/(?:нельзя\s+подтвердить[^.\n]{0,50}гибк|отдельн\w*\s+кругл\w*\s+или\s+профильн\w*\s+прутк|сварн\w*\s+каркас|каркас\s+из\s+прутк|не\s+заменять\s+конструкцию\s+одной\s+дугой|вертикальн\w*\s+элемент\w*[^.\n]{0,60}плана|соединительн\w*\s+элемент\w*[^.\n]{0,60}(?:дуг|плана)|кольцев\w*\s+сектор\w*[^.\n]{0,90}(?:перемычк|вертикальн|поперечн|элемент))/i.test(s))return true;
               if(['ЛИСТ_ГИБКА','ЛИСТ_ПЛАСТИНА','ЛИСТ_КОРОБ','ЛИСТ_ОБЕЧАЙКА','ЛИСТ_КОНУС'].includes(readingClass))return false;
               if(/(?:листового\s+металла|гнут\w*\s+деталь|гибов\s*[:\-]?\s*[1-9])/i.test(s)&&!/(?:не\s+деталь\s+из\s+листового\s+металла|не\s+листов(?:ая|ой|ого))/i.test(s))return false;
               return /(?:не\s+деталь\s+из\s+листового\s+металла|не\s+листов(?:ая|ой|ого)|(?:^|[^а-яё])точ[её]н(?:ая|ой|ый|ое|ые)|ступенчат\w*\s+вал|осесимметричн\w*|тело\s+вращения|толщина\s+листа[^.\n]{0,45}не\s+применяется|листового\s+профиля[^.\n]{0,30}нет|гибов\s+листа[^.\n]{0,30}нет|фрезерн\w*\s+детал|литая\s+деталь|сварн\w*\s+каркас|каркас\s+из\s+прутк)/i.test(s)&&!/(?:не\s+является\s+точ[её]н|не\s+точ[её]н)/i.test(s);
@@ -6569,6 +6572,9 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
       function renderAiMessages() {
         persistWorkspace(true);
         const wrap = document.getElementById('ai-messages');
+        const prevCount=wrap.dataset.msgCount?Number(wrap.dataset.msgCount):0;
+        const prevScrollTop=wrap.scrollTop;
+        const wasAtBottom=(wrap.scrollHeight-wrap.scrollTop-wrap.clientHeight)<56||!wrap.innerHTML||state.aiMessages.length>prevCount;
         document.getElementById('ai-stop-request').hidden=!state.aiMessages.some(m=>m.pending);
         const journal=document.getElementById('ai-journal-list');if(journal)journal.textContent=(state.agentJournal||[]).map(x=>x.time+' · '+x.text).join('\n')||'Нет действий';
         if (!state.aiMessages.length) {
@@ -6610,7 +6616,9 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             const diagnostic=Array.isArray(m.cadDiagnostics)&&m.cadDiagnostics.length?'<details><summary>Проверки и уточнения</summary><div class="tool-call-badge">'+m.cadDiagnostics.map(escapeHtml).join('<br>')+'</div></details>':'';
             const savedOpen=m.cadApplied&&state.sheetCadDocument?'<button type="button" class="btn btn-primary" data-open-saved-cad>Открыть деталь в конструкторе</button>':'';
             const retryBuild=m.retryPrompt?'<button type="button" class="btn" data-build-retry="'+idx+'">'+(m.retryError?'Исправить (новый запрос ИИ)':'Повторить построение')+'</button>':'';
-            return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + (m.role==='user'?escapeHtml(m.text):(m.text?renderAgentText(m.text):'')) + agentResultHtml(m.results) + toolsHtml + diagnostic + savedOpen + retryBuild + '</div>';
+            const copyBtn=m.role!=='user'&&!m.pending&&m.text?'<div style="display:flex;justify-content:flex-end;margin-top:4px;"><button type="button" class="btn" data-copy-msg="'+idx+'" style="min-height:24px;padding:0 8px;font-size:11px;">📋 Копировать</button></div>':'';
+            const bodyHtml=m.role==='user'?escapeHtml(m.text):(m.pending?'<span id="ai-pending-text">'+escapeHtml(m.text)+'</span>':(m.text?renderAgentText(m.text):''));
+            return '<div class="msg ' + (m.role === 'user' ? 'msg-user' : 'msg-ai') + '">' + execution + bodyHtml + agentResultHtml(m.results) + toolsHtml + diagnostic + savedOpen + retryBuild + copyBtn + '</div>';
           }).join('');
         }
         state.aiMessages.forEach((m,idx)=>{
@@ -6621,7 +6629,8 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             if(folded){const mesh=window.SlesarDrawingCadRuntime.buildFoldedMesh(m.cadDraft.prepared);window.SlesarDrawingCadRuntime.drawFolded(folded.getContext('2d'),mesh,folded.width,folded.height);}
           }catch(e){m.cadRenderError=String(e.message||e);}
         });
-        wrap.scrollTop = wrap.scrollHeight;
+        wrap.dataset.msgCount=String(state.aiMessages.length);
+        if(wasAtBottom)wrap.scrollTop = wrap.scrollHeight; else wrap.scrollTop = prevScrollTop;
         document.getElementById('ai-undo-btn').hidden = !state.undoSnapshot;
       }
 
@@ -8495,6 +8504,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             }catch(err){showToast(err.message||'Не удалось сверить чертёж');renderAiMessages();}
             return;
           }
+          const copyMsg=e.target.closest('[data-copy-msg]');if(copyMsg){const m=state.aiMessages[Number(copyMsg.dataset.copyMsg)];if(m?.text)copyTextToClipboard(m.text,'Ответ ИИ скопирован');return;}
           const buildRetry=e.target.closest('[data-build-retry]');if(buildRetry){const m=state.aiMessages[Number(buildRetry.dataset.buildRetry)];if(m?.retryPrompt){if(m.retryPhotoKey&&window.TechnoDrawing.key(state.photoDataUrl)!==m.retryPhotoKey){showToast('Исходный чертёж изменился. Постройте новый проект.');return;}void composer.runPrompt(window.TechnoDrawing.retryBuildPrompt(m));}return;}
           const retry=e.target.closest('[data-retry-msg]');
           if(retry){const m=state.aiMessages[Number(retry.dataset.retryMsg)];if(m?.actions)void composer.runPrompt('Исправь предыдущий пакет, учитывая актуальный проект. Ошибка: '+agentPreview(m).error+'; прежние команды: '+JSON.stringify(m.actions).slice(0,6000)+'. Верни корректные действия, не отключай проверку размеров.');return;}
@@ -8506,6 +8516,18 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
             const r=applyAgentActions(m.actions,false,m.base,m.drawingUncertainty);if(r){m.actions=null;m.results=r.results;m.executionStatus=agentOutcome(r);if(m.drawingUncertainty)m.text+='\n\n'+window.TechnoDrawing.uncertaintyText(m.drawingUncertainty);}
             renderAiMessages();
           }
+        });
+        function copyTextToClipboard(text,okMsg){
+          const val=String(text||'');if(!val){showToast('Нечего копировать');return;}
+          const fallback=()=>{try{const ta=document.createElement('textarea');ta.value=val;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,val.length);const ok=document.execCommand('copy');ta.remove();showToast(ok?(okMsg||'Скопировано'):'Не удалось скопировать');}catch(_){showToast('Не удалось скопировать');}};
+          if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){
+            navigator.clipboard.writeText(val).then(()=>showToast(okMsg||'Скопировано'),fallback);
+          }else fallback();
+        }
+        document.getElementById('copy-drawing-memory-btn')?.addEventListener('click',function(e){
+          e.preventDefault();e.stopPropagation();
+          const txt=document.getElementById('drawing-memory-text')?.textContent||'';
+          copyTextToClipboard(txt,'Память чертежа скопирована');
         });
         document.getElementById('drawing-bend-parameters').addEventListener('click',function(e){
           const delBtn=e.target.closest('[data-cad-del-hole]');
