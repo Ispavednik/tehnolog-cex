@@ -274,3 +274,25 @@ test('curled edge (3x90 deg roll) with 2D side tabs builds in sheet Bending CAD'
   assert.ok(draft.summary.flatLength>97&&draft.summary.flatLength<99);
 });
 
+test('numeric outer right edge within K-factor tolerance snaps to plan length without Flat contour length error',async()=>{
+  const original='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
+  const digest=await B.hashOriginal(original);
+  const cand={
+    schema:'slesar.sheet-candidate/1',photoSha256:digest,material:'steel',thickness:1.5,
+    straights:[85,0.1,0.1,0.1],
+    bends:[{radius:2,angle:90,dir:1},{radius:2,angle:90,dir:1},{radius:2,angle:90,dir:1}],
+    blank:{
+      outer:[
+        {op:'M',u:0,v:8},{op:'L',u:17,v:8},{op:'L',u:17,v:0},{op:'L',u:27,v:0},{op:'L',u:27,v:8},
+        {op:'L',u:97.3,v:8},{op:'L',u:97.3,v:150},
+        {op:'L',u:27,v:150},{op:'L',u:27,v:158},{op:'L',u:17,v:158},{op:'L',u:17,v:150},{op:'L',u:0,v:150},{op:'Z'}
+      ],
+      holes:[]
+    }
+  };
+  const draft=await B.requestCandidate({photoDataUrl:original,evidence:null,complete:async()=>JSON.stringify(cand),resolveK:async()=>({k:[0.4,0.4,0.4],kSource:'test'})});
+  assert.equal(draft.status,'preview_unverified');
+  assert.ok(draft.warnings.some(w=>w.includes('привязан к расчётной развёртке')));
+});
+
+

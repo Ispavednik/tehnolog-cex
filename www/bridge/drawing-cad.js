@@ -148,7 +148,18 @@ function buildCandidate(candidate,context){
      !Array.isArray(candidate.bends)||!candidate.bends.every(b=>exact(b,['radius','angle','dir'])))fail('Invalid candidate fields');
   const spec={thickness:candidate.thickness,k:context.k,straights:candidate.straights,bends:candidate.bends};
   const plan=CAD.schedule(spec);
-  const outer=compilePath(candidate.blank.outer,plan),holes=candidate.blank.holes.map(h=>{
+  let outerInput=candidate.blank.outer,kSnapNote='';
+  if(Array.isArray(outerInput)&&spec.bends.length){
+    const numUs=outerInput.filter(c=>obj(c)&&finite(c.u)).map(c=>c.u);
+    const maxU=numUs.length?Math.max(...numUs):NaN;
+    const hasEndAnchor=outerInput.some(c=>obj(c)&&obj(c.u)&&c.u.zone===2*spec.bends.length&&c.u.at==='end');
+    if(!hasEndAnchor&&finite(maxU)&&Math.abs(maxU-plan.length)>1e-5*Math.max(1,plan.length)&&Math.abs(maxU-plan.length)<=Math.max(2.5,0.03*plan.length)){
+      const endAnchor={zone:2*spec.bends.length,at:'end',offset:0};
+      outerInput=outerInput.map(c=>obj(c)&&finite(c.u)&&Math.abs(c.u-maxU)<=1e-3?{...c,u:endAnchor}:c);
+      kSnapNote='Правый край контура ('+maxU.toFixed(2)+' мм) привязан к расчётной развёртке ('+plan.length.toFixed(2)+' мм) с учётом локального K.';
+    }
+  }
+  const outer=compilePath(outerInput,plan),holes=candidate.blank.holes.map(h=>{
     if(exact(h,['kind','u','v','diameter'])&&h.kind==='circle'&&finite(h.diameter)&&h.diameter>0&&finite(h.v))return CAD.circle(resolveU(h.u,plan),h.v,h.diameter/2);
     if(exact(h,['kind','path'])&&h.kind==='path')return compilePath(h.path,plan);
     return fail('Invalid cutout');
@@ -189,6 +200,7 @@ function buildCandidate(candidate,context){
     if(section.bendCount!==spec.bends.length)conflicts.push({kind:'bend_count',observed:section.bendCount,proposed:spec.bends.length});
     else if(!equivalentTurns(spec.bends.map(b=>b.dir),section.turns))conflicts.push({kind:'bend_order',observed:section.turns,proposed:spec.bends.map(b=>b.dir)});
   }else warnings.push('Physical section topology not independently checked');
+  if(kSnapNote)warnings.push(kSnapNote);
   const prepared=CAD.prepare({outer,holes},spec);
   const selfHit=typeof CAD.selfIntersection==='function'?CAD.selfIntersection(prepared.plan):null;
   if(selfHit){warnings.push('Согнутый профиль самопересекается: проверьте длины полок и направления гибов.');if(!conflicts.length)conflicts.push({kind:'self_intersection',cellA:selfHit.cellA,cellB:selfHit.cellB});}

@@ -1103,7 +1103,7 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
                     <button type="button" class="btn btn-primary" id="photo-build-3d" style="min-height:32px;flex:1;">ИИ: построить</button>
                   </div>
                   <span class="muted" id="drawing-photo-info" style="font-size:11px;"></span>
-                  <details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div style="display:flex;justify-content:flex-end;margin:4px 0;"><button type="button" class="btn" id="copy-drawing-memory-btn" title="Копировать память чертежа" aria-label="Копировать память чертежа" style="min-height:26px;padding:0 8px;font-size:12px;">📋</button></div><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
+                  <details id="drawing-memory-details" hidden><summary class="muted">Память чертежа (ИИ)</summary><div style="display:flex;justify-content:flex-end;gap:6px;margin:4px 0;"><button type="button" class="btn" id="copy-drawing-memory-btn" title="Копировать память чертежа" aria-label="Копировать память чертежа" style="min-height:26px;padding:0 8px;font-size:12px;">📋</button><button type="button" class="btn" id="clear-drawing-memory-btn" title="Очистить память чертежа" aria-label="Очистить память чертежа" style="min-height:26px;padding:0 8px;font-size:12px;">🗑</button></div><div id="drawing-memory-text" style="font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
                 </div>
               </div>
             </div>
@@ -8602,6 +8602,16 @@ html[data-theme="graphite"] #dev3d-bar{background:#1e2127;color:#f3f4f6;border-b
           e.preventDefault();e.stopPropagation();
           const txt=document.getElementById('drawing-memory-text')?.textContent||'';
           copyTextToClipboard(txt,'Память чертежа скопирована');
+        });
+        document.getElementById('clear-drawing-memory-btn')?.addEventListener('click',function(e){
+          e.preventDefault();e.stopPropagation();
+          state.drawingMemory=null;
+          if(state.projectId){
+            const list=loadProjects(),entry=list.find(p=>p.id===state.projectId);
+            if(entry){entry.state.drawingMemory=null;saveProjects(list);}
+          }
+          renderAll();
+          showToast('Память чертежа очищена');
         });
         document.getElementById('drawing-bend-parameters').addEventListener('click',function(e){
           const delBtn=e.target.closest('[data-cad-del-hole]');
